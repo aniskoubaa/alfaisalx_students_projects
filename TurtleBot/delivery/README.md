@@ -88,6 +88,10 @@ All paths are relative to this folder (`TurtleBot/delivery/`).
 | [tools/deploy.py](tools/deploy.py) | **On your computer.** Copies this folder to the robot as a numbered release with checks, and can roll back (section 4). Standard library only; uses your `ssh` and `scp`. |
 | [tools/verify_all.py](tools/verify_all.py) | **On your computer.** One command that runs the linters (when installed), syntax checks, the link check and all offline tests, and prints a PASS, FAIL or SKIP table (section 14). |
 | [tools/make_localization_params.py](tools/make_localization_params.py) | Writes the AMCL parameter file for one route with the route's dock pose as the initial pose. Called by `start_stack.sh nav` and by `sim/run_e2e.sh`. |
+| [tools/route_check.py](tools/route_check.py) | **On your computer (or on the robot).** Checks what a route's numbers mean: hand-off distance and direction against the dock, the time of each leg against `leg_timeout_s`, the start battery, poses on free map cells, route length, and the `routes/current` link. Errors give exit 1. Moves nothing. *Added 2026-12-16, offline only.* |
+| [tools/rehearse.py](tools/rehearse.py) | **On your computer.** Runs the real mission (`delivery_core.py`) against a simulated robot on a virtual clock, one scenario per failure (low battery, blocked path, closed door, lost odometry or lidar, failing dock, Stop ...), timed from your route. Moves nothing. *Added 2026-12-16, offline only.* |
+| [tools/campus_gate.py](tools/campus_gate.py) | **On your computer.** Reads the `SUMMARY` lines of recorded runs and answers GO or NO-GO for the next stage of the campus test; prints the pre-flight checklist. Moves nothing. *Added 2026-12-16, offline only.* |
+| [docs/CAMPUS-TEST-PLAN.md](docs/CAMPUS-TEST-PLAN.md) | The campus test plan: what blocks the campus delivery, the pre-flight checklist, stages with go / no-go criteria, failure handling, the rehearsal. *Added 2026-12-16; nothing in it has been run on the robot.* |
 | [sim/](sim/README.md) | The simulator: runs the real Nav2, AMCL, slam_toolbox and `delivery_mission.py` on the robot's Pi against a fake base, with the robot on its dock. `run_e2e.sh` (scenarios `happy`, `pickup_timeout`, `stall`, `nav_fail`, `dock_retry`), `run_mapping.sh` (map with slam_toolbox, then deliver on that map), `fake_base.py`, `sim_map.py`, `analyse_run.py`, `ci_check_params.py`. Cannot move the real base. |
 | [../tests/offline/test_delivery_mission.py](../tests/offline/test_delivery_mission.py) | Offline test: route file, odometry watch, buttons, display text, state machine with a virtual clock. |
 | [../tests/offline/test_plan_route.py](../tests/offline/test_plan_route.py) | Offline test: planner on synthetic maps (wall distance, keepouts, masks, preview). |
@@ -98,6 +102,7 @@ All paths are relative to this folder (`TurtleBot/delivery/`).
 | [../tests/offline/test_delivery_menu.py](../tests/offline/test_delivery_menu.py) | Offline test of the front-panel menu logic (`menu_core.py`, `delivery_menu.py`): 229 checks offline, 236 on Linux with real processes. Added to this table 2026-11-14; the test itself is older |
 | [voice/](voice/README.md) | Optional voice player (added 2026-11-14). `voice/voice_player.py` follows the mission's event file and plays prerecorded English and Arabic clips with `aplay` or `ffplay`; no ROS, so no extra ROS participant (TB-25). `voice/phrases.example.yaml` is the phrase list and event rules, `voice/make_clips.py` makes the clips or placeholder beeps on a computer, `voice/voice-player.service` is a systemd user unit (not installed). The file `~/robot_code/voice/SILENT` mutes it. **NOT VERIFIED on the robot.** |
 | [../tests/offline/test_delivery_voice.py](../tests/offline/test_delivery_voice.py) | Offline test of the voice player: 66 checks on Windows, 67 on Linux (the extra one is a real SIGTERM test, run in WSL Ubuntu on 2026-11-14). In CI (`.github/workflows/turtlebot-tests.yml`) and in `verify_all.py`. |
+| [../tests/offline/test_delivery_route_check.py](../tests/offline/test_delivery_route_check.py), [test_delivery_rehearse.py](../tests/offline/test_delivery_rehearse.py), [test_delivery_campus_gate.py](../tests/offline/test_delivery_campus_gate.py) | Offline tests of `route_check.py`, `rehearse.py` and `campus_gate.py` (added 2026-12-16): every rule with a passing and a failing case, all rehearsal scenarios, controls that must fail when the mission is changed, and a check that the campus test plan repeats the checklist. |
 
 ---
 
@@ -679,6 +684,8 @@ python3 delivery_menu.py --dry-run                             # on the robot, f
 
 ## 10. Phase 3: demo checklist
 
+The campus test plan [docs/CAMPUS-TEST-PLAN.md](docs/CAMPUS-TEST-PLAN.md) (added 2026-12-16) extends this checklist: a numbered pre-flight list, stages with go / no-go rules, and what to do for each failure. The list below is kept as it was.
+
 - [ ] Phase 2 targets met; the route folder on the robot is the one you tested.
 - [ ] Robot charged (above 40 %); controller charged; the display shows the address.
 - [ ] Time chosen outside lunch hours; the area told about the demo.
@@ -775,6 +782,9 @@ python TurtleBot/tests/offline/test_delivery_sim.py
 python TurtleBot/tests/offline/test_delivery_deploy.py
 python TurtleBot/tests/offline/test_delivery_menu_config.py
 python TurtleBot/tests/offline/test_delivery_menu.py
+python TurtleBot/tests/offline/test_delivery_route_check.py
+python TurtleBot/tests/offline/test_delivery_rehearse.py
+python TurtleBot/tests/offline/test_delivery_campus_gate.py
 ```
 
 `python TurtleBot/delivery/tools/verify_all.py` runs all of them and more in one go (section 14).
@@ -788,6 +798,9 @@ python TurtleBot/tests/offline/test_delivery_menu.py
 | `test_delivery_deploy.py` | `tools/deploy.py` with fake `ssh` and `scp`: manifest, command order, refusal while a mission runs, rollback, status |
 | `test_delivery_menu_config.py` | Menu file reader (`menu_config.py`): allowed keys, label and id rules, program path rules, limits, locked rules, `after` placement, error messages (69 checks, 2026-11-12) |
 | `test_delivery_menu.py` | Front-panel menu logic (`menu_core.py`, `delivery_menu.py`): 229 checks offline, 236 on Linux with real processes. Added to this table 2026-11-14; the test itself is older |
+| `test_delivery_route_check.py` | `tools/route_check.py`: hand-off against the dock, leg time against the timeout, battery, poses on a synthetic map, the `routes/current` link, exit codes (added 2026-12-16) |
+| `test_delivery_rehearse.py` | `tools/rehearse.py`: the mission against a simulated robot in 20 failure and success scenarios, on the example route and on another route, with controls that must fail when the mission's limits are changed (added 2026-12-16) |
+| `test_delivery_campus_gate.py` | `tools/campus_gate.py`: reading the `SUMMARY` line, every clean-run rule, streaks per stage, and that [docs/CAMPUS-TEST-PLAN.md](docs/CAMPUS-TEST-PLAN.md) repeats the checklist, the stages and the scenarios (added 2026-12-16) |
 
 Each prints PASS or FAIL lines and exits non-zero on failure. The GitHub Actions workflow runs the first three on every push [to verify whether it also runs the two new ones]. Passing them says nothing about the real robot.
 
@@ -880,6 +893,8 @@ Original list (2026-11-03). Each row still applies unless a dated line above say
 
 When you verify an item, add a dated update here and in MAINTENANCE.md; do not delete the old text.
 
+*Update 2026-12-16 (offline only; the robot was not reached).* Groundwork for the campus trip was added without the robot: [tools/route_check.py](tools/route_check.py), [tools/rehearse.py](tools/rehearse.py), [tools/campus_gate.py](tools/campus_gate.py) and [docs/CAMPUS-TEST-PLAN.md](docs/CAMPUS-TEST-PLAN.md), with three offline tests (section 12). They check the route's numbers, replay the mission's decisions against a simulated robot and set the go / no-go rules in advance. **None of the open points above is closed by them.** The rehearsal shows only what the mission decides when a situation appears; whether the real floor, lidar, glass, dock or Wi-Fi produce that situation, and the limits chosen for the go / no-go (holds, retries, blocked time, battery), are **NOT VERIFIED** until campus runs exist.
+
 ---
 
 ## 14. How the checks fit together
@@ -895,5 +910,7 @@ From the cheapest, which needs only your computer, to the most expensive, which 
 | 5 Simulator, mapping | The robot, on the dock | `bash ~/robot_code/delivery/sim/run_mapping.sh` | The real slam_toolbox, `save_map.sh`, planning on a SLAM map, and a delivery on that map; includes the map checks (straightness, position, tilt, ghost wall, glass room position) | No |
 | 6 Soak test | The robot, on the dock | `phase0/p0_soak.sh` (section 5 B) | Whether the base stays steady (no `/odom` gap over 0.3 s) with the delivery stack running for 70 minutes, and the Pi load | No |
 | 7 Real mapping, then supervised runs | The route, with people | Sections 6, 9 and 10 | Everything the simulator cannot show: the real lidar, glass, floor, wall-follow, dock range | Yes, supervised |
+
+For a new route, add two cheaper steps before step 7 (added 2026-12-16, both on your computer, neither moves anything): `python TurtleBot/delivery/tools/route_check.py ROUTE_FOLDER --map MAP.yaml` (does the route make sense?) and `python TurtleBot/delivery/tools/rehearse.py --route ROUTE_FOLDER` (does the mission react as planned to each failure, with this route's timings?). After each real run, `campus_gate.py gate` says whether the next stage may start. See [docs/CAMPUS-TEST-PLAN.md](docs/CAMPUS-TEST-PLAN.md).
 
 The simulator's rules are in [sim/README.md](sim/README.md): it refuses to start in ROS domain 0 (the real robot's domain), while a mission or stack runs, or while `~/STOP` exists. Results of the runs so far are in [sim/README.md](sim/README.md#results-2026-11-06). Steps 4 and 5 were run on the robot on 2026-11-05 and 2026-11-06; step 6 on the final code and the supervised runs are not done (see the status and the open list in section 13).
