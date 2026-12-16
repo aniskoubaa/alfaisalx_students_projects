@@ -5,6 +5,7 @@
     python campus_gate.py gate walk  mission.log ...      # go / no-go for the next stage from recorded runs
     python campus_gate.py gate solo  mission.log --max-duration 900
     python campus_gate.py stages                          # print the stages and their criteria
+    python campus_gate.py usage ROUTE mission.log ...     # measured battery use per 100 m, for route_check.py
 
 Every run of delivery_mission.py ends with one line: `SUMMARY run=... exit=... outcome=... duration_s=... holds=...
 retries=... blocked_s=... battery_start=... battery_end=...` (delivery_core.format_summary). `gate` reads those lines
@@ -22,20 +23,24 @@ Exit code: 0 = GO, 1 = NO-GO, 2 = no readable runs or bad arguments.
 import argparse
 import os
 import re
+import statistics
 import sys
 from collections import namedtuple
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
+sys.path.insert(0, HERE)
 import delivery_core as core  # noqa: E402
+import route_check  # noqa: E402
 
 MAX_HOLDS = 1               # holds (a stale odometry or lidar, TB-25) allowed in one clean run
 MAX_RETRIES = 1             # leg retries plus dock retries allowed in one clean run
 MAX_BLOCKED_S = 60.0        # s blocked by people or objects allowed in one clean run
-MIN_BATTERY_END = 0.20      # 0..1, a clean run ends with at least this (the alarm level is core.LOW_BATTERY)
+MIN_BATTERY_END = route_check.BATTERY_END_WARN   # 0..1, a clean run ends with at least this (0.20)
 MAX_BATTERY_USED = 0.15     # 0..1, a clean run uses at most this much charge
 STOPPED = core.EXIT_STOPPED
+MIN_USAGE_ROUTE_M = 20.0    # m, a shorter route gives a battery figure too coarse to use
 
 Stage = namedtuple('Stage', 'name need accept summary')
 STAGES = {
@@ -132,6 +137,15 @@ def evaluate(runs, stage_name, max_duration=None):
     return Verdict(streak >= stage.need, stage.name, stage.need, streak, reasons)
 
 
+# ---------------------------------------------------------------- measured battery use
+def battery_per_100m(runs, length_m):
+    """Charge used per 100 m (a fraction of the battery) for each run that drove the whole route: delivered or no_food,
+    both battery readings, and a charge that went down. The reading at the end is taken after docking."""
+    return [(r.battery_start - r.battery_end) / length_m * 100.0 for r in runs
+            if r.outcome in ('delivered', 'no_food') and r.battery_start is not None and r.battery_end is not None
+            and r.battery_start > r.battery_end]
+
+
 # ---------------------------------------------------------------- pre-flight checklist
 Item = namedtuple('Item', 'id who text command')   # who: 'tool' (a command answers it) or 'person' (look and decide)
 CHECKLIST = [
@@ -185,6 +199,25 @@ def stages_text():
     return '\n'.join(lines)
 
 
+def usage_report(route_path, runs):
+    try:
+        route = core.load_route(route_check.find_route_file(route_path))
+    except core.RouteError as e:
+        print(f'cannot use the route: {e}', file=sys.stderr)
+        return 2
+    length = sum(route_check.route_length(route))
+    values = battery_per_100m(runs, length)
+    if not values:
+        print('no run with a full trip and two battery readings: nothing to measure', file=sys.stderr)
+        return 2
+    print(f'route {length:.1f} m, {len(values)} full run(s): median {statistics.median(values):.4f}, '
+          f'highest {max(values):.4f} of the battery per 100 m')
+    if length < MIN_USAGE_ROUTE_M:
+        print(f'note: under {MIN_USAGE_ROUTE_M:g} m the battery reading is too coarse to trust this figure')
+    print(f'check the route with: route_check.py {route_path} --battery-per-100m {max(values):.4f}')
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Go / no-go and checklist for the campus delivery.')
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -194,6 +227,9 @@ def main(argv=None):
     g.add_argument('stage', choices=sorted(STAGES))
     g.add_argument('files', nargs='+')
     g.add_argument('--max-duration', type=float, metavar='S', help='a run longer than S seconds is not clean')
+    u = sub.add_parser('usage', help='battery used per 100 m, measured from the runs of one route')
+    u.add_argument('route', help='route folder or route.yaml the runs drove')
+    u.add_argument('files', nargs='+')
     args = ap.parse_args(argv)
     if args.cmd == 'checklist':
         print(checklist_text())
@@ -209,6 +245,8 @@ def main(argv=None):
     if not runs:
         print('no SUMMARY line found in the given files', file=sys.stderr)
         return 2
+    if args.cmd == 'usage':
+        return usage_report(args.route, runs)
     v = evaluate(runs, args.stage, args.max_duration)
     print(f'{len(runs)} run(s) read, stage {v.stage}: {v.streak} clean in a row, {v.need} needed')
     print('GO' if v.go else 'NO-GO')

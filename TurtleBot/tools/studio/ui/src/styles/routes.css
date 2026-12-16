@@ -54,3 +54,10 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.route-check ul {
+  display: grid;
+  gap: 4px;
+  margin: var(--sp-1) 0 0;
+  padding: 0;
+  list-style: none;
+}

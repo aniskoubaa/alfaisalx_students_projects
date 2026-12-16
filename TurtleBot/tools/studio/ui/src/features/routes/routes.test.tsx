@@ -11,6 +11,7 @@ import { toBase64, uploadPath } from './api';
 import {
   UPLOAD_LIMIT_BYTES,
   canSetCurrent,
+  checkSummary,
   checkUploadFiles,
   confirmText,
   currentSummary,
@@ -269,7 +270,8 @@ describe('RouteList', () => {
   it('button rules: current, incomplete, trip and stack', () => {
     seed(list(), trip());
     const { unmount } = withUi(<RouteList />);
-    const btn = (n: string) => within(screen.getByTestId(`route-row-${n}`)).getByRole('button');
+    const btn = (n: string) =>
+      within(screen.getByTestId(`route-row-${n}`)).getByRole('button', { name: /^Use/ });
     expect(btn('home')).toBeDisabled();
     expect(btn('half')).toBeDisabled();
     expect(btn('route1')).toBeEnabled();
@@ -277,13 +279,17 @@ describe('RouteList', () => {
 
     act(() => seed(list(), trip({ mission_running: true })));
     const r2 = withUi(<RouteList />);
-    expect(within(screen.getByTestId('route-row-route1')).getByRole('button')).toBeDisabled();
+    expect(
+      within(screen.getByTestId('route-row-route1')).getByRole('button', { name: /^Use/ }),
+    ).toBeDisabled();
     expect(screen.getByText(/A trip is running/)).toBeInTheDocument();
     r2.unmount();
 
     act(() => seed(list(), trip({ stack_running: true })));
     withUi(<RouteList />);
-    expect(within(screen.getByTestId('route-row-route1')).getByRole('button')).toBeDisabled();
+    expect(
+      within(screen.getByTestId('route-row-route1')).getByRole('button', { name: /^Use/ }),
+    ).toBeDisabled();
     expect(screen.getByText(/navigation stack is running/i)).toBeInTheDocument();
   });
 
@@ -296,7 +302,9 @@ describe('RouteList', () => {
     seed(list(), trip());
     withUi(<RouteList />);
     const u = userEvent.setup();
-    await u.click(within(screen.getByTestId('route-row-route1')).getByRole('button'));
+    await u.click(
+      within(screen.getByTestId('route-row-route1')).getByRole('button', { name: /^Use/ }),
+    );
     const dlg = await screen.findByRole('dialog');
     expect(within(dlg).getByText('Use route route1?')).toBeInTheDocument();
     expect(dlg).toHaveTextContent(
@@ -317,7 +325,9 @@ describe('RouteList', () => {
     seed(list(), trip());
     withUi(<RouteList />);
     const u = userEvent.setup();
-    await u.click(within(screen.getByTestId('route-row-route1')).getByRole('button'));
+    await u.click(
+      within(screen.getByTestId('route-row-route1')).getByRole('button', { name: /^Use/ }),
+    );
     await u.click(
       within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }),
     );
@@ -544,5 +554,54 @@ describe('router', () => {
     expect(routeFor('/routes').label).toBe('Routes');
     expect(parseHash('#/routes')).toBe('/routes');
     expect(ROUTES.find((r) => r.path === '/routes')?.ready).toBe(true);
+  });
+});
+
+/* ---------- route check ---------- */
+
+describe('route check', () => {
+  it('headline for each case', () => {
+    expect(checkSummary({ errors: 0, warnings: 0 })).toBe(
+      'No problems found in the route numbers.',
+    );
+    expect(checkSummary({ errors: 0, warnings: 2 })).toContain('No errors, 2 warnings');
+    expect(checkSummary({ errors: 1, warnings: 1 })).toContain('1 error, 1 warning. Fix');
+  });
+
+  it('Check asks the robot and lists the findings', async () => {
+    const { calls: cs } = installApi((c) => {
+      if (c.body.cmd !== 'route_check') return { ok: true, ...list() };
+      return {
+        ok: true,
+        name: 'route1',
+        check: {
+          ok: false,
+          errors: 1,
+          warnings: 0,
+          findings: [{ level: 'error', code: 'handoff-far', message: 'the hand-off pose is far' }],
+        },
+      };
+    });
+    useRoutes.setState({ list: list(), trip: trip() });
+    withUi(<RouteList />);
+    await userEvent.click(screen.getByRole('button', { name: 'Check the route route1' }));
+    const box = await screen.findByTestId('route-check');
+    expect(box).toHaveTextContent('Route route1: 1 error, 0 warnings');
+    expect(box).toHaveTextContent('the hand-off pose is far');
+    expect(calls(cs, 'route_check')[0]?.body).toMatchObject({ name: 'route1' });
+  });
+
+  it('a robot without the checker shows no result, only the error message', async () => {
+    installApi((c) =>
+      c.body.cmd === 'route_check'
+        ? { ok: false, error: 'route checker not found' }
+        : { ok: true, ...list() },
+    );
+    useRoutes.setState({ list: list(), trip: trip() });
+    withUi(<RouteList />);
+    const button = screen.getByRole('button', { name: 'Check the route home' });
+    await userEvent.click(button);
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(screen.queryByTestId('route-check')).toBeNull();
   });
 });

@@ -41,6 +41,10 @@ From version 1.2 Studio is also built as a single file per system, so no Python 
 
 Running from source (`python studio.py`, steps above) still works and does the same.
 
+## Added after 2.2.1 (2026-12-16, not released)
+
+**Routes, Check.** Each route in the Routes table has a **Check** button. It runs the delivery package's `route_check.py` on the robot for that folder, with its map, and lists errors and warnings (hand-off pose against the dock, leg time, start battery, poses on free map cells). It only reads. It needs a delivery package deployed after 2026-12-16; an older robot answers "route checker not found". The version number is unchanged, so installed apps are not told about it. Tested offline and in the simulated robot only; **NOT VERIFIED on the real robot**.
+
 ## What's new in 2.2.1
 
 Version 2.2.1 (2026-11-28) fixes a bug that was in every earlier version. When Studio served a file of the interface (anything under `/v2/` or `/classic/`), it sent the file and then a second, stray "404 not found". The browser reuses its connection, so that stray answer became the reply to its next request: a button, a list or a page step could fail at random, more often on slower computers. Found by the browser tests on GitHub's Linux machine; `test_studio_v2_backend.py` now checks that one connection gets exactly one answer per request.

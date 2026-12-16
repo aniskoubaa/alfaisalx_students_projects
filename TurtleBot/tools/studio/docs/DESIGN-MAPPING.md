@@ -137,6 +137,7 @@ moved forward by the odometry since then; `source:"odom"` means no map pose is k
 |---|---|
 | `routes_list` | `{routes:[{name, valid, missing:[file], mtime, waypoints?}], current, current_ok, dir}` |
 | `route_set_current {name, confirm:true}` | `{current}`; refused without confirm, for an invalid folder, and while a trip or the navigation stack runs. Real robot: a new link is made beside the old one and renamed over it (same effect as `ln -sfn`, atomic) |
+| `route_check {name}` | `{name, check:{ok, errors, warnings, findings:[{level, code, message}]}}`; runs the delivery package's `tools/route_check.py --json` on the route folder, with its `map.yaml`; reads only (added 2026-12-16) |
 | `trip_status {lines 1-200 (40)}` | `{menu_running, mission_running, stack_running, log_path, lines:[text]}` read-only |
 
 | `route_upload_cleanup {name}` | `{exists}`; removes a leftover hidden folder `routes/.upload-<name>` (added 2026-11-14) |

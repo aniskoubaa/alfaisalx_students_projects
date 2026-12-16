@@ -72,6 +72,17 @@ A run stopped on purpose (exit 130) is skipped: it neither counts nor breaks the
 
 **Stop the whole test at once (no-go for the day)** if: the robot touches a person or an object; an emergency stop does not work when tried; the robot leaves the planned lane by more than about 1 m; two alarms in one day with different causes; or the battery alarm appears.
 
+### Measuring the battery use
+
+No figure for how much charge a trip costs exists yet. After the first full runs on a route, measure it and check the route against it:
+
+```bash
+python TurtleBot/delivery/tools/campus_gate.py usage ROUTE_FOLDER mission.log
+python TurtleBot/delivery/tools/route_check.py ROUTE_FOLDER --battery-per-100m FIGURE
+```
+
+`usage` takes the runs that drove the whole route (delivered or no food), with both battery readings, and prints the median and the highest charge used per 100 m, as a fraction. `route_check.py` then reports an error when a trip starting at `min_battery_start` would end below the alarm level 0.15, and a warning when it would end below 0.20. The end reading is taken after docking, and readings on a route shorter than 20 m are too coarse to use.
+
 ## 5. Failure handling
 
 What the mission does by itself, and what the people at the robot do. "Rehearsed" means a scenario in `rehearse.py` checks the mission's behaviour; the real robot's behaviour is **not verified**. After any alarm the robot stands still, plays the alarm sound and shows `NEED HELP` with the reason; it never drives on by itself.
@@ -139,6 +150,8 @@ python TurtleBot/delivery/tools/route_check.py ROUTE_FOLDER --map MAP.yaml --min
 
 Errors (exit 1) stop the route; warnings are read and decided. The rules and their numbers are at the top of [route_check.py](../tools/route_check.py): hand-off at most 1.3 m from the dock (the dock was found from about 1.55 m facing it on the real robot, and the goal tolerance lets the robot stop 0.25 m short), within 30 degrees of facing it (error at 60); a leg's estimated time against `leg_timeout_s` (error above it, warning above 70 percent); `min_battery_start` above the alarm level 0.15 (warning below 0.30); poses outside the map or on an occupied cell (error) or an unknown cell (warning).
 
+The same check is on the Routes screen of TurtleBot Studio (**Check**, on the robot's copy of the route and its map), once a delivery package from 2026-12-16 or later is deployed. **Not verified on the real robot.**
+
 ## 8. Order of work when the robot can be reached again
 
 1. Read the robot's state with the read-only health check; confirm which release is deployed (PRE-05) and that the stack and menu service are fine.
@@ -151,9 +164,10 @@ Errors (exit 1) stop the route; warnings are read and decided. The rules and the
 ## 9. Changes to this plan
 
 - 2026-12-16: first version, prepared offline (route check, rehearsal, gate and checklist; 20 rehearsal scenarios). Limits in section 4 are proposals, not measurements.
+- 2026-12-16, later: battery-use measurement and budget check added (section 4); the route check added to Studio's Routes screen (section 7).
 
 ## 10. Open design points (not done)
 
-- A low-battery alarm in a corridor ends with the robot standing still. A "return to the dock while the battery still allows it" step would need a battery-per-metre figure from real runs; none exists yet.
+- A low-battery alarm in a corridor ends with the robot standing still. A "return to the dock while the battery still allows it" step would need a battery-per-metre figure from real runs; none exists yet. The tool to measure it does (section 4); the mission itself is unchanged.
 - The hazard topic is not republished (section 1); fixing that is a robot-side change that needs a MAINTENANCE.md row.
-- Studio could show the route check and the rehearsal on its Routes page. Studio is unchanged by this work; if that is done, edit the modules under `tools/studio/desktop` and `tools/studio/bridge` and regenerate `studio.py` and `robot_bridge.py` with `bundle.py`.
+- Studio shows the route check (section 7) but not the rehearsal. The change is not released as a new Studio version. To change the Studio side, edit the modules under `tools/studio/desktop` and `tools/studio/bridge` and regenerate `studio.py` and `robot_bridge.py` with `bundle.py`.

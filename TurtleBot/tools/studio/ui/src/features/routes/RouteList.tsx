@@ -10,9 +10,11 @@ import {
   Table,
 } from '../../components/ui';
 import { notify } from '../../state/feedback';
-import { setCurrentRoute } from './api';
+import type { RouteCheckAnswer } from '../../api';
+import { checkRoute, setCurrentRoute } from './api';
 import {
   canSetCurrent,
+  checkSummary,
   confirmText,
   currentSummary,
   formatSaved,
@@ -30,6 +32,8 @@ export function RouteList({ connected = true }: { connected?: boolean }) {
   const [loading, setLoading] = useState(false);
   const [choosing, setChoosing] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [checking, setChecking] = useState<string | null>(null);
+  const [checked, setChecked] = useState<RouteCheckAnswer | null>(null);
 
   const refresh = async () => {
     setLoading(true);
@@ -38,6 +42,15 @@ export function RouteList({ connected = true }: { connected?: boolean }) {
   };
 
   const current = list?.current ?? null;
+
+  const check = async (name: string) => {
+    setChecking(name);
+    setChecked(null);
+    const r = await checkRoute(name);
+    setChecking(null);
+    if (r.ok) setChecked(r);
+    else notify('error', `Could not check the route ${name}. ${r.error}`);
+  };
 
   const confirm = async () => {
     const name = choosing;
@@ -126,6 +139,15 @@ export function RouteList({ connected = true }: { connected?: boolean }) {
                           onClick={() => setChoosing(r.name)}
                         >
                           Use this route
+                        </Button>{' '}
+                        <Button
+                          size="sm"
+                          aria-label={`Check the route ${r.name}`}
+                          loading={checking === r.name}
+                          disabled={checking !== null}
+                          onClick={() => void check(r.name)}
+                        >
+                          Check
                         </Button>
                         {!can.ok && r.name !== current ? (
                           <span className="dim small route-why"> {can.reason}</span>
@@ -137,6 +159,23 @@ export function RouteList({ connected = true }: { connected?: boolean }) {
               </tbody>
             </Table>
           )}
+          {checked ? (
+            <div className="route-check" role="status" data-testid="route-check">
+              <p>
+                <strong>Route {checked.name}:</strong> {checkSummary(checked.check)}
+              </p>
+              {checked.check.findings.length ? (
+                <ul>
+                  {checked.check.findings.map((f, i) => (
+                    <li key={i}>
+                      <Badge tone={f.level === 'error' ? 'warn' : 'info'}>{f.level}</Badge>{' '}
+                      {f.message}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
         </>
       )}
       <ConfirmDialog

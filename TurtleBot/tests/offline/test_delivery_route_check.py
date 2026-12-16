@@ -2,7 +2,10 @@
 map cells, the `current` route folder). No robot and no ROS; PyYAML is needed (like the planner).
 Usage (from the repo root or from this folder): python test_delivery_route_check.py
 """
+import contextlib
 import copy
+import io
+import json
 import os
 import sys
 import tempfile
@@ -218,6 +221,33 @@ with tempfile.TemporaryDirectory() as tmp:
     except SystemExit as e:
         raised = e.code == 2
     check('main: no arguments is a usage error', raised)
+
+# ---------------------------------------------------------------- battery budget and JSON
+# the base route is 25.3 m: at 1.0 of the battery per 100 m a trip uses about 25 percent
+check('without a measured figure there is no battery budget finding', 'battery-budget' not in codes(
+    rc.check_route(route(min_battery_start=0.4))))
+check('a trip ending above 20 percent is not reported', 'battery-budget' not in codes(
+    rc.check_route(route(min_battery_start=0.5), battery_per_100m=1.0)))
+check('a trip ending between the alarm level and 20 percent warns', 'battery-budget' in codes(
+    rc.check_route(route(min_battery_start=0.43), battery_per_100m=1.0), 'warning'))
+check('a trip that would end below the alarm level is an error', 'battery-budget' in codes(
+    rc.check_route(route(min_battery_start=0.35), battery_per_100m=1.0), 'error'))
+with tempfile.TemporaryDirectory() as tmp:
+    for label, extra, want_code, want_ok in (('a good route', [], 0, True), ('a short route', ['--min-length', '999'],
+                                                                             1, False)):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = rc.main([write_route(os.path.join(tmp, 'r')), '--json'] + extra)
+        data = json.loads(buf.getvalue())
+        check(f'--json for {label}: exit {want_code}, ok {want_ok}, findings as objects',
+              code == want_code and data['ok'] is want_ok and data['errors'] == len([f for f in data['findings']
+                                                                                    if f['level'] == 'error']),
+              buf.getvalue())
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        code = rc.main([os.path.join(tmp, 'r'), '--json', '--battery-per-100m', '5'])
+    check('--battery-per-100m reaches the check from the command line',
+          code == 1 and 'battery-budget' in buf.getvalue(), buf.getvalue())
 
 text = rc.format_findings([rc.Finding('error', 'x', 'bad thing'), rc.Finding('warning', 'y', 'odd thing')], 'title')
 check('format_findings counts errors and warnings', 'NOT OK (1 errors, 1 warnings)' in text and 'bad thing' in text, text)

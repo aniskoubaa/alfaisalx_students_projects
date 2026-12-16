@@ -57,6 +57,9 @@ class ServiceHandlersMixin:
     def h_route_set_current(self, c):
         return self._svc(self.routes.set_current, c.get("name"), c.get("confirm"))
 
+    def h_route_check(self, c):
+        return self._svc(self.routes.check, c.get("name"))
+
     def h_route_upload_cleanup(self, c):
         return self._svc(self.routes.upload_cleanup, c.get("name"))
 

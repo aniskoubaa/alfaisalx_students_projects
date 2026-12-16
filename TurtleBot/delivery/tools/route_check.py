@@ -13,11 +13,15 @@ and reports each finding as an ERROR (do not use the route) or a WARNING (look a
   - with --map: poses outside the map or on an occupied or unknown cell, and a route that names another map;
   - with --min-length: a route shorter than the given length (use it to catch the short home test route when a
     campus route is expected);
+  - with --battery-per-100m: a trip that would end below the alarm level (error) or below 20 percent (warning), from a
+    figure measured on real runs (`campus_gate.py usage`);
   - with --routes-dir: the folder `current` (the route the front-panel menu uses) is missing, broken, not the one
     expected (--expect-current) or does not contain a valid route.
 Exit code 0 = no error (warnings may be printed), 1 = at least one error, 2 = the input could not be read.
+--json prints the findings of one route as JSON instead (TurtleBot Studio reads this).
 """
 import argparse
+import json
 import math
 import os
 import sys
@@ -42,6 +46,7 @@ PICKUP_TO_INBOUND_WARN_M = 5.0
 SPEED_FACTOR = 0.8             # the robot averages this share of settings.max_speed (slow near goals, in curves)
 LEG_WARN_SHARE = 0.7           # warn when the estimated leg time is above this share of leg_timeout_s
 BATTERY_WARN = 0.30            # warn when min_battery_start is below this (the demo checklist asks for 40 %)
+BATTERY_END_WARN = 0.20        # warn when a trip would end below this (the go / no-go limit of campus_gate.py)
 SHORT_TIMEOUT_S = 60.0         # warn when a pickup or hand-off timeout is shorter than this
 LONG_HANDS_CLEAR_S = 30.0
 NAV_SPEED_CAP = 0.20           # m/s, the cap in config/nav2_delivery.yaml; settings.max_speed is informational
@@ -93,7 +98,7 @@ def _check_map(route, gm, findings, map_arg):
                         f'{name} (x {p.x:g}, y {p.y:g}) is on an unknown cell of the map (never seen by the lidar)'))
 
 
-def check_route(route, gm=None, map_arg='', min_length=0.0):
+def check_route(route, gm=None, map_arg='', min_length=0.0, battery_per_100m=None):
     """List of Finding for a parsed Route. gm is a plan_route.GridMap or None."""
     findings = []
     add = findings.append
@@ -160,6 +165,18 @@ def check_route(route, gm=None, map_arg='', min_length=0.0):
                     f'the route is {out_m + in_m:.1f} m long (outbound {out_m:.1f} + inbound {in_m:.1f}), less than '
                     f'the {min_length:g} m asked for: is this the short test route?'))
 
+    # battery budget, only with a measured figure: the worst case starts at the lowest charge the route allows
+    if battery_per_100m:
+        used = (out_m + in_m) / 100.0 * battery_per_100m
+        left = s.min_battery_start - used
+        text = (f'a trip of {out_m + in_m:.0f} m uses about {used:.0%} of the battery; starting at min_battery_start '
+                f'({s.min_battery_start:.0%}) it ends at about {max(left, 0.0):.0%}')
+        if left < core.LOW_BATTERY:
+            add(Finding('error', 'battery-budget',
+                        f'{text}, below the alarm level {core.LOW_BATTERY:.0%}: raise min_battery_start'))
+        elif left < BATTERY_END_WARN:
+            add(Finding('warning', 'battery-budget', f'{text}, below {BATTERY_END_WARN:.0%}'))
+
     # settings
     if s.max_speed > NAV_SPEED_CAP:
         add(Finding('warning', 'max-speed',
@@ -189,7 +206,7 @@ def find_route_file(path):
     return os.path.join(path, 'route.yaml') if os.path.isdir(path) else path
 
 
-def check_route_path(path, map_path=None, min_length=0.0):
+def check_route_path(path, map_path=None, min_length=0.0, battery_per_100m=None):
     """Load and check a route. Returns the findings; a route that cannot be read gives one 'unreadable' error."""
     route_file = find_route_file(path)
     try:
@@ -203,7 +220,7 @@ def check_route_path(path, map_path=None, min_length=0.0):
             gm = plan_route.load_map(map_path)
         except plan_route.PlanError as e:
             return [Finding('error', 'map-unreadable', str(e))]
-    return check_route(route, gm, map_path or '', min_length)
+    return check_route(route, gm, map_path or '', min_length, battery_per_100m)
 
 
 def check_routes_dir(routes_dir, expect=None, min_length=0.0):
@@ -253,18 +270,28 @@ def main(argv=None):
     ap.add_argument('--map', help='map yaml of the route: poses must lie on free cells inside it')
     ap.add_argument('--min-length', type=float, default=0.0, metavar='M',
                     help='error when outbound plus inbound is shorter than M metres')
+    ap.add_argument('--battery-per-100m', type=float, metavar='F',
+                    help='measured charge used per 100 m, as a fraction (0.03 = 3 percent): check the battery budget')
+    ap.add_argument('--json', action='store_true', help='print the findings of the route as JSON')
     ap.add_argument('--routes-dir', help='check the `current` entry of this routes folder (default on the robot: '
                     '~/robot_code/routes)')
     ap.add_argument('--expect-current', metavar='NAME', help='with --routes-dir: error when `current` points elsewhere')
     args = ap.parse_args(argv)
     if not args.route and not args.routes_dir:
         ap.error('give a route or --routes-dir')
+    if args.json and (not args.route or args.routes_dir):
+        ap.error('--json takes one route and no --routes-dir')
     worst = 0
     if args.route:
         if not os.path.exists(args.route):
             print(f'cannot find {args.route}', file=sys.stderr)
             return 2
-        findings = check_route_path(args.route, args.map, args.min_length)
+        findings = check_route_path(args.route, args.map, args.min_length, args.battery_per_100m)
+        errors = sum(1 for f in findings if f.level == 'error')
+        if args.json:
+            print(json.dumps({'ok': not errors, 'errors': errors, 'warnings': len(findings) - errors,
+                              'findings': [f._asdict() for f in findings]}))
+            return 1 if errors else 0
         print(format_findings(findings, f'route {args.route}'))
         worst = max(worst, 1 if any(f.level == 'error' for f in findings) else 0)
     if args.routes_dir:

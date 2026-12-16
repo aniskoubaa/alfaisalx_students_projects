@@ -13,6 +13,10 @@ export const setCurrentRoute = (
 ): Promise<ApiResult<BridgeAnswers['route_set_current']>> =>
   api().bridge('route_set_current', { name, confirm: true }, T);
 
+/** Read only: the robot's own route checker looks at the numbers of one route. */
+export const checkRoute = (name: string): Promise<ApiResult<BridgeAnswers['route_check']>> =>
+  api().bridge('route_check', { name }, { timeoutMs: 30_000 });
+
 export const tripStatus = (lines = 40): Promise<ApiResult<BridgeAnswers['trip_status']>> =>
   api().bridge('trip_status', { lines }, T);
 

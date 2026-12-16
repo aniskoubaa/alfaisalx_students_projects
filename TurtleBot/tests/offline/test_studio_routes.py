@@ -140,6 +140,32 @@ try:
     check('route_set_current route1 with confirm works', r.get('ok') is True and r.get('current') == 'route1', str(r)[:160])
     check('routes_list now says current = route1', b.send('routes_list').get('current') == 'route1')
 
+    # route check: the delivery package's route_check.py, read only
+    r = b.send('route_check', name='route1')
+    check('route_check without the delivery package on the robot says to deploy it',
+          r.get('ok') is False and 'route checker not found' in str(r.get('error', '')) and 'deploy' in str(r.get('error', '')),
+          str(r)[:200])
+    checker = os.path.join(b.home, 'robot_code', 'delivery', 'tools')
+    delivery = os.path.normpath(os.path.join(HERE, '..', '..', 'delivery'))
+    shutil.copytree(delivery, os.path.dirname(checker), ignore=shutil.ignore_patterns('__pycache__'))
+    r = b.send('route_check', name='route1', timeout=40)
+    c = r.get('check') or {}
+    check('route_check runs the checker and returns its findings', r.get('ok') is True and r.get('name') == 'route1'
+          and isinstance(c.get('findings'), list) and c.get('errors') == len([f for f in c['findings'] if f['level'] == 'error']),
+          str(r)[:300])
+    check('route_check: the seeded route has no settings for the mission, so the checker refuses it',
+          c.get('ok') is False and [f['code'] for f in c.get('findings', [])] == ['unreadable'], str(c)[:300])
+    with open(os.path.join(b.home, 'robot_code', 'routes', 'route1', 'route.yaml'), 'w', encoding='utf-8') as f:
+        with open(os.path.join(delivery, 'route.example.yaml'), encoding='utf-8') as example:
+            f.write(example.read())
+    r = b.send('route_check', name='route1', timeout=40)
+    c = r.get('check') or {}
+    check('route_check: the example route on the fake map is checked against the map (poses outside it are errors)',
+          r.get('ok') is True and 'pose-outside-map' in [f['code'] for f in c.get('findings', [])], str(c)[:300])
+    check('route_check with a path is refused', b.send('route_check', name='../route1').get('ok') is False)
+    check('route_check of a folder that does not exist is refused', b.send('route_check', name='nope').get('ok') is False)
+    check('route_check does not change current', b.send('routes_list').get('current') == 'route1')
+
     # trips: read-only status, and no change of current while a trip runs (hidden fake-only command)
     t = b.send('trip_status')
     check('trip_status answers', t.get('ok') is True, str(t)[:160])

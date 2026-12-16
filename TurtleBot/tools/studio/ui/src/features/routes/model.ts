@@ -221,5 +221,14 @@ export function formatSaved(epochSec: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+/** The headline for the robot's route check. */
+export function checkSummary(c: { errors: number; warnings: number }): string {
+  const n = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+  if (c.errors)
+    return `${n(c.errors, 'error')}, ${n(c.warnings, 'warning')}. Fix the errors before a trip.`;
+  if (c.warnings) return `No errors, ${n(c.warnings, 'warning')}. Read them before a trip.`;
+  return 'No problems found in the route numbers.';
+}
+
 export const TRIP_NOTE =
   "Starting trips from Studio is not part of this version; use the robot's front-panel menu.";

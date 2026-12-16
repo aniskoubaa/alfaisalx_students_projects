@@ -132,6 +132,32 @@ check('walk accepts delivered and no_food, solo accepts only delivered', cg.eval
 check('stages need more clean runs the closer they are to the demo',
       walk.need < solo.need < demo.need)
 
+# ---------------------------------------------------------------- measured battery use
+full = runs_of(line(start=0.90, end=0.84), line(4, 'no_food', start=0.80, end=0.72))
+values = cg.battery_per_100m(full, 200.0)
+check('battery per 100 m = charge used / route length x 100', [round(v, 4) for v in values] == [0.03, 0.04], str(values))
+skipped = runs_of(line(3, 'alarm'), line(4, 'returned'), line(130, 'stopped'), line(start=None, end=0.5),
+                  line(end=None), line(start=0.5, end=0.6))
+check('partial trips, missing readings and a charge that went up are not measured',
+      cg.battery_per_100m(skipped, 100.0) == [], str(cg.battery_per_100m(skipped, 100.0)))
+with tempfile.TemporaryDirectory() as tmp:
+    log = os.path.join(tmp, 'm.log')
+    with open(log, 'w', encoding='utf-8') as f:
+        f.write(line(start=0.90, end=0.84) + '\n')
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        code = cg.main(['usage', os.path.join(DELIVERY, 'route.example.yaml'), log])
+    # the example route is 99.4 m long: 0.06 used is 0.0604 per 100 m
+    check('main usage prints the figure and the route_check command',
+          code == 0 and '--battery-per-100m 0.060' in buf.getvalue(), buf.getvalue())
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        bad_route = cg.main(['usage', os.path.join(tmp, 'none'), log])
+        with open(log, 'w', encoding='utf-8') as f:
+            f.write(line(3, 'alarm') + '\n')
+        nothing = cg.main(['usage', os.path.join(DELIVERY, 'route.example.yaml'), log])
+    check('main usage exits 2 for an unreadable route and for no full run', bad_route == 2 and nothing == 2,
+          f'{bad_route} {nothing}')
+
 # ---------------------------------------------------------------- checklist and its document
 ids = [it.id for it in cg.CHECKLIST]
 check('checklist ids are unique and numbered PRE-01 upward', len(set(ids)) == len(ids)

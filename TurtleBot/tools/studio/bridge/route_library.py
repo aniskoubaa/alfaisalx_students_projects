@@ -1,10 +1,19 @@
-"""RouteLibrary: lists routes, sets the current route and takes route uploads, plus a fake trip probe
-for tests. It does not drive the robot."""
+"""RouteLibrary: lists routes, checks what a route's numbers mean, sets the current route and takes route uploads,
+plus a fake trip probe for tests. It does not drive the robot."""
 from .base import *  # bundle: skip
 from .stream_helpers import *  # bundle: skip
 from .mapping_helpers import *  # bundle: skip
 from .ros_fake import *  # bundle: skip
 from .stack_adapters import *  # bundle: skip
+
+
+ROUTE_CHECK_TIMEOUT = 20.0
+
+
+def route_checker_path(home):
+    """The robot's own route checker: env STUDIO_ROUTE_CHECKER, else <home>/robot_code/delivery/tools/route_check.py."""
+    return os.environ.get("STUDIO_ROUTE_CHECKER") or os.path.join(home, "robot_code", "delivery", "tools",
+                                                                  "route_check.py")
 
 
 class FakeTripProbe(ProcessProbe):
@@ -135,6 +144,35 @@ class RouteLibrary:
         except OSError as e:
             raise ServiceError("Cannot finish the upload: %s" % e)
         return {"route": self._entry(name, target)}
+
+    def check(self, name):
+        """What the numbers of one route mean, from the delivery package's route_check.py. Reads only."""
+        folder = self._folder(name)
+        checker = route_checker_path(self.home)
+        if not os.path.isfile(checker):
+            raise ServiceError("route checker not found at %s; deploy the delivery package to the robot "
+                               "(delivery/tools/deploy.py)" % checker)
+        argv = [sys.executable, checker, folder, "--json"]
+        map_yaml = os.path.join(folder, "map.yaml")
+        if os.path.isfile(map_yaml):
+            argv += ["--map", map_yaml]
+        try:
+            r = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               timeout=ROUTE_CHECK_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            raise ServiceError("route checker failed: timed out after %d s" % ROUTE_CHECK_TIMEOUT)
+        except OSError as e:
+            raise ServiceError("route checker failed: %s" % e)
+        err = tail_lines(r.stderr.decode("utf-8", "replace"), 1)
+        if r.returncode not in (0, 1):
+            raise ServiceError("route checker failed: %s" % (err[0] if err else "exit code %s" % r.returncode))
+        try:
+            d = json.loads(r.stdout.decode("utf-8", "replace"))
+        except ValueError:
+            d = None
+        if not (isinstance(d, dict) and isinstance(d.get("ok"), bool) and isinstance(d.get("findings"), list)):
+            raise ServiceError("route checker failed: %s" % (err[0] if err else "its answer was not valid JSON"))
+        return {"name": name, "check": d}
 
     def trip_status(self, lines=40):
         return {"menu_running": bool(self.probe.running(ROUTE_MENU_PATTERN)),

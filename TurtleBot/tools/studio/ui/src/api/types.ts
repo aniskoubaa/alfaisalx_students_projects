@@ -319,6 +319,15 @@ export interface RoutesList {
   current_ok?: boolean;
   dir?: string;
 }
+export interface RouteFinding {
+  level: 'error' | 'warning';
+  code: string;
+  message: string;
+}
+export interface RouteCheckAnswer {
+  name: string;
+  check: { ok: boolean; errors: number; warnings: number; findings: RouteFinding[] };
+}
 export interface TripStatusAnswer {
   menu_running: boolean;
   mission_running: boolean;
@@ -648,6 +657,7 @@ export interface BridgeArgs {
   map_delete: { name: string; confirm: true };
   routes_list: Record<string, never>;
   route_set_current: { name: string; confirm: true };
+  route_check: { name: string };
   trip_status: { lines?: number };
   menu_get: Record<string, never>;
   menu_check: { text: string };
@@ -698,6 +708,7 @@ export interface BridgeAnswers {
   map_delete: { deleted: string[] };
   routes_list: RoutesList;
   route_set_current: { current: string };
+  route_check: RouteCheckAnswer;
   trip_status: TripStatusAnswer;
   menu_get: MenuGetAnswer;
   menu_check: MenuCheckAnswer;
