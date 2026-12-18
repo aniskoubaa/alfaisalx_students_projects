@@ -141,6 +141,8 @@ class SettingsMixin:
                 if k not in req:
                     continue
                 v = req[k]
+                if k in ('key_path', 'local_dir', 'remote_dir'):
+                    v = clean_path(v)
                 if k == 'motion_files':
                     if not isinstance(v, list) or not all(isinstance(x, str) and '/' not in x for x in v):
                         return {'ok': False, 'error': 'motion_files must be a list of file names'}

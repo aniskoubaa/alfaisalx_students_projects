@@ -33,6 +33,17 @@ ROUTE_UPLOAD_MAX = 32 * 1024 * 1024
 ROUTE_REQUIRED = ('route.yaml', 'map.yaml', 'keepout_mask.yaml', 'speed_mask.yaml')
 
 
+def yaml_image(data):
+    """The file name in the `image:` line of a map yaml, or None without one (or when it is a path elsewhere)."""
+    m = re.search(r'^image[ \t]*:[ \t]*(?:"([^"\r\n]+)"|\'([^\'\r\n]+)\'|([^#\r\n]+))', data.decode('utf-8', 'replace'), re.M)
+    if not m:
+        return None
+    image = next(g for g in m.groups() if g).strip()
+    if image.startswith('./'):
+        image = image[2:]
+    return None if '/' in image or '\\' in image else image
+
+
 def validate_route_upload(name, files):
     """(True, [(rel, bytes), ...]) for a route folder upload the robot may receive, else (False, error text)."""
     if not valid_map_name(name):
@@ -65,6 +76,11 @@ def validate_route_upload(name, files):
     missing = [r for r in ROUTE_REQUIRED if r not in seen]
     if missing:
         return False, 'missing: ' + ', '.join(missing)
+    data_of = dict(out)
+    for yaml_name in ('map.yaml', 'keepout_mask.yaml', 'speed_mask.yaml'):
+        image = yaml_image(data_of[yaml_name])
+        if image and image not in seen:
+            return False, 'missing: %s (the image that %s names)' % (image, yaml_name)
     return True, out
 
 

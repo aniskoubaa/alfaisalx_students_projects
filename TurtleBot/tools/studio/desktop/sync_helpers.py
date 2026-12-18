@@ -134,6 +134,16 @@ def write_tar_stream(fileobj, root, rels):
             tf.add(os.path.join(root, *rel.split('/')), arcname=rel, recursive=False, filter=flt)
 
 
+def clean_path(p):
+    """A typed or pasted path without the spaces and the quotes around it (Explorer's "Copy as path" adds quotes)."""
+    if not isinstance(p, str):
+        return p
+    p = p.strip()
+    if len(p) >= 2 and p[0] == p[-1] and p[0] in '"\'':
+        p = p[1:-1].strip()
+    return p
+
+
 def expand_remote(path, home):
     if path == '~':
         return home

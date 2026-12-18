@@ -2,15 +2,18 @@
 TurtleBot/tools/studio/docs/TESTING.md). Each check asserts what is left behind after a failure: the current-route link,
 a map that was being renamed, the menu file, a half uploaded route, a zip of a map.
 
-No robot, no ssh, no ROS and no subprocess: the robot bridge services and the Studio object are used in this process
+No robot, no ssh and no ROS (the only subprocess is a local tar, where it is GNU tar): the robot bridge services and the Studio object are used in this process
 with temporary folders and small stand-ins for the parts that need a robot.
 Usage: python test_studio_gaps.py     (prints PASS/FAIL, exit code = number of failures)
 """
 import base64
 import io
 import os
+import shlex
 import shutil
+import subprocess
 import sys
+import tarfile
 import tempfile
 import zipfile
 
@@ -629,6 +632,71 @@ res, sigs = run_pkill(['101'], 'INT', fake=True)
 check('estop pkill: the fake robot sends no signal and says it skipped', res.get('ok') is None and sigs == [], str((res, sigs)))
 res, sigs = run_pkill(['101'], 'INT', have_pkill=False)
 check('estop pkill: without pkill it says so instead of claiming success', res.get('ok') is None and 'not installed' in res.get('note', '') and sigs == [], str((res, sigs)))
+
+# ================================================================ route upload: the images the yaml files name
+
+
+def route_files(images):
+    """A route folder whose yaml files name the given images; `images` maps yaml file -> image line."""
+    return [{'path': n, 'data_b64': b64(images.get(n, 'x: 1').encode())} for n in ROUTE_FILES]
+
+
+for yaml_name, line, image in (('map.yaml', 'image: map.pgm', 'map.pgm'),
+                               ('keepout_mask.yaml', 'image: keepout_mask.pgm', 'keepout_mask.pgm'),
+                               ('speed_mask.yaml', "image: './speed_mask.pgm'  # mask", 'speed_mask.pgm'),
+                               ('map.yaml', 'image: "floor two.pgm"', 'floor two.pgm')):
+    files = route_files({yaml_name: '# c\n%s\nmode: trinary\n' % line})
+    ok, info = st.validate_route_upload('trip1', files)
+    check('validate_route_upload refuses a folder without the image %s names' % yaml_name,
+          ok is False and image in str(info) and yaml_name in str(info), str(info)[:160])
+    ok, info = st.validate_route_upload('trip1', files + [{'path': image, 'data_b64': b64(b'P5')}])
+    check('validate_route_upload accepts it once %s is there' % image, ok is True, str(info)[:160])
+ok, info = st.validate_route_upload('trip1', route_files({'map.yaml': 'image: /home/ubuntu/maps/floor.pgm'}))
+check('validate_route_upload leaves a full path on the robot alone', ok is True, str(info)[:160])
+
+# ================================================================ a pasted path keeps its quotes ("Copy as path")
+proj = tempfile.mkdtemp(prefix='proj (quoted) ', dir=OUT)
+with open(os.path.join(proj, 'a.py'), 'w') as fh:
+    fh.write('print(1)\n')
+for label, typed in (('double quotes', '"%s"' % proj), ('single quotes', "'%s'" % proj), ('spaces around the quotes', '  "%s"  ' % proj)):
+    r = app.local_files({'dir': typed})
+    check('local_files accepts a path pasted with %s' % label, r.get('ok') is True and [f['name'] for f in r['files']] == ['a.py'], str(r)[:200])
+    app.bridge = StubBridge({'ls': {'ok': True, 'files': []}})
+    r = app.sync({'direction': 'up', 'dry_run': True, 'local_dir': typed})
+    check('sync accepts a path pasted with %s' % label, r.get('ok') is True and r.get('would_transfer') == ['a.py'], str(r)[:200])
+r = app.post_settings({'local_dir': '"%s"' % proj})
+check('the saved local folder has no quotes', r.get('local_dir') == proj, str(r.get('local_dir')))
+
+# ================================================================ download: a robot file whose name starts with "-"
+sent = []
+
+
+def fake_argv(shell_cmd, fake_args):
+    sent.append(shell_cmd)
+    return []
+
+
+app = st.Studio(args)
+app._remote_exec_argv = fake_argv
+app._run_stream = lambda argv, writer, timeout: (1, b'', 'stopped here')
+refuses(app._download, proj, '~/robot_code', ['-dash.txt'], exc=st.BridgeError)
+check('download: the robot tar reads the file list as names, never as options',
+      bool(sent) and ' --verbatim-files-from -T -' in sent[-1], str(sent[-1:]))
+gnu_tar = shutil.which('tar') if os.name != 'nt' else None
+if gnu_tar and b'GNU tar' in subprocess.run([gnu_tar, '--version'], capture_output=True).stdout:
+    src = tempfile.mkdtemp(dir=OUT)
+    names = ['-dash.txt', '--also', 'plain.txt', 'with space.txt', 'back\\slash.txt']
+    for n in names:
+        with open(os.path.join(src, n), 'w') as fh:
+            fh.write('x')
+    del sent[:]
+    refuses(app._download, proj, src, names, exc=st.BridgeError)
+    argv = [gnu_tar] + shlex.split(sent[-1])[1:]
+    res = subprocess.run(argv, input=('\n'.join(names) + '\n').encode(), capture_output=True)
+    got = sorted(tarfile.open(fileobj=io.BytesIO(res.stdout)).getnames()) if res.returncode == 0 else []
+    check('download: GNU tar packs files named like options', got == sorted(names), (res.stderr.decode() or str(got))[:200])
+else:
+    print('SKIP real tar run (needs GNU tar on a POSIX system)')
 
 shutil.rmtree(OUT, ignore_errors=True)
 print('\n%s' % ('ALL PASSED' if not fails else '%d FAILED' % fails))

@@ -705,6 +705,16 @@ def write_tar_stream(fileobj, root, rels):
             tf.add(os.path.join(root, *rel.split('/')), arcname=rel, recursive=False, filter=flt)
 
 
+def clean_path(p):
+    """A typed or pasted path without the spaces and the quotes around it (Explorer's "Copy as path" adds quotes)."""
+    if not isinstance(p, str):
+        return p
+    p = p.strip()
+    if len(p) >= 2 and p[0] == p[-1] and p[0] in '"\'':
+        p = p[1:-1].strip()
+    return p
+
+
 def expand_remote(path, home):
     if path == '~':
         return home
@@ -1761,6 +1771,17 @@ ROUTE_UPLOAD_MAX = 32 * 1024 * 1024
 ROUTE_REQUIRED = ('route.yaml', 'map.yaml', 'keepout_mask.yaml', 'speed_mask.yaml')
 
 
+def yaml_image(data):
+    """The file name in the `image:` line of a map yaml, or None without one (or when it is a path elsewhere)."""
+    m = re.search(r'^image[ \t]*:[ \t]*(?:"([^"\r\n]+)"|\'([^\'\r\n]+)\'|([^#\r\n]+))', data.decode('utf-8', 'replace'), re.M)
+    if not m:
+        return None
+    image = next(g for g in m.groups() if g).strip()
+    if image.startswith('./'):
+        image = image[2:]
+    return None if '/' in image or '\\' in image else image
+
+
 def validate_route_upload(name, files):
     """(True, [(rel, bytes), ...]) for a route folder upload the robot may receive, else (False, error text)."""
     if not valid_map_name(name):
@@ -1793,6 +1814,11 @@ def validate_route_upload(name, files):
     missing = [r for r in ROUTE_REQUIRED if r not in seen]
     if missing:
         return False, 'missing: ' + ', '.join(missing)
+    data_of = dict(out)
+    for yaml_name in ('map.yaml', 'keepout_mask.yaml', 'speed_mask.yaml'):
+        image = yaml_image(data_of[yaml_name])
+        if image and image not in seen:
+            return False, 'missing: %s (the image that %s names)' % (image, yaml_name)
     return True, out
 
 
@@ -2667,8 +2693,8 @@ class FileSyncMixin:
         direction = req.get('direction', 'up')
         if direction not in ('up', 'down'):
             return {'ok': False, 'error': 'direction must be up or down'}
-        local_dir = req.get('local_dir') or self.settings.get('local_dir')
-        remote_dir = req.get('remote_dir') or self.settings.get('remote_dir') or DEFAULT_REMOTE_DIR
+        local_dir = clean_path(req.get('local_dir') or self.settings.get('local_dir'))
+        remote_dir = clean_path(req.get('remote_dir')) or self.settings.get('remote_dir') or DEFAULT_REMOTE_DIR
         delete, dry = bool(req.get('delete')), bool(req.get('dry_run'))
         if not local_dir:
             return {'ok': False, 'error': 'choose a local folder first'}
@@ -2777,7 +2803,7 @@ class FileSyncMixin:
 
     def _download(self, local_dir, remote_dir, rels):
         rd = remote_path_expr(remote_dir)
-        argv = self._remote_exec_argv('tar -cf - -C %s -T -' % rd, ['create', expand_remote(remote_dir, self.fake_home)])
+        argv = self._remote_exec_argv('tar -cf - -C %s --verbatim-files-from -T -' % rd, ['create', expand_remote(remote_dir, self.fake_home)])
         os.makedirs(local_dir, exist_ok=True)
         code, out, err = self._run_stream(argv, lambda w: w.write(('\n'.join(rels) + '\n').encode()), 120)
         if code != 0:
@@ -2799,7 +2825,7 @@ class FileSyncMixin:
             raise BridgeError('delete failed: ' + err.strip()[-200:])
 
     def local_files(self, req):
-        d = req.get('dir') or self.settings.get('local_dir')
+        d = clean_path(req.get('dir') or self.settings.get('local_dir'))
         if not d or not os.path.isdir(os.path.expanduser(d)):
             return {'ok': False, 'error': 'folder not found: %s' % d}
         files = scan_local(os.path.expanduser(d))
@@ -3039,6 +3065,8 @@ class SettingsMixin:
                 if k not in req:
                     continue
                 v = req[k]
+                if k in ('key_path', 'local_dir', 'remote_dir'):
+                    v = clean_path(v)
                 if k == 'motion_files':
                     if not isinstance(v, list) or not all(isinstance(x, str) and '/' not in x for x in v):
                         return {'ok': False, 'error': 'motion_files must be a list of file names'}

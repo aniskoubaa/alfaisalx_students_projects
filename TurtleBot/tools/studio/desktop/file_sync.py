@@ -39,8 +39,8 @@ class FileSyncMixin:
         direction = req.get('direction', 'up')
         if direction not in ('up', 'down'):
             return {'ok': False, 'error': 'direction must be up or down'}
-        local_dir = req.get('local_dir') or self.settings.get('local_dir')
-        remote_dir = req.get('remote_dir') or self.settings.get('remote_dir') or DEFAULT_REMOTE_DIR
+        local_dir = clean_path(req.get('local_dir') or self.settings.get('local_dir'))
+        remote_dir = clean_path(req.get('remote_dir')) or self.settings.get('remote_dir') or DEFAULT_REMOTE_DIR
         delete, dry = bool(req.get('delete')), bool(req.get('dry_run'))
         if not local_dir:
             return {'ok': False, 'error': 'choose a local folder first'}
@@ -149,7 +149,7 @@ class FileSyncMixin:
 
     def _download(self, local_dir, remote_dir, rels):
         rd = remote_path_expr(remote_dir)
-        argv = self._remote_exec_argv('tar -cf - -C %s -T -' % rd, ['create', expand_remote(remote_dir, self.fake_home)])
+        argv = self._remote_exec_argv('tar -cf - -C %s --verbatim-files-from -T -' % rd, ['create', expand_remote(remote_dir, self.fake_home)])
         os.makedirs(local_dir, exist_ok=True)
         code, out, err = self._run_stream(argv, lambda w: w.write(('\n'.join(rels) + '\n').encode()), 120)
         if code != 0:
@@ -171,7 +171,7 @@ class FileSyncMixin:
             raise BridgeError('delete failed: ' + err.strip()[-200:])
 
     def local_files(self, req):
-        d = req.get('dir') or self.settings.get('local_dir')
+        d = clean_path(req.get('dir') or self.settings.get('local_dir'))
         if not d or not os.path.isdir(os.path.expanduser(d)):
             return {'ok': False, 'error': 'folder not found: %s' % d}
         files = scan_local(os.path.expanduser(d))
