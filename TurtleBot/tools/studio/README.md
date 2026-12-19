@@ -41,9 +41,11 @@ From version 1.2 Studio is also built as a single file per system, so no Python 
 
 Running from source (`python studio.py`, steps above) still works and does the same.
 
-## Added after 2.2.1 (2026-12-16, not released)
+## What's new in 2.2.2
 
-**Routes, Check.** Each route in the Routes table has a **Check** button. It runs the delivery package's `route_check.py` on the robot for that folder, with its map, and lists errors and warnings (hand-off pose against the dock, leg time, start battery, poses on free map cells). It only reads. It needs a delivery package deployed after 2026-12-16; an older robot answers "route checker not found". The version number is unchanged, so installed apps are not told about it. Tested offline and in the simulated robot only; **NOT VERIFIED on the real robot**.
+Version 2.2.2 (2026-12-19) adds a route check and fixes three upload and download failures. Install it over any earlier version; your settings stay. The new code was tested offline, in a simulated robot folder and in the built app with its simulated robot; **NOT VERIFIED on the real robot**.
+
+**Routes, Check.** Each route in the Routes table has a **Check** button. It runs the delivery package's `route_check.py` on the robot for that folder, with its map, and lists errors and warnings (hand-off pose against the dock, leg time, start battery, poses on free map cells). It only reads. It needs a delivery package deployed after 2026-12-16; an older robot answers "route checker not found".
 
 **Three upload and download fixes (2026-12-18).** Found by using the app against a simulated robot folder over the same commands it sends to a real one (**NOT VERIFIED on the real robot**):
 

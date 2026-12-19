@@ -4,16 +4,18 @@ TurtleBot Studio is the app for the lab's TurtleBot 4. It finds the robot, shows
 
 ## Windows 10 and 11
 
-**[Download TurtleBot Studio for Windows](https://github.com/aniskoubaa/alfaisalx_students_projects/raw/main/TurtleBot/Download/TurtleBotStudio-Setup-2.2.1.exe)**
+**[Download TurtleBot Studio for Windows](https://github.com/aniskoubaa/alfaisalx_students_projects/raw/main/TurtleBot/Download/TurtleBotStudio-Setup-2.2.2.exe)**
 
 | | |
 |---|---|
-| File | [TurtleBotStudio-Setup-2.2.1.exe](TurtleBotStudio-Setup-2.2.1.exe) |
-| Version | <!-- studio-version -->2.2.1<!-- /studio-version --> |
+| File | [TurtleBotStudio-Setup-2.2.2.exe](TurtleBotStudio-Setup-2.2.2.exe) |
+| Version | <!-- studio-version -->2.2.2<!-- /studio-version --> |
 | Size | <!-- studio-size -->8.9 MB<!-- /studio-size --> |
-| SHA-256 | <!-- studio-sha256 -->63C2723FCE07141B9EB38303B8C4FD32B309C2C790DF03612327E305CCEB71CF<!-- /studio-sha256 --> |
+| SHA-256 | <!-- studio-sha256 -->8534D0EFC0342FA404166AB867AA14F1DA570F23340B4AE1077B15F860643660<!-- /studio-sha256 --> |
 | Needs | Windows 10 or 11. No administrator rights |
 
+> **Version 2.2.2** (2026-12-19) fixes uploading and downloading: a folder path pasted with quotes is accepted, **Download from robot** no longer fails on a file whose name starts with `-`, and a route folder without its map or mask image is refused. It also adds a **Check** button for each route. Install it over any earlier version; your settings stay. Not tried on the real robot yet.
+>
 > **Version 2.2.1** (2026-11-28) fixes a bug from every earlier version: Studio sometimes answered a request with a stray "not found" left over from the page before, so a button or a list could fail at random. Install it over any earlier version; your settings stay.
 >
 > **Version 2.2.0** (2026-11-28, replaced the same day by 2.2.1) is easier to find your way around: Home asks what you want to do, the menu on the left is grouped in plain words, Programs and Code link to each other, the arguments box shows each program's own example, and Studio warns before a moving program starts on the dock. Install it over 2.1.1; your settings stay. Not tried on the real robot yet.

@@ -170,4 +170,4 @@ The same check is on the Routes screen of TurtleBot Studio (**Check**, on the ro
 
 - A low-battery alarm in a corridor ends with the robot standing still. A "return to the dock while the battery still allows it" step would need a battery-per-metre figure from real runs; none exists yet. The tool to measure it does (section 4); the mission itself is unchanged.
 - The hazard topic is not republished (section 1); fixing that is a robot-side change that needs a MAINTENANCE.md row.
-- Studio shows the route check (section 7) but not the rehearsal. The change is not released as a new Studio version. To change the Studio side, edit the modules under `tools/studio/desktop` and `tools/studio/bridge` and regenerate `studio.py` and `robot_bridge.py` with `bundle.py`.
+- Studio shows the route check (section 7) but not the rehearsal. The route check is in Studio 2.2.2 (2026-12-19). To change the Studio side, edit the modules under `tools/studio/desktop` and `tools/studio/bridge` and regenerate `studio.py` and `robot_bridge.py` with `bundle.py`.
