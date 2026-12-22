@@ -198,10 +198,31 @@ ROUTE_STACK_PATTERNS = ("delivery_stack.launch.py", "localization.launch.py", "n
 ROUTE_FAKE_CURRENT = ".current_fake"      # fake robot only: the target of `current` where symbolic links are not possible
 
 
-def route_missing(files):
-    """The required route files (ROUTE_REQUIRED order) that are not in `files` (an iterable of file names)."""
+def yaml_image(text):
+    """The file name in the `image:` line of a map yaml, or None without one (or when it is a path elsewhere)."""
+    m = re.search(r'^image[ \t]*:[ \t]*(?:"([^"\r\n]+)"|\'([^\'\r\n]+)\'|([^#\s"\'][^#\r\n]*))', str(text or ""), re.M)
+    if not m:
+        return None
+    image = next(g for g in m.groups() if g).strip()
+    if image.startswith("./"):
+        image = image[2:]
+    return None if "/" in image or "\\" in image else image
+
+
+def route_missing(files, folder=None):
+    """The required route files (ROUTE_REQUIRED order) that are not in `files` (an iterable of file names). With
+    `folder`, also the images that its map and mask yaml files name (a route copied half way looks complete by its
+    yaml files, and Nav2 cannot start without the images)."""
     have = set(files or ())
-    return [f for f in ROUTE_REQUIRED if f not in have]
+    missing = [f for f in ROUTE_REQUIRED if f not in have]
+    if folder:
+        for name in ("map.yaml", "keepout_mask.yaml", "speed_mask.yaml"):
+            if name not in have:
+                continue
+            image = yaml_image(read_text(os.path.join(folder, name), 64 * 1024))
+            if image and image not in have and image not in missing:
+                missing.append(image)
+    return missing
 
 
 def count_waypoints(text):

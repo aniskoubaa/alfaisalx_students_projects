@@ -276,8 +276,11 @@ def list_dir(directory, recursive=False, max_entries=5000):
             if is_dir and e.name in skip and recursive:
                 continue
             name = prefix + e.name
+            link = e.is_symlink()
             files.append({"name": name, "size": 0 if is_dir else st.st_size, "mtime": round(st.st_mtime, 1),
-                          "is_dir": is_dir, "sha1": None if is_dir else sha1_file(e.path)})
+                          "is_dir": is_dir, "sha1": None if is_dir or link else sha1_file(e.path)})
+            if link:
+                files[-1]["link"] = True   # a link (routes/current, delivery) is not a file to copy, compare or delete
             if is_dir and recursive:
                 walk(e.path, name + "/")
     walk(directory, "")

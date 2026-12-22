@@ -256,6 +256,13 @@ def steps(page, ctx, browser):
         page.evaluate("location.hash = '#/%s'" % route)
         page.wait_for_timeout(500)
 
+    # Buttons fade their background over 0.12 s when the colour scheme changes, and toasts fade in. A fixed wait let axe read colours in the
+    # middle of such a fade now and then (a contrast failure on a .btn or a toast, never the same one). Wait until every finite animation and
+    # transition has finished (an endless spinner is left out).
+    SETTLE_JS = """() => new Promise(done => { const t = setTimeout(() => done(false), 3000);
+      requestAnimationFrame(() => requestAnimationFrame(() => Promise.all(document.getAnimations()
+        .filter(a => a.effect && isFinite(a.effect.getComputedTiming().endTime)).map(a => a.finished.catch(() => null))).then(() => { clearTimeout(t); done(true); }))); })"""
+
     def axe(label):
         if AXE is None:
             return
@@ -266,7 +273,7 @@ def steps(page, ctx, browser):
     def axe_run(label):
         for scheme in ('light', 'dark'):
             page.emulate_media(color_scheme=scheme)
-            page.wait_for_timeout(150)
+            page.evaluate(SETTLE_JS)
             if not page.evaluate('typeof window.axe !== "undefined"'):
                 page.evaluate(AXE)
             res = page.evaluate("""() => axe.run(document, {resultTypes: ['violations']}).then(r => r.violations.map(v => ({

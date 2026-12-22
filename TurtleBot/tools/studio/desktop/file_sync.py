@@ -66,12 +66,14 @@ class FileSyncMixin:
         remote = {}
         if r.get('ok'):
             remote = {f['name'].replace('\\', '/'): {'size': f.get('size'), 'sha1': f.get('sha1')}
-                      for f in r.get('files', []) if not f.get('is_dir')
+                      for f in r.get('files', []) if not f.get('is_dir') and not f.get('link')
                       and not should_skip_local(f['name'].split('/'), f['name'].split('/')[-1])}
         elif direction == 'down' or not re.search(r'no such|not exist|not found', str(r.get('error', '')), re.I):
             return {'ok': False, 'error': r.get('error') or 'could not list the robot folder'}
         local = scan_local(local_dir) if os.path.isdir(local_dir) else {}
         plan = plan_sync(local, remote, direction)
+        if direction == 'up':
+            plan['extra'] = [x for x in plan['extra'] if not is_protected_remote(x)]
         out = {'ok': True, 'direction': direction, 'dry_run': dry, 'new': plan['new'], 'changed': plan['changed'],
                'skipped': plan['same'], 'uploaded': [], 'deleted': [], 'would_delete': plan['extra'] if delete else []}
         if dry:

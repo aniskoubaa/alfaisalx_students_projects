@@ -254,6 +254,22 @@ exit 0
     check('start_stack nav uses setsid nohup', 'setsid nohup' in o)
     check('start_stack prints TB-25 reminder', 'TB-25' in o)
     check('dry run created nothing under HOME', os.listdir(home) == [], str(os.listdir(home)))
+    half = os.path.join(TMP, 'half_route')
+    os.makedirs(half)
+    for fn, line in (('map.yaml', 'image: map.pgm'), ('keepout_mask.yaml', "image: 'keepout.pgm'  # mask"), ('speed_mask.yaml', 'image: /abs/speed.pgm'),
+                     ('route.yaml', 'x: 1')):
+        with open(os.path.join(half, fn), 'w') as fh:
+            fh.write(line + '\n')
+    r, _ = run_sh(S('start_stack.sh'), ['nav', '--route-dir', posix(half)])
+    check('start_stack nav refuses a route folder without the images its yaml files name, before starting anything',
+          r.returncode != 0 and 'map.pgm' in r.stderr + r.stdout and 'ros2' not in r.stdout, r.stderr[-300:] + r.stdout[-200:])
+    r, _ = run_sh(S('start_stack.sh'), ['nav', '--route-dir', posix(half), '--dry-run'])
+    check('start_stack nav --dry-run only warns about the missing images (a full path is not checked)',
+          r.returncode == 0 and 'map.pgm' in r.stdout and 'keepout.pgm' in r.stdout and 'speed.pgm' not in r.stdout, r.stdout[-300:])
+    for img in ('map.pgm', 'keepout.pgm'):
+        open(os.path.join(half, img), 'wb').close()
+    r, _ = run_sh(S('start_stack.sh'), ['nav', '--route-dir', posix(half), '--dry-run'])
+    check('start_stack nav --dry-run: no warning once the images are there', r.returncode == 0 and 'which is missing' not in r.stdout, r.stdout[-300:])
     r, _ = run_sh(S('start_stack.sh'), ['map', '--dry-run'])
     check('start_stack map --dry-run: slam sync:=false, no nav2',
           r.returncode == 0 and 'slam.launch.py sync:=false' in r.stdout and 'nav2.launch.py' not in r.stdout)

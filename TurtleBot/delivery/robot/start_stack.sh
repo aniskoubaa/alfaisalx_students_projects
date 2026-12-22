@@ -65,6 +65,15 @@ if [ "$MODE" = nav ]; then
       if [ "$DRY" = 1 ]; then echo "WARNING (dry run): $f is missing"; else die "$f is missing"; fi
     fi
   done
+  # The images the map and mask yaml files name (Nav2 cannot start without them, and a route copied half way has the yaml files).
+  for y in map keepout_mask speed_mask; do
+    [ -f "$ROUTE_DIR/$y.yaml" ] || continue
+    img="$(sed -n -E "s/^image:[[:space:]]*[\"']?([^\"'#[:space:]]+).*/\1/p" "$ROUTE_DIR/$y.yaml" | head -n 1)"
+    case "$img" in ''|/*|*/*) continue ;; esac
+    if [ ! -f "$ROUTE_DIR/$img" ]; then
+      if [ "$DRY" = 1 ]; then echo "WARNING (dry run): $ROUTE_DIR/$y.yaml names the image $img, which is missing"; else die "$ROUTE_DIR/$y.yaml names the image $img, which is missing from the route folder"; fi
+    fi
+  done
 fi
 
 # ROS environment (the robot's login shell normally has it already).

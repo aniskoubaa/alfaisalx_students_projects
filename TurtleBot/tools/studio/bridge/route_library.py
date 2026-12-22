@@ -61,7 +61,7 @@ class RouteLibrary:
                 files = os.listdir(p)
             except OSError:
                 files = []
-        missing = route_missing(files)
+        missing = route_missing(files, p)
         try:
             mtime = os.path.getmtime(p)
         except OSError:
@@ -95,7 +95,7 @@ class RouteLibrary:
         if confirm is not True:
             raise ServiceError("Changing the route needs confirm:true.")
         p = self._folder(name)
-        missing = route_missing(os.listdir(p))
+        missing = route_missing(os.listdir(p), p)
         if missing:
             raise ServiceError("Route %s is not valid, missing: %s." % (name, ", ".join(missing)))
         mission, stack = self.trip_running()

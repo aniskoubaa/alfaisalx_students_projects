@@ -705,6 +705,14 @@ def write_tar_stream(fileobj, root, rels):
             tf.add(os.path.join(root, *rel.split('/')), arcname=rel, recursive=False, filter=flt)
 
 
+PROTECTED_REMOTE = ('maps/', 'routes/', 'menu/', 'delivery-releases/')
+
+
+def is_protected_remote(rel):
+    """Files the robot keeps for itself (saved maps, routes, the menu file, delivery releases): a sync never offers to delete them."""
+    return rel.replace('\\', '/').startswith(PROTECTED_REMOTE)
+
+
 def clean_path(p):
     """A typed or pasted path without the spaces and the quotes around it (Explorer's "Copy as path" adds quotes)."""
     if not isinstance(p, str):
@@ -1773,7 +1781,7 @@ ROUTE_REQUIRED = ('route.yaml', 'map.yaml', 'keepout_mask.yaml', 'speed_mask.yam
 
 def yaml_image(data):
     """The file name in the `image:` line of a map yaml, or None without one (or when it is a path elsewhere)."""
-    m = re.search(r'^image[ \t]*:[ \t]*(?:"([^"\r\n]+)"|\'([^\'\r\n]+)\'|([^#\r\n]+))', data.decode('utf-8', 'replace'), re.M)
+    m = re.search(r'^image[ \t]*:[ \t]*(?:"([^"\r\n]+)"|\'([^\'\r\n]+)\'|([^#\s"\'][^#\r\n]*))', data.decode('utf-8', 'replace'), re.M)
     if not m:
         return None
     image = next(g for g in m.groups() if g).strip()
@@ -2720,12 +2728,14 @@ class FileSyncMixin:
         remote = {}
         if r.get('ok'):
             remote = {f['name'].replace('\\', '/'): {'size': f.get('size'), 'sha1': f.get('sha1')}
-                      for f in r.get('files', []) if not f.get('is_dir')
+                      for f in r.get('files', []) if not f.get('is_dir') and not f.get('link')
                       and not should_skip_local(f['name'].split('/'), f['name'].split('/')[-1])}
         elif direction == 'down' or not re.search(r'no such|not exist|not found', str(r.get('error', '')), re.I):
             return {'ok': False, 'error': r.get('error') or 'could not list the robot folder'}
         local = scan_local(local_dir) if os.path.isdir(local_dir) else {}
         plan = plan_sync(local, remote, direction)
+        if direction == 'up':
+            plan['extra'] = [x for x in plan['extra'] if not is_protected_remote(x)]
         out = {'ok': True, 'direction': direction, 'dry_run': dry, 'new': plan['new'], 'changed': plan['changed'],
                'skipped': plan['same'], 'uploaded': [], 'deleted': [], 'would_delete': plan['extra'] if delete else []}
         if dry:

@@ -41,9 +41,17 @@ From version 1.2 Studio is also built as a single file per system, so no Python 
 
 Running from source (`python studio.py`, steps above) still works and does the same.
 
+## Added after 2.2.2 (2026-12-22, not released)
+
+Not in the 2.2.2 installer. Tested offline and in a simulated robot folder; **NOT VERIFIED on the real robot**.
+
+- **A route copied half way is no longer "Ready".** The Routes list and **Use this route** now also look for the map and mask images that `map.yaml`, `keepout_mask.yaml` and `speed_mask.yaml` name (for example `map.pgm`), not only for the four yaml files. Before, a route that reached the robot through **Files** or `scp` without its images was listed as Ready and could be chosen; Nav2 then could not start. `route_check.py` (and so the **Check** button) reports each missing image as an error, and `robot/start_stack.sh nav` refuses such a folder before it starts anything. An empty `image: ""` line is ignored.
+- **Files sync leaves the robot's links alone.** `routes/current` (and `delivery`) are links, not files: they are no longer listed, compared or offered for deletion. With **also delete files on the robot** ticked, the robot's `maps/`, `routes/`, `menu/` and `delivery-releases/` folders are never in the delete list.
+- **The browser tests no longer fail now and then on a button or a toast colour in the dark or light check.** The scan ran while a button or a toast was still fading; it now waits until every finite animation and transition has ended (shown with transitions slowed to 1 s: the old fixed wait failed every time, the new wait never). Nothing in the colours changed.
+
 ## What's new in 2.2.2
 
-Version 2.2.2 (2026-12-19) adds a route check and fixes three upload and download failures. Install it over any earlier version; your settings stay. The new code was tested offline, in a simulated robot folder and in the built app with its simulated robot; **NOT VERIFIED on the real robot**.
+Version 2.2.2 (2026-12-19) adds a route check and fixes three upload and download failures. Install it over any earlier version; your settings stay. The new code was tested offline, in a simulated robot folder and in the built app with its simulated robot (where the Check button answers "route checker not found", because the simulated robot has no delivery package); **NOT VERIFIED on the real robot**.
 
 **Routes, Check.** Each route in the Routes table has a **Check** button. It runs the delivery package's `route_check.py` on the robot for that folder, with its map, and lists errors and warnings (hand-off pose against the dock, leg time, start battery, poses on free map cells). It only reads. It needs a delivery package deployed after 2026-12-16; an older robot answers "route checker not found".
 

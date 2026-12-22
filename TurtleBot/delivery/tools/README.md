@@ -8,7 +8,7 @@ Tools for the delivery project that run on your own computer (Windows, macOS or 
 | `plan_route.py` | Plans a wall-hugging route on a saved map and writes the route, masks and a preview | laptop |
 | `route_spec.example.yaml` | Example input for `plan_route.py` (made-up numbers for the test hall) | laptop |
 | `make_localization_params.py` | Writes the AMCL settings for one route, with the dock pose as initial pose | robot (called by `start_stack.sh`) |
-| `route_check.py` | Checks what a route's numbers mean (hand-off against the dock, leg times, battery, poses on the map, the `routes/current` link, and with `--battery-per-100m` the battery budget); exit 1 on an error. Also behind Studio's **Check** button on the Routes screen | laptop, or the robot (standard library plus PyYAML) |
+| `route_check.py` | Checks what a route's numbers mean (hand-off against the dock, leg times, battery, poses on the map, the images the map and mask yaml files name, the `routes/current` link, and with `--battery-per-100m` the battery budget); exit 1 on an error. Also behind Studio's **Check** button on the Routes screen | laptop, or the robot (standard library plus PyYAML) |
 | `rehearse.py` | Runs the real mission against a simulated robot for 20 situations (low battery, blocked path, closed door, lost sensors, failing dock, Stop ...), timed from your route | laptop |
 | `campus_gate.py` | GO or NO-GO for the next campus stage from recorded `SUMMARY` lines; prints the pre-flight checklist; `usage` measures battery use per 100 m from real runs | laptop |
 | `verify_all.py` | One command that runs lint, syntax checks, the link check and the offline tests | laptop, CI |

@@ -651,8 +651,50 @@ for yaml_name, line, image in (('map.yaml', 'image: map.pgm', 'map.pgm'),
           ok is False and image in str(info) and yaml_name in str(info), str(info)[:160])
     ok, info = st.validate_route_upload('trip1', files + [{'path': image, 'data_b64': b64(b'P5')}])
     check('validate_route_upload accepts it once %s is there' % image, ok is True, str(info)[:160])
+ok, info = st.validate_route_upload('trip1', route_files({'map.yaml': 'image: ""'}))
+check('validate_route_upload: an empty image name is not a file to look for', ok is True, str(info)[:160])
 ok, info = st.validate_route_upload('trip1', route_files({'map.yaml': 'image: /home/ubuntu/maps/floor.pgm'}))
 check('validate_route_upload leaves a full path on the robot alone', ok is True, str(info)[:160])
+
+# ================================================================ robot side: the routes list and "Use this route" look at the images too
+img_home = tempfile.mkdtemp(dir=OUT)
+img_routes = os.path.join(img_home, 'robot_code', 'routes')
+os.makedirs(os.path.join(img_routes, 'half'))
+for n, line in (('route.yaml', 'x: 1'), ('map.yaml', 'image: map.pgm'), ('keepout_mask.yaml', 'image: "keepout_mask.pgm"'),
+                ('speed_mask.yaml', 'image: ""')):
+    with open(os.path.join(img_routes, 'half', n), 'w') as fh:
+        fh.write(line + '\n')
+img_lib = rb.RouteLibrary(img_home, True, Probe())
+entry = img_lib.list()['routes'][0]
+check('routes list: a folder without its images is not valid, and the list names them',
+      entry['valid'] is False and entry['missing'] == ['map.pgm', 'keepout_mask.pgm'], str(entry))
+msg = refuses(img_lib.set_current, 'half', True)
+check('Use this route refuses it and names the missing image', msg is not None and 'map.pgm' in msg, str(msg))
+for n in ('map.pgm', 'keepout_mask.pgm'):
+    with open(os.path.join(img_routes, 'half', n), 'wb') as fh:
+        fh.write(b'P5')
+entry = img_lib.list()['routes'][0]
+check('with the images it is valid and can be chosen', entry['valid'] is True and entry['missing'] == []
+      and img_lib.set_current('half', True) == {'current': 'half'}, str(entry))
+check('rb.route_missing without a folder only counts names (old behaviour)', rb.route_missing(['route.yaml']) ==
+      ['map.yaml', 'keepout_mask.yaml', 'speed_mask.yaml'])
+
+# ================================================================ links on the robot (routes/current, delivery) are not files to sync
+check('is_protected_remote: maps, routes, menu and delivery releases, not a program', [st.is_protected_remote(x) for x in (
+    'maps/a.pgm', 'routes/home/route.yaml', 'menu/menu.yaml', 'delivery-releases/x/y.py', 'main.py', 'routes_old.py')]
+    == [True, True, True, True, False, False])
+if LINKS:
+    ld = tempfile.mkdtemp(dir=OUT)
+    os.makedirs(os.path.join(ld, 'routes', 'home'))
+    with open(os.path.join(ld, 'routes', 'home', 'route.yaml'), 'w') as fh:
+        fh.write('x: 1\n')
+    os.symlink('home', os.path.join(ld, 'routes', 'current'), target_is_directory=True)
+    entries = {f['name']: f for f in rb.list_dir(ld, True)}
+    check('ls marks a link, gives it no checksum, and does not walk into it',
+          entries['routes/current'].get('link') is True and entries['routes/current']['sha1'] is None
+          and not any(n.startswith('routes/current/') for n in entries) and 'link' not in entries['routes/home/route.yaml'], str(entries))
+else:
+    print('SKIP ls marks a link (no symbolic links here)')
 
 # ================================================================ a pasted path keeps its quotes ("Copy as path")
 proj = tempfile.mkdtemp(prefix='proj (quoted) ', dir=OUT)

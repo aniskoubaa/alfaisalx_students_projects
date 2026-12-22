@@ -35,7 +35,7 @@ ROUTE_REQUIRED = ('route.yaml', 'map.yaml', 'keepout_mask.yaml', 'speed_mask.yam
 
 def yaml_image(data):
     """The file name in the `image:` line of a map yaml, or None without one (or when it is a path elsewhere)."""
-    m = re.search(r'^image[ \t]*:[ \t]*(?:"([^"\r\n]+)"|\'([^\'\r\n]+)\'|([^#\r\n]+))', data.decode('utf-8', 'replace'), re.M)
+    m = re.search(r'^image[ \t]*:[ \t]*(?:"([^"\r\n]+)"|\'([^\'\r\n]+)\'|([^#\s"\'][^#\r\n]*))', data.decode('utf-8', 'replace'), re.M)
     if not m:
         return None
     image = next(g for g in m.groups() if g).strip()

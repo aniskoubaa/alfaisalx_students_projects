@@ -647,6 +647,17 @@ try:
     s, j, _ = call('POST', '/api/sync', {'direction': 'up', 'delete': True, 'confirm_delete': True})
     check('confirmed delete removes the robot-only file', j.get('ok') and j['deleted'] == ['robot_only.py']
           and not os.path.exists(os.path.join(robot, 'robot_only.py')), str(j))
+    for rel in ('maps/keep.pgm', 'routes/r1/route.yaml', 'menu/menu.yaml', 'also_robot_only.py'):
+        os.makedirs(os.path.dirname(os.path.join(robot, *rel.split('/'))), exist_ok=True)
+        with open(os.path.join(robot, *rel.split('/')), 'w') as f:
+            f.write('robot data\n')
+    s, j, _ = call('POST', '/api/sync', {'direction': 'up', 'delete': True, 'dry_run': True})
+    check('delete never offers the robot\'s maps, routes and menu file, only the other robot-only files',
+          j.get('ok') and j['would_delete'] == ['also_robot_only.py'], str(j))
+    s, j, _ = call('POST', '/api/sync', {'direction': 'up', 'delete': True, 'confirm_delete': True})
+    check('a confirmed delete leaves the maps, routes and menu file alone',
+          j.get('ok') and j['deleted'] == ['also_robot_only.py'] and all(os.path.exists(os.path.join(robot, *x.split('/')))
+          for x in ('maps/keep.pgm', 'routes/r1/route.yaml', 'menu/menu.yaml')), str(j))
     s, j, _ = call('POST', '/api/sync', {'direction': 'sideways'})
     check('bad direction rejected', j.get('ok') is False)
     s, j, _ = call('POST', '/api/sync', {'direction': 'up', 'remote_dir': '~/new_dir'})

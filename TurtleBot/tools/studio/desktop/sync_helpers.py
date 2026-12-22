@@ -134,6 +134,14 @@ def write_tar_stream(fileobj, root, rels):
             tf.add(os.path.join(root, *rel.split('/')), arcname=rel, recursive=False, filter=flt)
 
 
+PROTECTED_REMOTE = ('maps/', 'routes/', 'menu/', 'delivery-releases/')
+
+
+def is_protected_remote(rel):
+    """Files the robot keeps for itself (saved maps, routes, the menu file, delivery releases): a sync never offers to delete them."""
+    return rel.replace('\\', '/').startswith(PROTECTED_REMOTE)
+
+
 def clean_path(p):
     """A typed or pasted path without the spaces and the quotes around it (Explorer's "Copy as path" adds quotes)."""
     if not isinstance(p, str):

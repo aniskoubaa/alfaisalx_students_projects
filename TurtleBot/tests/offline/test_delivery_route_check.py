@@ -170,6 +170,34 @@ with tempfile.TemporaryDirectory() as tmp:
     f = rc.check_route_path(rdir, os.path.join(tmp, 'no_map.yaml'))
     check('an unreadable map is one map-unreadable error', codes(f) == ['map-unreadable'], str(f))
 
+    # an image named by a map or mask yaml that is not in the folder (a half-copied route looks complete by its yaml files)
+    half = write_route(os.path.join(tmp, 'half'))
+    for name, image in (('map.yaml', 'map.pgm'), ('keepout_mask.yaml', 'keepout_mask.pgm'), ('speed_mask.yaml', 'speed_mask.pgm')):
+        with open(os.path.join(half, name), 'w', encoding='utf-8') as fh:
+            fh.write('image: %s\nmode: scale\n' % image)
+    f = rc.check_route_path(half)
+    check('a folder without the images its yaml files name: one missing-image error for each',
+          codes(f) == ['missing-image'] * 3 and 'map.pgm' in f[0].message and 'keepout_mask.pgm' in f[1].message, str(f))
+    for name in ('map.pgm', 'keepout_mask.pgm', 'speed_mask.pgm'):
+        with open(os.path.join(half, name), 'wb') as fh:
+            fh.write(b'P5\n1 1\n255\n\x00')
+    check('the same folder with the images is fine', rc.check_route_path(half) == [], str(rc.check_route_path(half)))
+    with open(os.path.join(half, 'map.yaml'), 'w', encoding='utf-8') as fh:
+        fh.write('image: ""\n')
+    with open(os.path.join(half, 'speed_mask.yaml'), 'w', encoding='utf-8') as fh:
+        fh.write("image: './elsewhere/speed.pgm'\n")
+    check('an empty image name and an image in another folder are not this check\'s business',
+          rc.check_route_path(half) == [], str(rc.check_route_path(half)))
+    check('yaml_image reads plain, quoted, ./ and commented names',
+          [rc.yaml_image(t) for t in ('image: a.pgm\n', 'image: "b c.pgm"\n', "image: 'd.pgm' # x\n", 'image: ./e.pgm  # y\n', 'mode: x\n')]
+          == ['a.pgm', 'b c.pgm', 'd.pgm', 'e.pgm', None])
+    cur_routes = os.path.join(tmp, 'routes_images')
+    cur = write_route(os.path.join(cur_routes, 'current'))
+    with open(os.path.join(cur, 'map.yaml'), 'w', encoding='utf-8') as fh:
+        fh.write('image: map.pgm\n')
+    check('the `current` folder is checked for images too',
+          'missing-image' in codes(rc.check_routes_dir(cur_routes)), str(rc.check_routes_dir(cur_routes)))
+
     routes = os.path.join(tmp, 'routes')
     os.makedirs(routes)
     f = rc.check_routes_dir(routes)

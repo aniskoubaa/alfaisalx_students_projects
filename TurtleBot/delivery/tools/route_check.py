@@ -24,6 +24,7 @@ import argparse
 import json
 import math
 import os
+import re
 import sys
 from collections import namedtuple
 
@@ -201,6 +202,36 @@ def check_route(route, gm=None, map_arg='', min_length=0.0, battery_per_100m=Non
     return findings
 
 
+def yaml_image(text):
+    """The file name in the `image:` line of a map yaml, or None without one (or when it is a path elsewhere)."""
+    m = re.search(r'^image[ \t]*:[ \t]*(?:"([^"\r\n]+)"|\'([^\'\r\n]+)\'|([^#\s"\'][^#\r\n]*))', text, re.M)
+    if not m:
+        return None
+    image = next(g for g in m.groups() if g).strip()
+    if image.startswith('./'):
+        image = image[2:]
+    return None if '/' in image or '\\' in image else image
+
+
+def check_images(folder):
+    """Errors for a route folder whose map or mask yaml names an image that is not in the folder (Nav2 cannot start
+    without it, and the folder looks complete when only the yaml files are counted). Yaml files that are not there
+    are skipped."""
+    findings = []
+    for name in ('map.yaml', 'keepout_mask.yaml', 'speed_mask.yaml'):
+        path = os.path.join(folder, name)
+        try:
+            with open(path, encoding='utf-8', errors='replace') as f:
+                text = f.read(256 * 1024)
+        except OSError:
+            continue    # a missing yaml file is reported by the Studio list and start_stack.sh, not here
+        image = yaml_image(text)
+        if image and not os.path.isfile(os.path.join(folder, image)):
+            findings.append(Finding('error', 'missing-image',
+                                    f'{name} names the image {image}, which is not in {folder}'))
+    return findings
+
+
 def find_route_file(path):
     """A route folder or a route.yaml path -> the route.yaml path."""
     return os.path.join(path, 'route.yaml') if os.path.isdir(path) else path
@@ -209,18 +240,19 @@ def find_route_file(path):
 def check_route_path(path, map_path=None, min_length=0.0, battery_per_100m=None):
     """Load and check a route. Returns the findings; a route that cannot be read gives one 'unreadable' error."""
     route_file = find_route_file(path)
+    images = check_images(path) if os.path.isdir(path) else []
     try:
         route = core.load_route(route_file)
     except core.RouteError as e:
-        return [Finding('error', 'unreadable', str(e))]
+        return images + [Finding('error', 'unreadable', str(e))]
     gm = None
     if map_path:
         import plan_route   # needs PyYAML, like the planner
         try:
             gm = plan_route.load_map(map_path)
         except plan_route.PlanError as e:
-            return [Finding('error', 'map-unreadable', str(e))]
-    return check_route(route, gm, map_path or '', min_length, battery_per_100m)
+            return images + [Finding('error', 'map-unreadable', str(e))]
+    return images + check_route(route, gm, map_path or '', min_length, battery_per_100m)
 
 
 def check_routes_dir(routes_dir, expect=None, min_length=0.0):
@@ -250,6 +282,7 @@ def check_routes_dir(routes_dir, expect=None, min_length=0.0):
     if route.map and not os.path.isfile(os.path.join(current, os.path.basename(route.map))):
         findings.append(Finding('error', 'map-missing',
                                 f'the route names the map {route.map!r} but it is not in {target!r}'))
+    findings.extend(check_images(current))
     findings.extend(check_route(route, None, '', min_length))
     return findings
 
