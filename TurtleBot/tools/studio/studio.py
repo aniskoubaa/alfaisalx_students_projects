@@ -269,7 +269,11 @@ def map_ssh_error(text, code=None):
         return 'host_key', 'robot key does not match the pinned key'
     if any(s in low for s in ('could not resolve', 'timed out', 'no route to host', 'network is unreachable',
                               'connection refused', 'connection closed by', 'connection reset', 'name or service not known',
-                              'host is down', 'unreachable')):
+                              'host is down', 'unreachable', 'network is down')):
+        return 'unreachable', 'robot not reachable'
+    # ssh on Windows reports a cable address that is gone (cable out, wrong interface number after %) as
+    # "ssh: connect to host fe80::...%8 port 22: Unknown error": any failure of the connect step means the robot cannot be reached
+    if re.search(r'ssh: connect to host \S+ port \d+:', low):
         return 'unreachable', 'robot not reachable'
     if 'no such file or directory' in low and 'ssh' in low and 'identity' in low:
         return 'key_missing', 'key file not found'

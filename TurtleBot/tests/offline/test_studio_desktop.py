@@ -72,6 +72,12 @@ check('error map: resolve / timeout / no route',
       all(M(t)[1] == 'robot not reachable' for t in ('ssh: Could not resolve hostname turtlebot4.local',
                                                        'ssh: connect to host 1.2.3.4 port 22: Connection timed out',
                                                        'ssh: connect to host 1.2.3.4 port 22: No route to host')))
+check('error map: Windows "Unknown error" on a gone cable address is not reachable, not a raw ssh line',
+      M('ssh: connect to host fe80::da3a:ddff:fe41:d5df%8 port 22: Unknown error') == ('unreachable', 'robot not reachable')
+      and M('ssh: connect to host 10.0.0.9 port 22: Network is down')[0] == 'unreachable'
+      and M('ssh: connect to host 10.0.0.9 port 22: Bad file descriptor')[0] == 'unreachable', str(M('ssh: connect to host x port 22: Unknown error')))
+check('error map: a refused key is still a key problem, not a reachability one',
+      M('ssh: connect to host 10.0.0.9 port 22: ok\nubuntu@10.0.0.9: Permission denied (publickey).')[0] == 'key_not_set_up')
 check('error map: unknown text keeps last line', M('foo\nbar baz\n', 3) == ('other', 'bar baz') and M('', 7)[1].startswith('connection ended'))
 
 # neighbour parsers
