@@ -9,7 +9,7 @@ This plan covers the step from "the food court run works in a small room" to "th
 | Blocker | Needs the robot or people? | What can be prepared without the robot |
 |---|---|---|
 | No campus map and no campus route yet | Yes: the map is made by driving along the wall on campus (README section 6) | The route format and its checks ([route_check.py](../tools/route_check.py)), the planner ([plan_route.py](../tools/plan_route.py)), the rehearsal with the route's own timings ([rehearse.py](../tools/rehearse.py)) |
-| `~/robot_code/routes/current` still points at the home test route | Yes: one command on the robot | The check that catches it: `route_check.py --routes-dir ~/robot_code/routes --expect-current NAME` (item PRE-06) |
+| `~/robot_code/routes/current` still points at the home test route | Yes: one command on the robot | The check that catches it: `route_check.py --routes-dir ~/robot_code/routes --expect-current NAME` (item PRE-06). If `current` is repointed while the navigation stack keeps running, the mission now refuses when the maps or masks differ: stop the stack and start it again |
 | Behaviour on a long route is unknown: SLAM scale on a long wall, glass, driving load, Wi-Fi during a run (README section 13) | Yes | The stages and the go / no-go rules (section 4), so the first runs are judged by rules written beforehand |
 | The campus network may not let a computer reach the robot (seen on 2026-11-26: the robot's campus address was unreachable from a laptop on the campus Wi-Fi) | Yes | The plan does not rely on the link during a trip (section 5, "Lost Wi-Fi"); item PRE-10 checks it before leaving the lab |
 | Bump, cliff and wheel-drop alarms are probably inactive: the robot does not republish `/hazard_detection` (ROADMAP TB-25). The base itself still stops on a bump or a cliff | Yes, to confirm | Nothing in software; the supervising person stays within reach of the stop (PRE-11) |
@@ -66,7 +66,7 @@ A run is **clean** when all of these hold:
 - the battery at the end is at least 20%, and at most 15% of the charge was used;
 - optional: it finished within `--max-duration` seconds.
 
-A run stopped on purpose (exit 130) is skipped: it neither counts nor breaks the row, but write down why it was stopped. Any other run that is not clean sets the count back to zero. **Any alarm is a no-go until its cause is written down and fixed or accepted by the person in charge**; the gate cannot judge that, so do not clear it by running again.
+A run stopped on purpose (exit 130) is skipped: it neither counts nor breaks the row, but write down why it was stopped. A "Back to the lab" trip and a run of another route than the newest run are skipped the same way. A file without a `SUMMARY` line (a run that did not finish) is a NO-GO until it has been looked at and left out. The same run in two files counts once. Any other run that is not clean sets the count back to zero. **Any alarm is a no-go until its cause is written down and fixed or accepted by the person in charge**; the gate cannot judge that, so do not clear it by running again.
 
 **Go for the demo** needs, besides GO for `demo`: every pre-flight item done on the day, the time of day as planned, and the person in charge saying yes.
 
@@ -164,6 +164,7 @@ The same check is on the Routes screen of TurtleBot Studio (**Check**, on the ro
 ## 9. Changes to this plan
 
 - 2026-12-16: first version, prepared offline (route check, rehearsal, gate and checklist; 20 rehearsal scenarios). Limits in section 4 are proposals, not measurements.
+- 2026-12-23: the gate skips "Back to the lab" trips and other routes' runs, reports files without a `SUMMARY`, and counts a run once; the mission refuses a route whose map differs from the running stack's; offline only.
 - 2026-12-16, later: battery-use measurement and budget check added (section 4); the route check added to Studio's Routes screen (section 7).
 
 ## 10. Open design points (not done)

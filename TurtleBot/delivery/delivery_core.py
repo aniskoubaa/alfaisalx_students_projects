@@ -380,7 +380,8 @@ def format_summary(result):
     return (f'SUMMARY run={result.run_id} exit={result.code} outcome={result.outcome} '
             f'duration_s={result.duration_s:.0f} holds={result.holds} retries={result.retries} '
             f'blocked_s={result.blocked_s:.0f} battery_start={_battery_text(result.battery_start)} '
-            f'battery_end={_battery_text(result.battery_end)}')
+            f'battery_end={_battery_text(result.battery_end)}'
+            + (f' route={"_".join(result.route.split())}' if result.route else ''))
 
 
 def bt_file_problem(path):
@@ -585,6 +586,35 @@ class MissionResult:
     blocked_s: float = 0.0
     battery_start: object = None
     battery_end: object = None
+    route: str = ''
+
+
+STACK_ROUTE_RECORD = '~/robot_code/logs/delivery/stack_route'   # start_stack.sh nav writes the route folder it loads
+_MAP_FILES = ('map', 'keepout_mask', 'speed_mask')
+
+
+def stack_route_problem(route_path, record=STACK_ROUTE_RECORD):
+    """None, or why the running navigation stack does not fit this route: the stack was started from another folder
+    whose map or masks differ (for example `routes/current` was repointed while the stack kept running)."""
+    try:
+        with open(os.path.expanduser(record), encoding='utf-8') as f:
+            loaded = f.read().strip()
+    except OSError:
+        return None
+    here = os.path.dirname(os.path.realpath(route_path))
+    if not loaded or os.path.realpath(loaded) == here:
+        return None
+    for stem in _MAP_FILES:
+        for name in (stem + '.yaml', stem + '.pgm'):
+            try:
+                with open(os.path.join(here, name), 'rb') as a, open(os.path.join(loaded, name), 'rb') as b:
+                    same = a.read() == b.read()
+            except OSError:
+                continue
+            if not same:
+                return (f'the navigation stack was started with {os.path.basename(loaded)}, whose {name} differs '
+                        'from this route: stop it (robot/stop_stack.sh) and start it again')
+    return None
 
 
 def preflight_problems(robot, route, allow_undocked=False):
@@ -608,7 +638,8 @@ def preflight_problems(robot, route, allow_undocked=False):
 class DeliveryMission:
     """Runs one delivery with a Robot. run() returns a MissionResult and never raises."""
 
-    def __init__(self, robot, route, allow_undocked=False, logger=None, run_id=None, trip='full'):
+    def __init__(self, robot, route, allow_undocked=False, logger=None, run_id=None, trip='full', route_name=''):
+        self.route_name = route_name
         if trip not in TRIPS:
             raise ValueError(f'trip must be one of {TRIPS}, got {trip!r}')
         self.robot, self.route, self.trip = robot, route, trip
@@ -1051,8 +1082,10 @@ class DeliveryMission:
                 self._emit('error', f'set_stop_button: {e}')
             self._halt()
             self._emit('end', f'{outcome} code {code}')
-        return MissionResult(code, outcome, reason, list(self.events), self.run_id, self.robot.now() - t0, self.holds,
-                             self.retries, self.blocked_s, battery_start, self._battery_or_none())
+        return MissionResult(route=self.route_name, code=code, outcome=outcome, reason=reason, events=list(self.events),
+                             run_id=self.run_id, duration_s=self.robot.now() - t0, holds=self.holds,
+                             retries=self.retries, blocked_s=self.blocked_s, battery_start=battery_start,
+                             battery_end=self._battery_or_none())
 
     def _alarm(self, reason, detail=''):
         self._halt()

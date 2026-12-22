@@ -167,6 +167,8 @@ else
   else
     python3 "$DELIVERY_DIR/tools/make_localization_params.py" --route "$ROUTE_DIR/route.yaml"       --base "$DELIVERY_DIR/config/localization_delivery.yaml" --out "$LOCALIZATION_PARAMS" || die "cannot write $LOCALIZATION_PARAMS"
   fi
+  # which route folder this stack loads: delivery_mission.py refuses a route whose map differs (routes/current repointed)
+  if [ "$DRY" != 1 ]; then (cd "$ROUTE_DIR" && pwd -P) > "$LOG_ROOT/stack_route" || echo "WARNING: cannot record the route of the stack"; fi
   launch_bg stack ros2 launch "$STACK_LAUNCH" map:="$ROUTE_DIR/map.yaml" keepout_mask:="$ROUTE_DIR/keepout_mask.yaml"     speed_mask:="$ROUTE_DIR/speed_mask.yaml" localization_params:="$LOCALIZATION_PARAMS" nav2_params:="$NAV2_PARAMS"
 fi
 

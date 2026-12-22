@@ -654,6 +654,10 @@ def main(argv=None):
         log(f'REFUSING: {problem}')
         return core.EXIT_REFUSED
     log(f'behavior tree {BT_FILE} OK')
+    problem = core.stack_route_problem(args.route)
+    if problem:
+        log(f'REFUSING: {problem}')
+        return core.EXIT_REFUSED
     for line in core.describe_route(route):
         log(f'  {line}')
     if os.path.exists(STOP_FILE):
@@ -719,7 +723,8 @@ def main(argv=None):
             return core.EXIT_STOPPED
         log('starting. To stop: controller button B, Ctrl+C, "touch ~/STOP", or "pkill -INT -f delivery_mission.py"')
         robot.motion_started = True
-        result = core.DeliveryMission(robot, route, args.allow_undocked, logger, run_id=RUN_ID, trip=args.trip).run()
+        result = core.DeliveryMission(robot, route, args.allow_undocked, logger, run_id=RUN_ID, trip=args.trip,
+                                      route_name=os.path.basename(os.path.dirname(os.path.realpath(args.route)))).run()
         log(f'result: {result.outcome} (exit {result.code}) {result.reason}'.rstrip())
         summary = core.format_summary(result)
         logfile.write(summary + '\n')   # exactly one, and the last line of the text log

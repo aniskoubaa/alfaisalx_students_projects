@@ -223,7 +223,8 @@ def check_images(folder):
             with open(path, encoding='utf-8', errors='replace') as f:
                 text = f.read(256 * 1024)
         except OSError:
-            findings.append(Finding('error', 'missing-file', f'{name} is not in {folder} (start_stack.sh refuses the route)'))
+            findings.append(Finding('error', 'missing-file',
+                                    f'{name} is not in {folder} (start_stack.sh refuses the route)'))
             continue
         image = yaml_image(text)
         if image and not os.path.isfile(os.path.join(folder, image)):

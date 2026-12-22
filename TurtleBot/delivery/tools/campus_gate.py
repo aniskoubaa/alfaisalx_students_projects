@@ -52,9 +52,11 @@ STAGES = {
                   'the whole route with food and the real vendor and student, three in a row'),
 }
 
-Run = namedtuple('Run', 'run exit outcome duration_s holds retries blocked_s battery_start battery_end source')
+Run = namedtuple('Run', 'run exit outcome duration_s holds retries blocked_s battery_start battery_end source route',
+                 defaults=('',))
 Verdict = namedtuple('Verdict', 'go stage need streak reasons')
 
+_RUN_ID = re.compile(r'\d{8}T\d{6}Z-')
 _SUMMARY = re.compile(r'\bSUMMARY\b((?:\s+\w+=\S+)+)')
 
 
@@ -77,18 +79,29 @@ def parse_summary(line, source=''):
     return Run(kv.get('run', ''), int(code), kv.get('outcome', ''), _number(kv.get('duration_s', '')),
                int(_number(kv.get('holds', '0')) or 0), int(_number(kv.get('retries', '0')) or 0),
                _number(kv.get('blocked_s', '0')) or 0.0, _number(kv.get('battery_start', '')),
-               _number(kv.get('battery_end', '')), source)
+               _number(kv.get('battery_end', '')), source, kv.get('route', ''))
 
 
-def read_runs(paths):
-    """All runs in the files, file by file, line by line. Raises OSError for an unreadable file."""
-    runs = []
+def read_runs(paths, unfinished=None):
+    """All runs in the files, oldest first, each run once (the same SUMMARY can be in two files). Files without a
+    SUMMARY line are added to `unfinished` when a list is given. Raises OSError for an unreadable file."""
+    runs, seen = [], set()
     for path in paths:
+        found = False
         with open(path, encoding='utf-8', errors='replace') as f:
             for line in f:
                 run = parse_summary(line, os.path.basename(path))
-                if run:
-                    runs.append(run)
+                if not run:
+                    continue
+                found = True
+                if _RUN_ID.match(run.run) and run.run in seen:
+                    continue
+                seen.add(run.run)
+                runs.append(run)
+        if not found and unfinished is not None:
+            unfinished.append(os.path.basename(path))
+    if runs and all(_RUN_ID.match(r.run) for r in runs):
+        runs.sort(key=lambda r: r.run)     # the run id starts with the UTC time, so files may be given in any order
     return runs
 
 
@@ -119,7 +132,11 @@ def run_problems(run, stage, max_duration=None):
 def evaluate(runs, stage_name, max_duration=None):
     """Go / no-go for one stage from the recorded runs (a list of Run, oldest first)."""
     stage = STAGES[stage_name]
-    counted = [r for r in runs if r.exit != STOPPED]
+    # not counted and not breaking the row: a run stopped on purpose, a "Back to the lab" trip (it does not drive the
+    # whole route) and a run of another route than the newest one
+    whole = [r for r in runs if r.exit != STOPPED and r.outcome != 'returned']
+    route = next((r.route for r in reversed(whole) if r.route), '')
+    counted = [r for r in whole if not route or r.route in ('', route)]
     streak = 0
     for r in reversed(counted):
         if run_problems(r, stage, max_duration):
@@ -237,8 +254,9 @@ def main(argv=None):
     if args.cmd == 'stages':
         print(stages_text())
         return 0
+    unfinished = []
     try:
-        runs = read_runs(args.files)
+        runs = read_runs(args.files, unfinished)
     except OSError as e:
         print(f'cannot read {e.filename}: {e.strerror}', file=sys.stderr)
         return 2
@@ -248,6 +266,9 @@ def main(argv=None):
     if args.cmd == 'usage':
         return usage_report(args.route, runs)
     v = evaluate(runs, args.stage, args.max_duration)
+    if unfinished:
+        v = v._replace(go=False, reasons=v.reasons + [
+            f'no SUMMARY line in {", ".join(unfinished)}: a run that did not finish? Look, then leave the file out'])
     print(f'{len(runs)} run(s) read, stage {v.stage}: {v.streak} clean in a row, {v.need} needed')
     print('GO' if v.go else 'NO-GO')
     for reason in v.reasons:

@@ -179,5 +179,67 @@ check('the campus test plan states the numbers the gate uses',
       f'{cg.MAX_HOLDS} hold' in plan_text and f'{cg.MAX_BLOCKED_S:.0f} s' in plan_text
       and f'{cg.MIN_BATTERY_END:.0%}' in plan_text and f'{cg.MAX_BATTERY_USED:.0%}' in plan_text)
 
+# ---------------------------------------------------------------- runs that must not count, and files that must not be ignored
+def stamped(i, **kw):
+    return line(run=f'2026120{i}T100000Z-aaaaa{i}', **kw)
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    def put(name, *lines):
+        path = os.path.join(tmp, name)
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write('\n'.join(lines) + '\n')
+        return path
+
+    one = put('one.out', stamped(1, code=0))
+    back = put('back.out', stamped(2, code=4, outcome='returned'))
+    v = cg.evaluate(cg.read_runs([back]), 'walk')
+    check('a "Back to the lab" trip does not count, although the walk stage accepts its exit code', not v.go and v.streak == 0, str(v))
+    runs = cg.read_runs([one, one, put('copy.log', stamped(1, code=0))])
+    check('the same run in two files counts once', len(runs) == 1, str(runs))
+    later = put('later.out', stamped(3, code=3, outcome='alarm'))
+    runs = cg.read_runs([later, one])
+    check('files given out of time order are judged in time order', [r.exit for r in runs] == [0, 3], str(runs))
+    campus = put('campus.out', stamped(6, code=0) + ' route=campus')
+    home = put('home.out', stamped(5, code=0) + ' route=home')
+    home2 = put('home2.out', stamped(4, code=0) + ' route=home')
+    v = cg.evaluate(cg.read_runs([home2, campus, home]), 'solo')
+    check('runs of another route than the newest do not add to the row', v.streak == 1 and not v.go, str(v))
+    crash = put('crash.out', 'starting. To stop: controller button B')
+    unfinished = []
+    cg.read_runs([one, crash], unfinished)
+    check('a file without a SUMMARY line is reported', unfinished == ['crash.out'], str(unfinished))
+    two = put('two.out', stamped(7, code=0))
+    code = cg.main(['gate', 'solo', one, two])
+    check('two clean runs: GO', code == 0, str(code))
+    code = cg.main(['gate', 'solo', one, crash, two])
+    check('the same two runs with a trip file that has no SUMMARY: NO-GO', code == 1, str(code))
+
+check('format_summary adds the route folder, and only when known',
+      cg.parse_summary(core.format_summary(core.MissionResult(0, 'delivered', '', run_id='r1', route='my route'))).route == 'my_route'
+      and 'route=' not in core.format_summary(core.MissionResult(0, 'delivered', '', run_id='r1')))
+
+# the stack was started for one route and `current` now leads to another: refuse, unless the maps are the same
+with tempfile.TemporaryDirectory() as tmp:
+    def folder(name, pgm):
+        d = os.path.join(tmp, name)
+        os.makedirs(d)
+        for n, data in (('route.yaml', b'x'), ('map.yaml', b'image: map.pgm\n'), ('map.pgm', pgm)):
+            with open(os.path.join(d, n), 'wb') as f:
+                f.write(data)
+        return d
+
+    home_dir, campus_dir, same_map = folder('home', b'P5 home'), folder('campus', b'P5 campus'), folder('home_short', b'P5 home')
+    record = os.path.join(tmp, 'stack_route')
+    route_of = lambda d: os.path.join(d, 'route.yaml')   # noqa: E731
+    check('no record of the stack: nothing to say', core.stack_route_problem(route_of(campus_dir), record) is None)
+    with open(record, 'w', encoding='utf-8') as f:
+        f.write(home_dir + '\n')
+    problem = core.stack_route_problem(route_of(campus_dir), record)
+    check('a stack started with another map is refused and says what to do', problem and 'map.pgm' in problem and 'stop_stack' in problem,
+          str(problem))
+    check('the folder the stack was started with, and another route on the same map, are fine',
+          core.stack_route_problem(route_of(home_dir), record) is None and core.stack_route_problem(route_of(same_map), record) is None)
+
 print(f'\n{count - fails} of {count} checks passed')
 sys.exit(1 if fails else 0)
