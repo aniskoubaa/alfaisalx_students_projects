@@ -571,6 +571,10 @@ export interface SyncRequest {
   dry_run: boolean;
   confirm_delete?: boolean;
 }
+export interface BrowseFolderAnswer {
+  path?: string;
+  cancelled?: boolean;
+}
 export interface LocalFilesAnswer {
   files: RemoteFile[];
 }

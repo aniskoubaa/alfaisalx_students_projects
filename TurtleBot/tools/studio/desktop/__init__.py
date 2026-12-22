@@ -12,6 +12,7 @@ MODULES = [
     'network_parse.py',
     'notices.py',
     'sync_helpers.py',
+    'folder_dialog.py',
     'window.py',
     'wifi_scripts.py',
     'laptop_network.py',

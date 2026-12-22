@@ -199,3 +199,45 @@ describe('Files screen', () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('Browse for a folder', () => {
+  const open = () =>
+    render(
+      <TooltipProvider>
+        <Files />
+        <DialogHost />
+      </TooltipProvider>,
+    );
+
+  it('puts the chosen folder in the box', async () => {
+    const calls: unknown[] = [];
+    installApi((c) => {
+      if (c.path === '/api/browse_folder') {
+        calls.push(c.body);
+        return { ok: true, path: 'D:\\robot code' };
+      }
+      return { ok: true, files: [], programs: [] };
+    });
+    useStudio.getState().setSettings({ settings: { local_dir: '', remote_dir: '~/robot_code' } });
+    open();
+    await userEvent.click(screen.getByRole('button', { name: 'Browse' }));
+    await waitFor(() =>
+      expect(screen.getByLabelText('Folder on this computer')).toHaveValue('D:\\robot code'),
+    );
+    expect(calls).toEqual([{ start: '' }]);
+  });
+
+  it('leaves the box alone when the folder window is closed', async () => {
+    installApi((c) => {
+      if (c.path === '/api/browse_folder') return { ok: true, cancelled: true };
+      return { ok: true, files: [], programs: [] };
+    });
+    useStudio.getState().setSettings({ settings: { local_dir: '', remote_dir: '~/robot_code' } });
+    open();
+    const box = screen.getByLabelText('Folder on this computer');
+    await userEvent.type(box, 'C:\\kept');
+    await userEvent.click(screen.getByRole('button', { name: 'Browse' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Browse' })).toBeEnabled());
+    expect(box).toHaveValue('C:\\kept');
+  });
+});

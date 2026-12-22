@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { api } from '../../api';
 import { setupApi } from '../../api/setup';
+import { BrowseFolderButton } from '../../components/BrowseFolderButton';
 import { Button, Checkbox, EmptyState, Field, Input, Panel, Select } from '../../components/ui';
 import { classicHref } from '../../lib/classic';
 import {
@@ -186,7 +187,12 @@ export function Settings() {
                 mono: true,
                 placeholder: 'Default key',
               })}
-              {text('local_dir', 'Local folder', { mono: true, placeholder: 'Not set' })}
+              <div className="folders">
+                <div className="grow">
+                  {text('local_dir', 'Local folder', { mono: true, placeholder: 'Not set' })}
+                </div>
+                <BrowseFolderButton start={form.local_dir} onPick={(v) => set('local_dir', v)} />
+              </div>
               {text('remote_dir', 'Robot folder', { mono: true, placeholder: '~/robot_code' })}
               <Field
                 label="Extra programs that move the robot"

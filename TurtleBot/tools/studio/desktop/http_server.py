@@ -267,6 +267,7 @@ def make_handler(app):
                 '/api/robot_wifi_status': lambda: app.robot_wifi_status(req),
                 '/api/open_vscode': lambda: app.open_vscode(req),
                 '/api/local_files': lambda: app.local_files(req),
+                '/api/browse_folder': lambda: browse_folder(req),
                 '/api/robot_wifi_add': lambda: app.robot_wifi_add(req),
                 '/api/robot_wifi_remove': lambda: app.robot_wifi_remove(req),
                 '/api/laptop_wifi_settings': app.laptop_wifi_settings,

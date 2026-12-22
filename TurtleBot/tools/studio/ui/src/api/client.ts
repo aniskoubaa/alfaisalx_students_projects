@@ -10,6 +10,7 @@ import type {
   DiscoverAnswer,
   EstopAnswer,
   HistoryAnswer,
+  BrowseFolderAnswer,
   LocalFilesAnswer,
   OpenVscodeAnswer,
   Settings,
@@ -120,6 +121,7 @@ const SLOW_PATHS: Record<string, number> = {
   '/api/sync': 180_000,
   '/api/check_updates': 30_000,
   '/api/connect': 90_000,
+  '/api/browse_folder': 620_000, // the folder window stays open until you choose
 };
 
 type NoArgs<K extends BridgeCmd> = BridgeArgs[K] extends Record<string, never> ? true : false;
@@ -344,6 +346,9 @@ export class StudioClient {
     return this.getText('/api/templates/' + encodeURIComponent(name));
   }
 
+  browseFolder(start: string) {
+    return this.post<BrowseFolderAnswer>('/api/browse_folder', { start });
+  }
   localFiles(dir: string) {
     return this.post<LocalFilesAnswer>('/api/local_files', { dir });
   }

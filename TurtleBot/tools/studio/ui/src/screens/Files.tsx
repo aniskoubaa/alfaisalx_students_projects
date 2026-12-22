@@ -2,6 +2,7 @@ import { Download, Eye, RefreshCw, Rocket, Upload } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import type { RemoteFile, SyncEvent } from '../api';
+import { BrowseFolderButton } from '../components/BrowseFolderButton';
 import { Badge, Button, Checkbox, EmptyState, Field, Input, Panel, Table } from '../components/ui';
 import { compareFiles, countByStatus, isRunnable } from '../lib/files';
 import type { CompareRow } from '../lib/files';
@@ -244,6 +245,7 @@ export function Files() {
               />
             )}
           </Field>
+          <BrowseFolderButton start={localDir} onPick={setLocalDir} />
           <Field label="Folder on the robot" className="grow">
             {(p) => (
               <Input

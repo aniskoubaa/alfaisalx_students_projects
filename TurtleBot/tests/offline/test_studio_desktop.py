@@ -478,7 +478,8 @@ os.makedirs(FAKE_HOME)
 PORT = free_port()
 proc = subprocess.Popen([sys.executable, os.path.join(STUDIO_DIR, 'studio.py'), '--fake', '--no-browser', '--port', str(PORT),
                          '--config-dir', CFG, '--fake-home', FAKE_HOME, '--bridge-script', STUB_PATH, '--heartbeat', '0.5', '--catalog', CAT_PATH, '--templates-dir', tpl_dir],
-                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                        env=dict(os.environ, STUDIO_FAKE_FOLDER=FAKE_HOME))   # never a real folder window in a test
 TOKEN = None
 lines = []
 t0 = time.time()
@@ -664,6 +665,9 @@ try:
     check('a confirmed delete leaves the maps, routes and menu file alone',
           j.get('ok') and j['deleted'] == ['also_robot_only.py'] and all(os.path.exists(os.path.join(robot, *x.split('/')))
           for x in ('maps/keep.pgm', 'routes/r1/route.yaml', 'menu/menu.yaml')), str(j))
+    s, j, _ = call('POST', '/api/browse_folder', {'start': ''})
+    check('POST /api/browse_folder answers with the chosen folder (stubbed: no window in a test)',
+          s == 200 and j == {'ok': True, 'path': FAKE_HOME}, str(j))
     s, j, _ = call('POST', '/api/sync', {'direction': 'sideways'})
     check('bad direction rejected', j.get('ok') is False)
     s, j, _ = call('POST', '/api/sync', {'direction': 'up', 'remote_dir': '~/new_dir'})

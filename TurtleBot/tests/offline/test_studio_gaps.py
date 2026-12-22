@@ -696,6 +696,69 @@ if LINKS:
 else:
     print('SKIP ls marks a link (no symbolic links here)')
 
+# ================================================================ Browse: the system's folder window
+os.environ.pop('STUDIO_FAKE_FOLDER', None)
+evil = 'C:\\x\'; calc; "$(y)'
+argv, extra = st.folder_dialog_command(evil, 'win') if st.shutil.which('powershell') or st.shutil.which('pwsh') else (None, {})
+if argv:
+    check('windows folder window: the start folder travels in the environment, not in the script',
+          extra == {'TB_BROWSE_START': evil} and not any(evil in a for a in argv) and '-STA' in argv, str(argv)[:200])
+argv, extra = st.folder_dialog_command(evil, 'darwin')
+check('mac folder window: the start folder is its own argument', argv[0] == 'osascript' and argv[-1] == evil
+      and not any(evil in a for a in argv[:-1]) and extra == {}, str(argv)[:200])
+real_run, real_command = st.subprocess.run, st.folder_dialog_command
+ran = []
+
+
+def fake_dialog(code, out=b'', err=b'', program='powershell'):
+    st.folder_dialog_command = lambda start: ([program], {'TB_BROWSE_START': start})
+
+    def run(argv, **kw):
+        ran.append(kw.get('env', {}).get('TB_BROWSE_START'))
+        return st.subprocess.CompletedProcess(argv, code, out, err)
+    st.subprocess.run = run
+
+
+try:
+    chosen = os.path.join(OUT, 'مجلد الروبوت')
+    fake_dialog(0, chosen.encode('utf-8') + b'\r\n')
+    r = st.browse_folder({'start': '"' + OUT + '"'})
+    check('browse: the chosen folder comes back, Arabic letters included, and the window starts in the typed folder',
+          r == {'ok': True, 'path': chosen} and ran[-1] == OUT, str(r) + str(ran[-1:]))
+    fake_dialog(0)
+    r = st.browse_folder({'start': os.path.join(OUT, 'no such folder')})
+    check('browse: closing the window is not an error, and a start folder that is not there is ignored',
+          r == {'ok': True, 'cancelled': True} and ran[-1] == '', str(r))
+    fake_dialog(1, err=b'0:118: execution error: User canceled. (-128)', program='osascript')
+    check('browse: cancel on a Mac', st.browse_folder({}) == {'ok': True, 'cancelled': True})
+    fake_dialog(1, program='/usr/bin/zenity')
+    check('browse: cancel with zenity', st.browse_folder({'start': 5}) == {'ok': True, 'cancelled': True})
+    fake_dialog(1, err=b'Add-Type : broken\nmore')
+    r = st.browse_folder({})
+    check('browse: a failing window is reported with its first line', r['ok'] is False and 'Add-Type : broken' in r['error'], str(r))
+    st.BROWSE_LOCK.acquire()
+    try:
+        r = st.browse_folder({})
+    finally:
+        st.BROWSE_LOCK.release()
+    check('browse: only one folder window at a time', r['ok'] is False and 'already open' in r['error'], str(r))
+    st.folder_dialog_command = lambda start: (None, {})
+    r = st.browse_folder({})
+    check('browse: a system without a folder window says to type the path', r['ok'] is False and 'type or paste' in r['error'], str(r))
+finally:
+    st.subprocess.run, st.folder_dialog_command = real_run, real_command
+
+if os.name == 'nt' and st.shutil.which('powershell'):
+    # the real script, with only the line that shows the window replaced: it must parse, take the start folder and print it in UTF-8
+    arabic = tempfile.mkdtemp(prefix='مجلد_', dir=OUT)
+    script = st.BROWSE_PS.replace('if ($d.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK)', 'if ($true)')
+    r = st.subprocess.run([st.shutil.which('powershell'), '-NoProfile', '-STA', '-Command', script], capture_output=True,
+                          timeout=120, env=dict(os.environ, TB_BROWSE_START=arabic))
+    check('windows folder window script runs, and prints an Arabic path unchanged', r.returncode == 0 and script != st.BROWSE_PS
+          and r.stdout.decode('utf-8') == arabic, r.stderr.decode('utf-8', 'replace')[:200] + repr(r.stdout))
+else:
+    print('SKIP windows folder window script (not Windows)')
+
 # ================================================================ a pasted path keeps its quotes ("Copy as path")
 proj = tempfile.mkdtemp(prefix='proj (quoted) ', dir=OUT)
 with open(os.path.join(proj, 'a.py'), 'w') as fh:
