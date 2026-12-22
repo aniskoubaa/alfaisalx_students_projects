@@ -41,9 +41,9 @@ From version 1.2 Studio is also built as a single file per system, so no Python 
 
 Running from source (`python studio.py`, steps above) still works and does the same.
 
-## Added after 2.2.2 (2026-12-22, not released)
+## What's new in 2.2.3
 
-Not in the 2.2.2 installer. Tested offline and in a simulated robot folder; **NOT VERIFIED on the real robot**.
+Version 2.2.3 (2026-12-23). Install it over any earlier version; your settings stay. Tested offline, in a simulated robot folder and in the built app with its simulated robot; **NOT VERIFIED on the real robot**.
 
 - **Delivery package (deploy with `deploy.py`):** the mission refuses a route whose map or masks differ from the ones the running navigation stack loaded (`routes/current` repointed without restarting the stack), and `campus_gate.py` no longer counts "Back to the lab" trips, other routes' runs or the same run twice, and reports a trip file without a result line.
 - **Files:** the comparison leaves the robot's links out, an upload does not write through a link (the live delivery release), and the robot's maps, routes, menu, releases and logs are never offered for deletion.

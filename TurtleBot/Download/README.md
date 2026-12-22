@@ -4,16 +4,18 @@ TurtleBot Studio is the app for the lab's TurtleBot 4. It finds the robot, shows
 
 ## Windows 10 and 11
 
-**[Download TurtleBot Studio for Windows](https://github.com/aniskoubaa/alfaisalx_students_projects/raw/main/TurtleBot/Download/TurtleBotStudio-Setup-2.2.2.exe)**
+**[Download TurtleBot Studio for Windows](https://github.com/aniskoubaa/alfaisalx_students_projects/raw/main/TurtleBot/Download/TurtleBotStudio-Setup-2.2.3.exe)**
 
 | | |
 |---|---|
-| File | [TurtleBotStudio-Setup-2.2.2.exe](TurtleBotStudio-Setup-2.2.2.exe) |
-| Version | <!-- studio-version -->2.2.2<!-- /studio-version --> |
-| Size | <!-- studio-size -->8.9 MB<!-- /studio-size --> |
-| SHA-256 | <!-- studio-sha256 -->8534D0EFC0342FA404166AB867AA14F1DA570F23340B4AE1077B15F860643660<!-- /studio-sha256 --> |
+| File | [TurtleBotStudio-Setup-2.2.3.exe](TurtleBotStudio-Setup-2.2.3.exe) |
+| Version | <!-- studio-version -->2.2.3<!-- /studio-version --> |
+| Size | <!-- studio-size -->9.0 MB<!-- /studio-size --> |
+| SHA-256 | <!-- studio-sha256 -->CF858A4B8C2B33C4C078C211995005E247F9BF4704224A294F2A648E86070ED2<!-- /studio-sha256 --> |
 | Needs | Windows 10 or 11. No administrator rights |
 
+> **Version 2.2.3** (2026-12-23) adds a **Browse** button for the folder on this computer, stops listing a half-copied route as Ready, keeps **Files** sync away from the robot's links and own folders, and reports a gone cable address as "robot not reachable". Install it over any earlier version; your settings stay. Not tried on the real robot yet.
+>
 > **Version 2.2.2** (2026-12-19) fixes uploading and downloading: a folder path pasted with quotes is accepted, **Download from robot** no longer fails on a file whose name starts with `-`, and a route folder without its map or mask image is refused. It also adds a **Check** button for each route. Install it over any earlier version; your settings stay. Not tried on the real robot yet.
 >
 > **Version 2.2.1** (2026-11-28) fixes a bug from every earlier version: Studio sometimes answered a request with a stray "not found" left over from the page before, so a button or a list could fail at random. Install it over any earlier version; your settings stay.
