@@ -268,6 +268,20 @@ exit 0
           r.returncode == 0 and 'map.pgm' in r.stdout and 'keepout.pgm' in r.stdout and 'speed.pgm' not in r.stdout, r.stdout[-300:])
     for img in ('map.pgm', 'keepout.pgm'):
         open(os.path.join(half, img), 'wb').close()
+    # the same names the Python checks read (route_check.yaml_image): spaces in quotes, ./ , a comment, a Windows line end
+    for line, image in (('image: "b c.pgm"', 'b c.pgm'), ("image: 'd.pgm' # x", 'd.pgm'), ('image: ./e.pgm  # y', 'e.pgm'),
+                        ('image: f.pgm\r', 'f.pgm'), ('image : g h.pgm', 'g h.pgm')):
+        with open(os.path.join(half, 'speed_mask.yaml'), 'w', newline='') as fh:
+            fh.write(line + '\n')
+        r, _ = run_sh(S('start_stack.sh'), ['nav', '--route-dir', posix(half), '--dry-run'])
+        warned = 'names the image %s, which is missing' % image in r.stdout
+        open(os.path.join(half, image), 'wb').close()
+        r2, _ = run_sh(S('start_stack.sh'), ['nav', '--route-dir', posix(half), '--dry-run'])
+        check('start_stack reads %r as the image %r' % (line, image), warned and 'which is missing' not in r2.stdout,
+              r.stdout[-200:] + '|' + r2.stdout[-200:])
+        os.remove(os.path.join(half, image))
+    with open(os.path.join(half, 'speed_mask.yaml'), 'w') as fh:
+        fh.write('image: ""\n')
     r, _ = run_sh(S('start_stack.sh'), ['nav', '--route-dir', posix(half), '--dry-run'])
     check('start_stack nav --dry-run: no warning once the images are there', r.returncode == 0 and 'which is missing' not in r.stdout, r.stdout[-300:])
     r, _ = run_sh(S('start_stack.sh'), ['map', '--dry-run'])

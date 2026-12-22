@@ -134,12 +134,22 @@ def write_tar_stream(fileobj, root, rels):
             tf.add(os.path.join(root, *rel.split('/')), arcname=rel, recursive=False, filter=flt)
 
 
-PROTECTED_REMOTE = ('maps/', 'routes/', 'menu/', 'delivery-releases/')
+PROTECTED_REMOTE = ('maps', 'routes', 'menu', 'delivery-releases', 'logs')
 
 
-def is_protected_remote(rel):
-    """Files the robot keeps for itself (saved maps, routes, the menu file, delivery releases): a sync never offers to delete them."""
-    return rel.replace('\\', '/').startswith(PROTECTED_REMOTE)
+def is_protected_remote(rel, remote_dir='~/robot_code'):
+    """Files the robot keeps for itself (saved maps, routes, the menu file, delivery releases, trip logs): a sync never offers
+    to delete them, whether the folder on the robot is ~/robot_code, something above it or something inside it."""
+    base = [p for p in (remote_dir or '').replace('\\', '/').split('/') if p not in ('', '.')]
+    parts = base + rel.replace('\\', '/').split('/')
+    if any(a == 'robot_code' and b in PROTECTED_REMOTE for a, b in zip(parts, parts[1:])):
+        return True
+    return len(parts) > len(base) + 1 and parts[len(base)] in PROTECTED_REMOTE
+
+
+def under_link(rel, links):
+    """True when `rel` is a link on the robot or lies inside one: writing there would change what the link points to."""
+    return any(rel == name or rel.startswith(name + '/') for name in links)
 
 
 def clean_path(p):

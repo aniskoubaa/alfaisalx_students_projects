@@ -72,6 +72,10 @@ def write_route(folder, data=None):
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, 'route.yaml'), 'w', encoding='utf-8') as f:
         yaml.safe_dump(data or BASE, f)
+    for name in ('map.yaml', 'keepout_mask.yaml', 'speed_mask.yaml'):   # a route folder holds these too (no image line)
+        if not os.path.exists(os.path.join(folder, name)):
+            with open(os.path.join(folder, name), 'w', encoding='utf-8') as f:
+                f.write('resolution: 0.5\n')
     return folder
 
 
@@ -182,6 +186,12 @@ with tempfile.TemporaryDirectory() as tmp:
         with open(os.path.join(half, name), 'wb') as fh:
             fh.write(b'P5\n1 1\n255\n\x00')
     check('the same folder with the images is fine', rc.check_route_path(half) == [], str(rc.check_route_path(half)))
+    os.remove(os.path.join(half, 'keepout_mask.yaml'))
+    f = rc.check_route_path(half)
+    check('a folder without a mask yaml is an error (start_stack.sh would refuse it)',
+          codes(f) == ['missing-file'] and 'keepout_mask.yaml' in f[0].message, str(f))
+    with open(os.path.join(half, 'keepout_mask.yaml'), 'w', encoding='utf-8') as fh:
+        fh.write('image: keepout_mask.pgm\n')
     with open(os.path.join(half, 'map.yaml'), 'w', encoding='utf-8') as fh:
         fh.write('image: ""\n')
     with open(os.path.join(half, 'speed_mask.yaml'), 'w', encoding='utf-8') as fh:

@@ -101,7 +101,7 @@ export function Files() {
         : Promise.resolve(null),
     ]);
     setLocal(l.ok ? (l.files ?? []).filter((f) => !f.is_dir) : null);
-    setRobot(r && r.ok ? (r.files ?? []).filter((f) => !f.is_dir) : null);
+    setRobot(r && r.ok ? (r.files ?? []).filter((f) => !f.is_dir && !f.link) : null);
     if (!connected) notify('warn', 'Not connected: showing the files on this computer only.');
   });
 
@@ -188,6 +188,12 @@ export function Files() {
       notify('error', (dry ? 'Preview' : 'Sync') + ': ' + r.error);
       return false;
     }
+    if (r.linked?.length) {
+      notify(
+        'warn',
+        `${r.linked.length} file${r.linked.length === 1 ? '' : 's'} left out: the robot has a link there. Deploy the delivery with deploy.py.`,
+      );
+    }
     setSync({
       ev: 'sync',
       state: dry ? 'preview' : 'done',
@@ -245,7 +251,14 @@ export function Files() {
               />
             )}
           </Field>
-          <BrowseFolderButton start={localDir} onPick={setLocalDir} />
+          <BrowseFolderButton
+            start={localDir}
+            onPick={(path) => {
+              setLocalDir(path);
+              setLocal(null); // the old comparison described the folder before this one
+              setRobot(null);
+            }}
+          />
           <Field label="Folder on the robot" className="grow">
             {(p) => (
               <Input

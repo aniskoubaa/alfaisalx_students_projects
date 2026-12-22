@@ -73,9 +73,19 @@ class FileSyncMixin:
         local = scan_local(local_dir) if os.path.isdir(local_dir) else {}
         plan = plan_sync(local, remote, direction)
         if direction == 'up':
-            plan['extra'] = [x for x in plan['extra'] if not is_protected_remote(x)]
+            plan['extra'] = [x for x in plan['extra'] if not is_protected_remote(x, remote_dir)]
+        # a link on the robot (the live delivery release) is changed by the deploy tool, never by writing through it
+        links = [f['name'].replace('\\', '/') for f in (r.get('files') or []) if f.get('link')]
+        linked = [x for x in plan['transfer'] if direction == 'up' and under_link(x, links)]
+        if linked:
+            for k in ('new', 'changed', 'transfer'):
+                plan[k] = [x for x in plan[k] if x not in linked]
+            if not dry:
+                self.log('warn', '%d file(s) not uploaded: %s is a link on the robot (deploy the delivery with deploy.py)'
+                         % (len(linked), ', '.join(sorted({n for n in links if any(under_link(x, [n]) for x in linked)}))))
         out = {'ok': True, 'direction': direction, 'dry_run': dry, 'new': plan['new'], 'changed': plan['changed'],
-               'skipped': plan['same'], 'uploaded': [], 'deleted': [], 'would_delete': plan['extra'] if delete else []}
+               'skipped': plan['same'], 'uploaded': [], 'deleted': [], 'would_delete': plan['extra'] if delete else [],
+               'linked': linked}
         if dry:
             out['would_transfer'] = plan['transfer']
             return out

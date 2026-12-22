@@ -683,6 +683,33 @@ check('rb.route_missing without a folder only counts names (old behaviour)', rb.
 check('is_protected_remote: maps, routes, menu and delivery releases, not a program', [st.is_protected_remote(x) for x in (
     'maps/a.pgm', 'routes/home/route.yaml', 'menu/menu.yaml', 'delivery-releases/x/y.py', 'main.py', 'routes_old.py')]
     == [True, True, True, True, False, False])
+check('is_protected_remote: the same folders when the folder on the robot is above or inside ~/robot_code, and the trip logs', [
+    st.is_protected_remote('robot_code/maps/a.pgm', '~'), st.is_protected_remote('home/route.yaml', '~/robot_code/routes'),
+    st.is_protected_remote('logs/delivery/menu.log'), st.is_protected_remote('robot_code/logs/x.out', '/home/ubuntu'),
+    st.is_protected_remote('main.py', '~'), st.is_protected_remote('a.py', '~/robot_code/myproj')] == [True, True, True, True, False, False])
+check('under_link: the link itself and what is inside it, not a name that only starts the same', [st.under_link(x, ['delivery']) for x in
+      ('delivery', 'delivery/a.py', 'delivery_old/a.py', 'main.py')] == [True, True, False, False])
+# a local delivery/ folder is not written through the robot's `delivery` link (that would change the live release)
+ud = tempfile.mkdtemp(dir=OUT)
+os.makedirs(os.path.join(ud, 'delivery'))
+for n in ('delivery/delivery_core.py', 'main.py'):
+    with open(os.path.join(ud, *n.split('/')), 'w') as fh:
+        fh.write('x\n')
+
+
+class LinkRobot:
+    def request(self, msg, timeout):
+        return {'ok': True, 'files': [{'name': 'delivery', 'size': 30, 'sha1': None, 'is_dir': False, 'link': True}]}
+
+
+sent, logged = [], []
+fake = type('S', (), {'bridge': LinkRobot(), 'fake_home': OUT, 'log': lambda self, *x: logged.append(x),
+                      '_upload': lambda self, d, r, rels: sent.extend(rels)})()
+res = st.FileSyncMixin._sync(fake, 'up', ud, '~/robot_code', True, False, False)
+check('upload: files under a link on the robot are left out and named; the link is not offered for deletion',
+      res['ok'] and sent == ['main.py'] and res['linked'] == ['delivery/delivery_core.py'] and res['would_delete'] == []
+      and any('delivery' in x[1] for x in logged), str(res) + str(sent))
+
 if LINKS:
     ld = tempfile.mkdtemp(dir=OUT)
     os.makedirs(os.path.join(ld, 'routes', 'home'))

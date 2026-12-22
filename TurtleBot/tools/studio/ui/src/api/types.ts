@@ -487,6 +487,8 @@ export interface RemoteFile {
   size?: number | null;
   mtime?: number | null;
   is_dir?: boolean;
+  /** A link on the robot (routes/current, delivery): not a file to compare, copy or delete. */
+  link?: boolean;
   sha1?: string | null;
 }
 
@@ -561,6 +563,8 @@ export interface SyncAnswer {
   skipped?: number;
   deleted?: string[];
   would_delete?: string[];
+  /** Not uploaded because the robot has a link there (the live delivery release). */
+  linked?: string[];
   direction?: 'up' | 'down';
 }
 export interface SyncRequest {

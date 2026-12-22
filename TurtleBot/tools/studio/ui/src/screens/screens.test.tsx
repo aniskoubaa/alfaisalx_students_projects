@@ -107,6 +107,25 @@ describe('Files screen', () => {
     expect(screen.getByText(/1 same, 0 changed, 0 new, 1 robot only/)).toBeInTheDocument();
   });
 
+  it('leaves links on the robot (routes/current, delivery) out of the comparison', async () => {
+    installApi((c) => {
+      if (c.path === '/api/local_files')
+        return { ok: true, files: [{ name: 'a.py', size: 5, sha1: 'x' }] };
+      if (c.body.cmd === 'ls')
+        return {
+          ok: true,
+          files: [
+            { name: 'a.py', size: 5, sha1: 'x' },
+            { name: 'routes/current', size: 4, sha1: null, link: true },
+          ],
+        };
+      return { ok: true, programs: [] };
+    });
+    await open();
+    expect(screen.queryByText('routes/current')).not.toBeInTheDocument();
+    expect(screen.getByText(/1 same, 0 changed, 0 new, 0 robot only/)).toBeInTheDocument();
+  });
+
   it('previews without changing anything', async () => {
     const m = robot(() => ({
       ok: true,

@@ -214,9 +214,8 @@ def yaml_image(text):
 
 
 def check_images(folder):
-    """Errors for a route folder whose map or mask yaml names an image that is not in the folder (Nav2 cannot start
-    without it, and the folder looks complete when only the yaml files are counted). Yaml files that are not there
-    are skipped."""
+    """Errors for a route folder without its map and mask yaml files, or whose yaml names an image that is not in the
+    folder (Nav2 cannot start without it, and the folder looks complete when only the yaml files are counted)."""
     findings = []
     for name in ('map.yaml', 'keepout_mask.yaml', 'speed_mask.yaml'):
         path = os.path.join(folder, name)
@@ -224,7 +223,8 @@ def check_images(folder):
             with open(path, encoding='utf-8', errors='replace') as f:
                 text = f.read(256 * 1024)
         except OSError:
-            continue    # a missing yaml file is reported by the Studio list and start_stack.sh, not here
+            findings.append(Finding('error', 'missing-file', f'{name} is not in {folder} (start_stack.sh refuses the route)'))
+            continue
         image = yaml_image(text)
         if image and not os.path.isfile(os.path.join(folder, image)):
             findings.append(Finding('error', 'missing-image',
