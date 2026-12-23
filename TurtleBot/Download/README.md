@@ -11,7 +11,7 @@ TurtleBot Studio is the app for the lab's TurtleBot 4. It finds the robot, shows
 | File | [TurtleBotStudio-Setup-2.2.3.exe](TurtleBotStudio-Setup-2.2.3.exe) |
 | Version | <!-- studio-version -->2.2.3<!-- /studio-version --> |
 | Size | <!-- studio-size -->9.0 MB<!-- /studio-size --> |
-| SHA-256 | <!-- studio-sha256 -->CF858A4B8C2B33C4C078C211995005E247F9BF4704224A294F2A648E86070ED2<!-- /studio-sha256 --> |
+| SHA-256 | <!-- studio-sha256 -->E34A4E35A155DDF881786F18B31F14CD3D327A7996811B2F7FA262CC187442DF<!-- /studio-sha256 --> |
 | Needs | Windows 10 or 11. No administrator rights |
 
 > **Version 2.2.3** (2026-12-23) adds a **Browse** button for the folder on this computer, stops listing a half-copied route as Ready, keeps **Files** sync away from the robot's links and own folders, and reports a gone cable address as "robot not reachable". Install it over any earlier version; your settings stay. Not tried on the real robot yet.
