@@ -55,13 +55,16 @@ export function connView(conn: ConnEvent, hello: HelloEvent | null, sse: SseStat
 }
 
 export interface ConnHint {
-  kind: 'key_not_set_up' | 'host_key' | 'no_ssh';
+  kind: 'key_not_set_up' | 'host_key' | 'no_ssh' | 'unreachable';
   title: string;
   text: string;
 }
 
-/** Connection errors the setup steps can fix. */
-export function connHint(c: ConnEvent): ConnHint | null {
+/** Connection errors with a next step for the user. `hotspot` is the robot's own Wi-Fi network. */
+export function connHint(
+  c: ConnEvent,
+  hotspot = { ssid: 'Turtlebot4', addr: '10.42.0.1' },
+): ConnHint | null {
   const e = c.error ?? '';
   const kind =
     c.kind ??
@@ -71,7 +74,16 @@ export function connHint(c: ConnEvent): ConnHint | null {
         ? 'host_key'
         : /no ssh|ssh.*not found|cannot find.*ssh/i.test(e)
           ? 'no_ssh'
-          : '');
+          : /not reachable|robot did not answer/i.test(e)
+            ? 'unreachable'
+            : '');
+  if (kind === 'unreachable') {
+    return {
+      kind,
+      title: 'Try the address on the robot',
+      text: `Check that the robot is on. The screen on its front panel shows its address: type it in the address box and press Connect. With no known Wi-Fi in range the robot starts its own hotspot: join the Wi-Fi "${hotspot.ssid}" on this computer and connect to ${hotspot.addr}.`,
+    };
+  }
   if (kind === 'key_not_set_up') {
     return {
       kind,

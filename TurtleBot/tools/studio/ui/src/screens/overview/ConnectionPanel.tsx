@@ -66,6 +66,9 @@ export function ConnectionPanel() {
   const hostname = useStudio(
     (s) => s.settings.robot_hostname ?? s.defaults.robot_hostname ?? 'turtlebot4',
   );
+  const hotspotName = useStudio(
+    (s) => s.settings.hotspot_ssid ?? s.defaults.hotspot_ssid ?? 'Turtlebot4',
+  );
 
   const connectedAt = useStudio((s) => s.connectedAt);
   const [typed, setTyped] = useState<string | null>(null);
@@ -74,7 +77,8 @@ export function ConnectionPanel() {
   const addressKnown = address.trim() !== '';
 
   const view = connView(conn, hello, sse);
-  const hint = conn.state === 'error' ? connHint(conn) : null;
+  const hint =
+    conn.state === 'error' ? connHint(conn, { ssid: hotspotName, addr: hotspot }) : null;
   const linkBusy = ['connecting', 'discovering', 'connected', 'reconnecting'].includes(conn.state);
 
   const doConnect = useAsyncAction((host?: string) => connect(host ?? address));

@@ -733,7 +733,7 @@ From 1.3 also: `instance.json` while Studio runs (process id, port and the sessi
 | "ssh not found" | Install the OpenSSH client (Windows: Settings, Optional features; Linux: `sudo apt install openssh-client`) |
 | "key not set up" | The robot does not know your key yet: Tools, Set up key login, type the password in the terminal that opens, press Connect again |
 | "robot key does not match the pinned key" | Different robot, reinstalled robot, or someone in the middle. Ask the lab maintainer. If it is another TurtleBot, add its key in Settings |
-| "robot not reachable" | No route or the robot is off. Check the cable or Wi-Fi, press Discover, or type the address. On a cable link without DHCP only the IPv6 link-local address works unless the computer has a 192.168.185.x address |
+| "robot not reachable" | No route or the robot is off. Check the cable or Wi-Fi, press Discover, or type the address. On a cable link without DHCP only the IPv6 link-local address works unless the computer has a 192.168.185.x address. You can also read the address on the screen on the robot's front panel and type it in. With no known Wi-Fi in range, join your computer to the robot's own hotspot `Turtlebot4` (robot at `10.42.0.1`) |
 | Discover finds nothing | The robot hotspot "Turtlebot4" needs your computer on that Wi-Fi (robot is 10.42.0.1). `turtlebot4.local` only resolves where mDNS works |
 | Port in use | Another copy is running: close it or use `--port` |
 | Page says the interface files are missing | `web/index.html` was not found next to `studio.py` |

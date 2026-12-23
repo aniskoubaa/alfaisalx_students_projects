@@ -44,7 +44,7 @@ The text has the Studio version, your system, the connection state and the last 
 |---|---|
 | "key not set up" | Do the [first connection](FIRST-CONNECTION.md) on this computer, or open the **Setup wizard** and repeat steps 4 to 6 |
 | "robot key does not match" | Stop. It may be a different or reinstalled robot, or another device at the same address. Ask the lab maintainer. Do not trust it just to get in |
-| "robot not reachable" | No route, or the robot is off. Check the cable or the Wi-Fi and press **Find my robot** (or **Connect**). On the cable, wait about 20 seconds after plugging in |
+| "robot not reachable" | No route, or the robot is off. Check the cable or the Wi-Fi and press **Find my robot** (or **Connect**). On the cable, wait about 20 seconds after plugging in. You can also read the address on the screen on the robot's front panel and type it in. With no known Wi-Fi in range, join your computer to the robot's own hotspot `Turtlebot4` (robot at `10.42.0.1`) |
 | The terminal window asks for a password and nothing appears as you type | Normal. Type the robot password and press Enter |
 | "Permission denied" after the password | The password is wrong. It is `turtlebot4`, all lower case. If that fails, ask the lab maintainer whether it was changed |
 | The connection drops now and then | Studio reconnects by itself and shows a banner. If the Wi-Fi keeps dropping, use the cable, or ask the lab maintainer |

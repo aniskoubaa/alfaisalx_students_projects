@@ -142,6 +142,25 @@ describe('connView and connHint', () => {
     expect(connHint({ ev: 'conn', state: 'error', error: 'ssh not found' })?.kind).toBe('no_ssh');
     expect(connHint({ ev: 'conn', state: 'error', error: 'timeout' })).toBeNull();
   });
+  it('points an unreachable robot to its screen and its own hotspot', () => {
+    for (const c of [
+      { kind: 'unreachable', error: 'robot not reachable' },
+      { error: 'robot not reachable' },
+      { error: 'robot did not answer' },
+    ]) {
+      const h = connHint({ ev: 'conn', state: 'error', ...c });
+      expect(h?.kind).toBe('unreachable');
+      expect(h?.text).toContain('front panel');
+      expect(h?.text).toContain('hotspot');
+      expect(h?.text).toContain('10.42.0.1');
+    }
+    const own = connHint(
+      { ev: 'conn', state: 'error', kind: 'unreachable' },
+      { ssid: 'LabBot', addr: '10.0.0.5' },
+    );
+    expect(own?.text).toContain('"LabBot"');
+    expect(own?.text).toContain('10.0.0.5');
+  });
 });
 
 describe('isEstopKey', () => {
