@@ -862,6 +862,11 @@ class DeliveryMission:
                 deadline += self.robot.now() - began
                 last_t = self.robot.now()
                 continue
+            if result == 'failed':   # "failed" can be a lost answer: the server may still be driving that goal
+                try:
+                    self.robot.cancel_nav()
+                except Exception as e:   # noqa: BLE001 - the retry or the alarm must still happen
+                    self._emit('error', f'cancel_nav: {e}')
             self._nav_active = False
             self._emit('leg_end', f'{name}: {result}')
             if result == 'succeeded':
@@ -917,13 +922,12 @@ class DeliveryMission:
         end = self.robot.now() + DOCK_TIMEOUT
         while True:
             self._tick(False, battery_check=False)   # low battery must not stop the last step: the dock charges it
-            done = self.robot.dock_done()
-            if done is not None:
+            if self.robot.dock_done() is not None or self.robot.now() > end:
                 break
-            if self.robot.now() > end:
-                raise _DockFailed('Dock failed')
             self.robot.sleep(POLL)
-        if not done or not self._wait_docked(True, DOCK_VERIFY, moving=False, battery_check=False):
+        # The dock sensor decides, not the action: a result can be lost or say "aborted" with the robot on the dock,
+        # and the retry would then drive it off again.
+        if not self._wait_docked(True, DOCK_VERIFY, moving=False, battery_check=False):
             raise _DockFailed('Dock failed')
         self._emit('docked')
 

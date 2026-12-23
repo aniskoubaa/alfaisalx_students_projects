@@ -168,8 +168,17 @@ class _Goal:
 
     def cancel(self):
         self.cancelled = True
-        if self.handle is not None and self.result_future is not None and not self.result_future.done():
+        if self.handle is None:
+            if self.send_future is not None:   # not taken yet, and the menu stops polling: cancel when it is
+                self.send_future.add_done_callback(self._cancel_taken)
+        elif self.result_future is not None and not self.result_future.done():
             self.handle.cancel_goal_async()
+
+    @staticmethod
+    def _cancel_taken(future):
+        handle = future.result()
+        if handle is not None and handle.accepted:
+            handle.cancel_goal_async()
 
 
 class RosMenuIO(mc.MenuIO):
@@ -184,6 +193,7 @@ class RosMenuIO(mc.MenuIO):
         from rclpy.qos import qos_profile_sensor_data
         from rclpy.signals import SignalHandlerOptions
         from action_msgs.msg import GoalStatus
+        from action_msgs.srv import CancelGoal
         from builtin_interfaces.msg import Duration
         from irobot_create_msgs.action import Dock, Undock, WallFollow
         from irobot_create_msgs.msg import DockStatus, WheelStatus
@@ -211,6 +221,8 @@ class RosMenuIO(mc.MenuIO):
         # every client now, at the start (TB-25: nothing new is created while the robot works)
         self.clients = {'dock': ActionClient(node, Dock, 'dock'), 'undock': ActionClient(node, Undock, 'undock'),
                         'wall': ActionClient(node, WallFollow, 'wall_follow')}
+        self.CancelGoal = CancelGoal
+        self.nav_cancel_client = node.create_client(CancelGoal, 'navigate_through_poses/_action/cancel_goal')
         self.estop_client = node.create_client(EStop, 'e_stop')
         self.power_client = node.create_client(RobotPower, 'robot_power')
 
@@ -341,6 +353,15 @@ class RosMenuIO(mc.MenuIO):
         if self.mission_proc is None or self.mission_proc.poll() is not None:
             return False
         self.mission_proc.send_signal(signal.SIGINT)
+        return True
+
+    def nav_cancel(self):
+        if self.dry_run:
+            self.log('DRY RUN would cancel every navigation goal')
+            return True
+        if not self.nav_cancel_client.service_is_ready():
+            return False
+        self.nav_cancel_client.call_async(self.CancelGoal.Request())   # zero id and time = every goal
         return True
 
     # ---- menu file and own programs

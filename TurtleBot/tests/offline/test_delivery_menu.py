@@ -154,6 +154,10 @@ class FakeIO(mc.MenuIO):
         self.calls.append(('estop', on))
         return self.estop_ok
 
+    def nav_cancel(self):
+        self.calls.append(('nav_cancel',))
+        return True
+
     def call_power(self):
         self.calls.append(('power',))
         return self.power_ok
@@ -1218,6 +1222,51 @@ if os.name == 'posix':
         check('runner: SIGKILL ends it (exit code -9)', wait_code(runner) == -9, runner.poll())
 else:
     print('SKIP runner tests: they need process groups (Linux / macOS)')
+
+# ---------------------------------------------------------------- a trip program that dies, an early Cancel (2026-12-24)
+for code_, docked_, cancels_, text_ in ((-9, False, 1, ['NEED HELP', 'Trip broke off']), (1, None, 1, ['NEED HELP', 'Trip broke off']),
+                                        (-9, True, 0, ['Trip ended']), (130, False, 0, ['Stopped']), (3, False, 0, ['NEED HELP'])):
+    io, menu = make(stack=True)
+    go_to_mission(io, menu)
+    io.files[io.called('start_mission')[0][2]] = ''
+    io.docked_v, io.mission_code = docked_, code_
+    run(io, menu, 1.0)
+    check(f'mission ends with {code_}, docked {docked_}: navigation cancels {cancels_}, screen {text_}',
+          len(io.called('nav_cancel')) == cancels_ and lines(last(io))[:len(text_)] == text_,
+          f'{io.called("nav_cancel")} {last(io)!r}')
+
+
+class _Sent:
+    def __init__(self):
+        self.value, self.callbacks = None, []
+
+    def done(self):
+        return self.value is not None
+
+    def result(self):
+        return self.value
+
+    def add_done_callback(self, fn):
+        self.callbacks.append(fn)
+
+
+class _Took:
+    accepted = True
+    cancels = 0
+
+    def cancel_goal_async(self):
+        self.cancels += 1
+
+
+sent_ = _Sent()
+goal_ = dmenu._Goal(type('C', (), {'wait_for_server': lambda s, timeout_sec: True,
+                                    'send_goal_async': lambda s, g: sent_})(), None, 4)
+goal_.cancel()
+sent_.value = _Took()
+for fn_ in sent_.callbacks:
+    fn_(sent_)
+check('Cancel before the base took the dock / undock goal: cancelled as soon as it is taken', sent_.value.cancels == 1,
+      str(sent_.value.cancels))
 
 print(f'\n{count} checks, {fails} failure(s)')
 sys.exit(1 if fails else 0)

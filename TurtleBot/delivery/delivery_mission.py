@@ -441,6 +441,7 @@ class RosRobot(core.Robot):
                 end = time.monotonic() + SERVICE_WAIT
                 while not f.done() and time.monotonic() < end:
                     self.rclpy.spin_once(self.node, timeout_sec=0.1)
+                    self.button_poller.poll()   # a Stop press falls out of the queue after about 0.5 s
 
     def go_through(self, poses):
         node = self.node
@@ -529,6 +530,7 @@ class RosRobot(core.Robot):
             end = time.monotonic() + core.CANCEL_WAIT
             while not f.done() and time.monotonic() < end:
                 self.rclpy.spin_once(node, timeout_sec=0.1)
+                self.button_poller.poll()
             log('cancelled every navigation goal: ' + ('done' if f.done() else 'no answer'))
             return
         if node.goal_handle is None or node.result_future is None or node.result_future.done():
@@ -537,8 +539,10 @@ class RosRobot(core.Robot):
         end = time.monotonic() + core.CANCEL_WAIT
         while not f.done() and time.monotonic() < end:
             self.rclpy.spin_once(node, timeout_sec=0.1)
+            self.button_poller.poll()
         while not node.result_future.done() and time.monotonic() < end:
             self.rclpy.spin_once(node, timeout_sec=0.1)
+            self.button_poller.poll()
 
     # ---- dock and undock (own handling: the navigator's blocking helpers do not check the result)
     def undock_start(self):
@@ -602,6 +606,13 @@ class _ActionRun:
         return res is not None and res.status == self.robot.GoalStatus.STATUS_SUCCEEDED
 
     def cancel(self):
+        if not self.failed and self.result_future is None:
+            # Stop pressed before the base took the goal: wait for that, or the dock / undock runs on by itself
+            end = time.monotonic() + core.CANCEL_WAIT
+            while not self.send_future.done() and time.monotonic() < end:
+                self.robot.rclpy.spin_once(self.robot.node, timeout_sec=0.1)
+            if self.send_future.done():
+                self.poll()
         if self.handle is not None and self.result_future is not None and not self.result_future.done():
             self.handle.cancel_goal_async()
 
@@ -668,6 +679,9 @@ def main(argv=None):
 
     signal.signal(signal.SIGINT, on_signal)
     signal.signal(signal.SIGTERM, on_signal)
+    # A dropped ssh session must stop the robot too. Not when started with nohup, which ignores the signal on purpose.
+    if hasattr(signal, 'SIGHUP') and signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:
+        signal.signal(signal.SIGHUP, on_signal)
     try:
         robot = RosRobot(args.dry_run)
     except ImportError as e:

@@ -92,6 +92,7 @@ MISSION_STARTING_LINES = ['Starting', 'please wait', '2 = Stop']   # same text t
 MISSION_STOPPING_LINES = ['Stopping', 'please wait']
 RESULT_TEXT = {EXIT_DELIVERED: ['Delivery done'], EXIT_NO_FOOD: ['Back at the lab'], EXIT_ALARM: ['NEED HELP'],
                EXIT_STOPPED: ['Stopped'], NO_CODE: ['Trip ended']}
+DIED_LINES = ['NEED HELP', 'Trip broke off']   # the trip program ended without saying how (killed, crashed)
 PUBLISHING = ('menu', 'confirm', 'note', 'help', 'action', 'starting', 'loading', 'custom',
               'result')   # this program draws
 
@@ -188,6 +189,10 @@ class MenuIO(abc.ABC):
     """What the menu needs from the robot. The ROS adapter (delivery_menu.py) and the test fake implement all of it.
     now() is a monotonic clock in seconds; sleep(s) waits and lets ROS callbacks run (in tests it advances a virtual
     clock). Getters return None when no data has arrived yet. Start methods return at once; *_poll methods poll."""
+
+    def nav_cancel(self):
+        """Cancel every navigation goal (a trip program that died leaves its goal running). True if asked."""
+        return False
 
     @abc.abstractmethod
     def now(self): ...
@@ -830,4 +835,9 @@ class Menu:
         else:
             shown = last_shown(io.read_text(self.out_path)) if self.out_path else None
             self.result_lines = shown or RESULT_TEXT.get(code, RESULT_TEXT[NO_CODE])
+            ended_itself = code in (EXIT_DELIVERED, EXIT_NO_FOOD, EXIT_ALARM, EXIT_STOPPED)
+            if not ended_itself and io.docked() is not True:
+                self._log(f'cancelling navigation, asked: {io.nav_cancel()}')
+                if code != NO_CODE:   # NO_CODE: an earlier menu started it, how it ended is not known
+                    self.result_lines = DIED_LINES   # not the dead program's last text, which still says "2 = Stop"
             self._goto('result')

@@ -522,6 +522,8 @@ The mission re-shows the text every 0.5 s while it waits for a button (`RESHOW_P
 
 Other behaviour: a stale `/odom` or `/scan` (over 2 s) during a leg pauses the robot (display `Paused`), and the leg resumes when the sensor is back (at most 3 holds per leg). A battery under 15 % raises the alarm. Any **alarm** cancels navigation, stops the robot, plays the alarm chime and shows `NEED HELP` with the reason; it never drives on again.
 
+Stopping rules (added 2026-12-24, tested offline only, **NOT VERIFIED on the real robot**): a failed leg cancels every goal it may have left on Nav2 before the retry; Stop or Cancel pressed just after `Dock` or `Undock` starts waits for the base to take the goal and then cancels it; a button 2 press during a slow costmap clear is kept; a robot that `/dock_status` shows as docked counts as docked even when the dock action fails or gives no answer; if the trip program is killed or crashes away from the dock, the menu cancels navigation and shows `NEED HELP` / `Trip broke off`; a dropped ssh session stops a mission started without `nohup`.
+
 **Exit codes and the log.**
 
 | Code | Meaning |

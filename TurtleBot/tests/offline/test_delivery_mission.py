@@ -1025,5 +1025,105 @@ check('home trip: trip other than full/home is rejected', _bad_trip())
 check('--trip is a command line option, default full', dm.parse_args(['--route', 'r.yaml']).trip == 'full'
       and dm.parse_args(['--route', 'r.yaml', '--trip', 'home']).trip == 'home')
 
+# ---------------------------------------------------------------- stop paths that left the robot moving (2026-12-24)
+r = FakeRobot(presses=GOOD_PRESSES, nav_results=['failed', 'failed'])
+res = run(r)
+check('a failed leg cancels navigation before the retry and before the alarm (an unanswered goal may still drive)',
+      res.code == 3 and r.calls.count('cancel_nav') == 2 and r.calls.index('cancel_nav') < r.calls.index('clear_costmaps'),
+      f'{res.code} {r.calls}')
+
+
+class _DockedAnyway(FakeRobot):
+    """The base docks, but the action reports failure (answer=False) or never reports (answer=None)."""
+    answer = False
+
+    def dock_done(self):
+        if self.t < self.dock_end:
+            return None
+        self._docked = True
+        return self.answer
+
+
+for answer_, what_ in ((False, 'says failed'), (None, 'never answers')):
+    r = _DockedAnyway(presses=GOOD_PRESSES)
+    r.answer = answer_
+    res = run(r)
+    check(f'dock action {what_} but the dock sensor says docked: docked, no drive off the dock, no second attempt',
+          res.code == 0 and r.calls.count('dock_start') == 1 and r.nav_count == 2,
+          f'{res.code} {res.reason} docks {r.calls.count("dock_start")} legs {r.nav_count}')
+
+
+class _Later:
+    """A future that is done after `spins` spins of the node."""
+
+    def __init__(self, spins, value):
+        self.left, self.value, self.callbacks = spins, value, []
+
+    def done(self):
+        return self.left <= 0
+
+    def result(self):
+        return self.value
+
+    def spin(self):
+        self.left -= 1
+
+
+class _Taken:
+    accepted = True
+
+    def __init__(self):
+        self.cancels = 0
+
+    def get_result_async(self):
+        return _Later(10 ** 9, None)
+
+    def cancel_goal_async(self):
+        self.cancels += 1
+        return _Later(1, None)
+
+
+taken_ = _Taken()
+sent_ = _Later(3, taken_)
+robot_ = types.SimpleNamespace(node=None, rclpy=types.SimpleNamespace(spin_once=lambda n, timeout_sec: sent_.spin()))
+run_ = dm._ActionRun(robot_, types.SimpleNamespace(wait_for_server=lambda timeout_sec: True,
+                                                   send_goal_async=lambda g: sent_), None)
+run_.cancel()
+check('dock / undock stopped before the base took the goal: waits for it, then cancels', taken_.cancels == 1,
+      str(taken_.cancels))
+
+
+def _polls(method):
+    robot = object.__new__(dm.RosRobot)
+    seen = []
+    robot.button_poller = types.SimpleNamespace(poll=lambda: seen.append(1))
+    spins = _Later(4, None)
+    robot.rclpy = types.SimpleNamespace(spin_once=lambda n, timeout_sec: spins.spin())
+    robot.node = types.SimpleNamespace(goal_handle=None, result_future=None)
+    method(robot, spins)
+    return len(seen)
+
+
+def _clear(robot, slow):
+    robot.clear_clients = [types.SimpleNamespace(service_is_ready=lambda: True, call_async=lambda q: slow)]
+    fake = types.ModuleType('nav2_msgs.srv')
+    fake.ClearEntireCostmap = types.SimpleNamespace(Request=lambda: None)
+    sys.modules['nav2_msgs'], sys.modules['nav2_msgs.srv'] = types.ModuleType('nav2_msgs'), fake
+    try:
+        robot.clear_costmaps()
+    finally:
+        del sys.modules['nav2_msgs'], sys.modules['nav2_msgs.srv']
+
+
+def _cancel(robot, slow):
+    robot.goal_unanswered = True
+    robot.CancelGoal = types.SimpleNamespace(Request=lambda: None)
+    robot.cancel_all_client = types.SimpleNamespace(call_async=lambda q: slow)
+    robot.cancel_nav()
+
+
+check('a slow costmap clear keeps reading the buttons (a Stop press is not lost)', _polls(_clear) >= 4)
+check('a slow navigation cancel keeps reading the buttons', _polls(_cancel) >= 4)
+
 print(f'\n{count} checks, {fails} failure(s)')
 sys.exit(1 if fails else 0)
