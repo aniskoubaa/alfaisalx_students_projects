@@ -691,6 +691,22 @@ describe('Robot menu screen', () => {
     expect(screen.queryByTestId('menu-checker-missing')).toBeNull();
   });
 
+  it('keeps unsaved entries when the screen is opened again', async () => {
+    connectedStatus();
+    const m = run(robot());
+    const first = withUi(<Menu />);
+    await screen.findByTestId('menu-entry-hello');
+    act(() => {
+      const d = useMenu.getState().doc;
+      useMenu.getState().setDoc({ ...d, entries: [] });
+    });
+    first.unmount();
+    withUi(<Menu />);
+    await act(async () => {});
+    expect(useMenu.getState().doc.entries).toHaveLength(0);
+    expect(calls(m.calls, 'menu_get')).toHaveLength(1);
+  });
+
   it('says the standard menu is shown when there is no file', async () => {
     connectedStatus();
     run(robot({ exists: false, text: '', check: null }));

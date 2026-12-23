@@ -137,6 +137,20 @@ export async function createProgram(req: NewProgramRequest): Promise<boolean> {
     }
     text = t.text;
   }
+  const isOpen = code().name === req.file;
+  if (isOpen && isCodeDirty(code())) {
+    const ok = await confirm({
+      title: 'Replace the open program?',
+      body: (
+        <p>
+          You have unsaved changes in <strong>{req.file}</strong>. Replacing it loses them.
+        </p>
+      ),
+      confirmLabel: 'Replace',
+      tone: 'danger',
+    });
+    if (!ok) return false;
+  }
   const exists = useStudio.getState().files.some((f) => f.name === req.file);
   const r = report(
     await api().bridge('write_file', {
@@ -150,6 +164,8 @@ export async function createProgram(req: NewProgramRequest): Promise<boolean> {
   if (!r.ok) return false;
   notify('ok', 'Created ' + req.file + '.');
   await loadPrograms();
+  // The open file was replaced: forget the old text, or openFile would keep showing it.
+  if (isOpen) useCode.setState({ name: '', orig: '', text: '' });
   // Opening asks first when the editor has unsaved changes, like opening any other file.
   return openFile(req.file);
 }

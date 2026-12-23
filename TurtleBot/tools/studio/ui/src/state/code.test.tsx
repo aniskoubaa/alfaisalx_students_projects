@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { DialogHost, TooltipProvider } from '../components/ui';
 import { connectedStatus, installApi, resetStores } from '../test/helpers';
 import { isCodeDirty, useCode } from './code';
-import { openFile, revertCode, saveCode } from './codeActions';
+import { createProgram, openFile, revertCode, saveCode } from './codeActions';
 import { useStudio } from './store';
 
 function Host() {
@@ -37,6 +37,41 @@ function robot(over: (c: { body: Record<string, unknown> }) => unknown = () => u
 beforeEach(() => {
   resetStores();
   connectedStatus();
+});
+
+describe('replacing the open program', () => {
+  it('shows the new file, not the old code', async () => {
+    let disk = 'old\n';
+    robot((c) => {
+      if (c.body.cmd === 'read_file') return { ok: true, path: 'a.py', text: disk, sha1: 'x' };
+      if (c.body.cmd === 'write_file') {
+        disk = String(c.body.text);
+        return { ok: true, sha1: 'y' };
+      }
+      return undefined;
+    });
+    await openFile('a.py');
+    useStudio.setState({ files: [{ name: 'a.py' }] as never });
+    await createProgram({ template: null, file: 'a.py', replace: true });
+    expect(useCode.getState().text).toBe(disk);
+    expect(useCode.getState().text).not.toBe('old\n');
+    expect(isCodeDirty(useCode.getState())).toBe(false);
+  });
+
+  it('asks first when the open program has unsaved changes, and writes nothing on Cancel', async () => {
+    const { calls } = robot();
+    await openFile('a.py');
+    useCode.setState({ text: 'edited' });
+    render(<Host />);
+    let result: Promise<boolean> = Promise.resolve(true);
+    act(() => {
+      result = createProgram({ template: null, file: 'a.py', replace: true });
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    await expect(result).resolves.toBe(false);
+    expect(calls.filter((c) => c.body.cmd === 'write_file')).toHaveLength(0);
+    expect(useCode.getState().text).toBe('edited');
+  });
 });
 
 describe('opening files', () => {

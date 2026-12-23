@@ -11,9 +11,9 @@ export interface KeyLike {
 }
 
 const TYPING =
-  'input:not([type=checkbox]):not([type=radio]),textarea,select,[contenteditable="true"],[contenteditable=""]';
+  'input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,[contenteditable="true"],[contenteditable=""]';
 const ACTIVATES_ON_SPACE =
-  'button,a,summary,input,[role=tab],[role=menuitem],[role=option],[role=radio],[role=checkbox],[role=switch],[role=button]';
+  'button,a,summary,select,input:not([type=range]),[role=tab],[role=menuitem],[role=option],[role=radio],[role=checkbox],[role=switch],[role=button]';
 
 /**
  * Should this key press fire the E-STOP?

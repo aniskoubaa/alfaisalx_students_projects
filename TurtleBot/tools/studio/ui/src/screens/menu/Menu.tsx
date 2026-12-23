@@ -6,6 +6,7 @@ import { MenuActions } from '../../features/menu/MenuActions';
 import { MenuPreview } from '../../features/menu/MenuPreview';
 import { OwnEntries } from '../../features/menu/OwnEntries';
 import { RobotFileNotice } from '../../features/menu/RobotFile';
+import { toYaml } from '../../features/menu/model';
 import { currentCheck, useMenu } from '../../features/menu/store';
 import { useStudio } from '../../state/store';
 
@@ -21,9 +22,12 @@ export function Menu() {
   const setDoc = useMenu((s) => s.setDoc);
   const startStandard = useMenu((s) => s.startStandard);
 
-  // Read the robot's file when the screen opens and again after the connection comes back.
+  // Read the robot's file when the screen opens and again after the connection comes back. Unsaved
+  // changes are kept: Reload is the way to drop them, and it asks first.
   useEffect(() => {
-    if (connected) void load();
+    const s = useMenu.getState();
+    const unsaved = s.robot !== null && toYaml(s.doc) !== s.baseText;
+    if (connected && !unsaved) void load();
   }, [connected, load]);
 
   return (

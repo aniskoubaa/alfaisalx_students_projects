@@ -202,7 +202,13 @@ describe('isEstopKey', () => {
         ),
       ),
     ).toBe(false);
-    expect(isEstopKey(key('Escape', {}, el('<select></select>')))).toBe(false);
+  });
+  it('a focused speed slider or dropdown does not swallow the E-STOP', () => {
+    expect(isEstopKey(key('Escape', {}, el('<input type="range">')))).toBe(true);
+    expect(isEstopKey(key(' ', {}, el('<input type="range">')))).toBe(true);
+    expect(isEstopKey(key('Escape', {}, el('<select></select>')))).toBe(true);
+    expect(isEstopKey(key(' ', {}, el('<select></select>')))).toBe(false); // Space opens it
+    expect(isEstopKey(key('Escape', {}, el('<input type="number">')))).toBe(false);
   });
   it('leaves Space alone on things it activates, but Escape still fires', () => {
     expect(isEstopKey(key(' ', {}, el('<button>b</button>')))).toBe(false);
