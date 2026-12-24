@@ -1,4 +1,9 @@
 /* ---------- Maps (2.1) ---------- */
+/* minmax(0, 1fr): the map canvas must not set the width of the page, or a narrow window cuts it off. */
+.page.maps,
+.maps .live-stage .panel-body {
+  grid-template-columns: minmax(0, 1fr);
+}
 .maps .live-stage .panel-body {
   display: grid;
 }
