@@ -52,6 +52,7 @@ from ros_buttons import ButtonPoller  # noqa: E402
 
 STACK_PATTERN = 'delivery_stack.launch.py'    # pgrep -f: the navigation stack runs
 MISSION_PATTERN = 'delivery_mission.py'       # pgrep -f: a mission runs (the same pattern deploy.py checks)
+OWN_PID_FILE = '~/robot_code/logs/delivery/own_program.pid'   # the process group of a running own entry
 START_STACK = os.path.join(HERE, 'robot', 'start_stack.sh')
 STOP_STACK = os.path.join(HERE, 'robot', 'stop_stack.sh')
 MISSION = os.path.join(HERE, 'delivery_mission.py')
@@ -87,12 +88,39 @@ def resolve_menu_file(environ, home=None):
 
 class CustomRunner:
     """One own program (menu entry from the menu file) as a child process in its own session, so it survives a
-    restart of
-    this program, and signals go to its whole process group (like Ctrl+C in a terminal). No ROS here: tested offline."""
+    restart of this program, and signals go to its whole process group (like Ctrl+C in a terminal). It counts as
+    running while anything in that group lives (a .sh can leave a child behind), and pid_file remembers the group so a
+    restarted menu finds it again. No ROS here: tested offline."""
     SIGNALS = {'INT': signal.SIGINT, 'TERM': signal.SIGTERM, 'KILL': getattr(signal, 'SIGKILL', signal.SIGTERM)}
 
-    def __init__(self):
+    def __init__(self, pid_file=None):
         self.proc = None
+        self.pid_file = pid_file
+        self.pgid, self.shell = self._load()
+
+    def _load(self):
+        try:
+            with open(self.pid_file) as f:
+                boot, pgid, shell = f.read().split()
+            if boot == boot_id():   # after a reboot the number may belong to something else
+                return int(pgid), shell == 'bash'
+        except (TypeError, OSError, ValueError):
+            pass
+        return None, False
+
+    def _remember(self):
+        if not self.pid_file:
+            return
+        try:
+            if self.pgid is None:
+                os.remove(self.pid_file)
+                return
+            os.makedirs(os.path.dirname(self.pid_file), exist_ok=True)
+            with open(self.pid_file + '.tmp', 'w') as f:
+                f.write(f'{boot_id()} {self.pgid} {"bash" if self.shell else "python3"}\n')
+            os.replace(self.pid_file + '.tmp', self.pid_file)
+        except OSError:
+            pass   # the program still runs and stops; only a restarted menu would not know it
 
     def start(self, cmd, out_path):
         out = open(os.path.expanduser(out_path), 'ab')
@@ -102,19 +130,51 @@ class CustomRunner:
                                          start_new_session=True)
         finally:
             out.close()
+        self.pgid, self.shell = self.proc.pid, cmd[0] == 'bash'
+        self._remember()
 
-    def poll(self):
-        """None while it runs, else the exit code (negative = ended by a signal), NO_CODE when none was started."""
-        return mc.NO_CODE if self.proc is None else self.proc.poll()
-
-    def signal(self, name):
-        if self.proc is None or self.proc.poll() is not None:
+    def _group_alive(self):
+        if self.pgid is None:
             return False
         try:
-            os.killpg(self.proc.pid, self.SIGNALS[name])
+            os.killpg(self.pgid, 0)
+        except ProcessLookupError:
+            return False
+        except OSError:
+            return True
+        return True
+
+    def poll(self):
+        """None while it runs, else the exit code (negative = ended by a signal), NO_CODE when it is not known."""
+        code = None if self.proc is None else self.proc.poll()
+        if self.proc is not None and code is None:
+            return None
+        if self._group_alive():
+            return None
+        if self.pgid is not None:
+            self.pgid = None
+            self._remember()
+        return mc.NO_CODE if self.proc is None else code
+
+    def signal(self, name):
+        if self.poll() is not None:
+            return False
+        try:
+            os.killpg(self.pgid, self.SIGNALS[name])
+            # A shell goes on to its next line when a command handles Ctrl+C itself, so the shell is ended too.
+            if name == 'INT' and self.shell and (self.proc is None or self.proc.poll() is None):
+                os.kill(self.pgid, signal.SIGTERM)
         except (ProcessLookupError, PermissionError, OSError):
             return False
         return True
+
+
+def boot_id():
+    try:
+        with open('/proc/sys/kernel/random/boot_id') as f:
+            return f.read().strip()
+    except OSError:
+        return 'unknown'
 
 
 def pgrep_regex(pattern):
@@ -211,7 +271,7 @@ class RosMenuIO(mc.MenuIO):
         self.is_docked = self.wheels = None
         self.goal = None
         self.stack_proc = self.mission_proc = None
-        self.runner = CustomRunner()
+        self.runner = CustomRunner(os.path.expanduser(OWN_PID_FILE))
         self.pgrep_at = {}
         self.pgrep_value = {}
         self.button_poller = ButtonPoller('delivery_menu_buttons', self._on_buttons)   # about 95 Hz: polled, not spun
@@ -398,6 +458,7 @@ class RosMenuIO(mc.MenuIO):
         if self.mission_proc is not None and self.mission_proc.poll() is None:
             return None
         if self._cached_pgrep(MISSION_PATTERN):   # started by hand, or by a menu that has been restarted
+            self.mission_proc = None               # the old trip's exit code says nothing about this one
             return None
         return mc.NO_CODE if self.mission_proc is None else self.mission_proc.poll()
 

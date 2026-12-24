@@ -1134,8 +1134,10 @@ check('refused: ~/STOP exists', menu.state == 'note' and screen_lines(io)[0] == 
 io, menu = make_file(BASE)
 io.mission_code = None
 lights(io, menu)
-check('refused: a delivery is running', menu.state == 'note' and screen_lines(io)[:2] == ['A delivery', 'is running']
-      and not io.called('custom_start'), last(io))
+check('a delivery is running: the menu is silent and the presses start nothing', menu.state == 'mission' and not io.called('custom_start'),
+      menu.state)
+check('and an own program chosen just before it is noticed is still refused',
+      menu._custom_problem(next(iter(menu.custom.values()))) == ['A delivery', 'is running'])
 io, menu = make_file(BASE, with_program=False)
 lights(io, menu)
 check('refused: the program file is missing', menu.state == 'note' and screen_lines(io)[0] == 'Program not found'
@@ -1220,6 +1222,33 @@ if os.name == 'posix':
         check('runner: a program that ignores SIGINT and SIGTERM is still running', runner.poll() is None)
         runner.signal('KILL')
         check('runner: SIGKILL ends it (exit code -9)', wait_code(runner) == -9, runner.poll())
+
+        second = os.path.join(tmp, 'second.txt')
+        two = os.path.join(tmp, 'two.sh')
+        with open(two, 'w', newline='\n') as f:
+            f.write(f'python3 "{polite}"\necho went on > "{second}"\n')
+        runner.start(['bash', two], out)
+        _time.sleep(0.8)
+        runner.signal('INT')
+        wait_code(runner)
+        _time.sleep(0.3)
+        check('runner: Stop on a .sh does not let the script go on to its next line', not os.path.exists(second))
+
+        behind = os.path.join(tmp, 'behind.sh')
+        with open(behind, 'w', newline='\n') as f:
+            f.write(f'python3 "{stubborn}" & wait\n')
+        pid_file = os.path.join(tmp, 'logs', 'own.pid')
+        runner = dmenu.CustomRunner(pid_file)
+        runner.start(['bash', behind], out)
+        _time.sleep(0.8)
+        runner.signal('INT')
+        _time.sleep(0.8)
+        check('runner: a .sh whose child ignores Stop still counts as running', runner.poll() is None, runner.poll())
+        again = dmenu.CustomRunner(pid_file)
+        check('runner: a new runner (restarted menu) finds the running program', again.poll() is None, again.poll())
+        again.signal('KILL')
+        check('runner: and can end it; the file is removed', wait_code(again) is not None and not os.path.exists(pid_file), again.poll())
+        wait_code(runner)
 else:
     print('SKIP runner tests: they need process groups (Linux / macOS)')
 
@@ -1234,6 +1263,28 @@ for code_, docked_, cancels_, text_ in ((-9, False, 1, ['NEED HELP', 'Trip broke
     check(f'mission ends with {code_}, docked {docked_}: navigation cancels {cancels_}, screen {text_}',
           len(io.called('nav_cancel')) == cancels_ and lines(last(io))[:len(text_)] == text_,
           f'{io.called("nav_cancel")} {last(io)!r}')
+
+
+# ---------------------------------------------------------------- started elsewhere, or before a restart (2026-12-25)
+io, menu = make(stack=True)
+run(io, menu, 1.0)
+io.mission_code = None                      # someone starts a mission by hand while the menu shows its list
+run(io, menu, 1.0)
+check('a mission started elsewhere: the menu goes silent', menu.state == 'mission', menu.state)
+io.docked_v, io.mission_code = False, -2    # it is killed away from the dock
+run(io, menu, 1.0)
+check('that mission dies away from the dock: navigation is cancelled', len(io.called('nav_cancel')) == 1, str(io.calls[-4:]))
+
+io = FakeIO(stack=True)
+io.custom_code = None                       # an own program from before the restart still runs
+menu = mc.Menu(io, '/r', '/o')
+menu.start()
+run(io, menu, 1.0)
+check('a restarted menu takes over a running own program', menu.state == 'custom' and lines(last(io))[:2] == ['Own program', 'Running'],
+      f'{menu.state} {last(io)!r}')
+tap(io, menu, 2)
+run(io, menu, 1.0)
+check('button 2 stops the program it took over', ('custom_signal', 'INT') in io.calls and menu.state == 'result', str(io.calls[-4:]))
 
 
 class _Sent:

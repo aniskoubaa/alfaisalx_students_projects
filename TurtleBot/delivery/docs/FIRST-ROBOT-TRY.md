@@ -1,0 +1,53 @@
+# First robot try after the stop fixes
+
+One page for the first time the current code runs on the robot: deploy it, then try each way of stopping once. The full procedure for a campus trip is in [CAMPUS-TEST-PLAN.md](CAMPUS-TEST-PLAN.md); the manual is the [delivery README](../README.md).
+
+Status: written on 2026-12-25. The stop rules below are tested offline only, **not on the real robot**.
+
+## Before anything moves
+
+- [ ] A clear floor, one person within reach of the robot the whole time, ready to press **B** on the controller or lift the robot.
+- [ ] Robot on its dock, charged above 40 percent, **Ethernet cable out**.
+- [ ] No `~/STOP` file on the robot (`ls ~/STOP` answers "No such file").
+- [ ] The stack is started **only with the robot on the dock** (it assumes that is where it is). After any stack restart away from the dock, carry the robot to the dock and start the stack again.
+
+## Deploy
+
+From the repository root on the computer, with the robot's address from its screen:
+
+```bash
+python TurtleBot/delivery/tools/deploy.py deploy --host ubuntu@ADDRESS
+python TurtleBot/delivery/tools/deploy.py status --host ubuntu@ADDRESS
+```
+
+`status` must show the new release as live and matching. To go back: the same command with `rollback`.
+
+## Stop cases, one trip each
+
+Start each trip from the front-panel menu (`Go to food court`) unless the line says otherwise. Do them in order; stop at the first one that does not behave as written, and keep the logs.
+
+| # | Do this | The robot must | The screen should show | OK? |
+|---|---|---|---|---|
+| 1 | Press button 2 just after the undock starts | stop, not drive on | `Stopped` | |
+| 2 | Press button 2 halfway to the pickup | stop within a second or two | `Stopped` | |
+| 3 | Menu: `Back to the lab` from where it stopped | drive home along the route, no shortcut through furniture, and dock | `Back at the lab` | |
+| 4 | Press button 2 just after it starts docking | stop, not finish the dock | `Stopped` | |
+| 5 | `touch ~/STOP` from a second login while it drives, then `rm ~/STOP` | stop | `Stopped` | |
+| 6 | `pkill -KILL -f '[d]elivery_mission.py'` while it drives (the program dies without cleaning up) | stop within a few seconds | `NEED HELP` / `Trip broke off` | |
+| 7 | Block the path with a box for 15 seconds, then remove it | hold, then drive on | `Please step aside`, then the trip text | |
+| 8 | Run the mission by hand over ssh ([README, "Supervised runs"](../README.md#9-phase-2-supervised-runs)), then close the terminal while it drives | stop | the menu shows nothing over the trip; after the stop, a result screen | |
+| 9 | Only if the menu file has an own program that moves: start it, press button 2 | stop, and nothing else starts afterwards | the program's name, `Stopped` | |
+| 10 | Same program running: `systemctl --user restart delivery-menu` | keep running | `Own program` / `Running`; button 2 still stops it | |
+
+After 6: check that the robot really is standing still before touching anything, then carry it to the dock.
+
+## Afterwards
+
+- Copy `~/robot_code/logs/delivery/menu.log` and the trip's `menu_*.out` for every line that failed, even if the robot looked right.
+- Write the date, the release from `deploy.py status` and the result of each line into the TB-29 block of the [roadmap](../../ROADMAP.md).
+
+## Known limits, not tested here
+
+- Losing Wi-Fi changes nothing: the trip runs on the robot. Stop it with button 2 or the controller.
+- `EStop` on the menu shows `EStop ON` when the request is sent, not when the base confirms it. Do not rely on the screen: check the wheels.
+- Stopping the menu service in the second after `Dock`, `Undock` or `Wall Follow` was chosen can leave that action running.

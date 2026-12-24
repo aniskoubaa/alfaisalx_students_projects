@@ -458,6 +458,11 @@ class Menu:
         if self.io.mission_poll() is None:
             self._log('a delivery mission is already running: staying silent')
             self._goto('mission')
+        elif self.io.custom_poll() is None:
+            self._log('an own program is still running: button 2 and ~/STOP stop it')
+            self.custom_entry, self.custom_stage, self.custom_why = {'id': '?', 'label': 'Own program'}, 0, None
+            self.custom_deadline = self.io.now() + menu_config.DEFAULT_TIMEOUT_S
+            self._goto('custom')
         else:
             self._goto('menu')
 
@@ -708,7 +713,7 @@ class Menu:
         elif self.custom_why:
             status = 'Stopped'
         else:
-            status = 'Finished' if code == 0 else 'Failed'
+            status = 'Finished' if code == 0 else 'Ended' if code == NO_CODE else 'Failed'
         self.result_lines = [entry['label'], status, 'Exit code ' + ('?' if code == NO_CODE else str(code))]
         self.result_code, self.result_at, self.result_custom = None, self.io.now(), True
         self.custom_stage = 0
@@ -756,6 +761,11 @@ class Menu:
     # ---- polling
     def _poll(self, now):
         io = self.io
+        if self.state in ('menu', 'confirm', 'help', 'result') and io.mission_poll() is None:
+            self._log('a delivery mission was started elsewhere: staying silent')
+            self.out_path, self.pending, self.stop_sent = None, None, False
+            self._goto('mission')
+            return
         if self.state == 'action':
             result = io.action_poll()
             if result is None and (now > self.action_deadline or io.stop_file_exists()):
