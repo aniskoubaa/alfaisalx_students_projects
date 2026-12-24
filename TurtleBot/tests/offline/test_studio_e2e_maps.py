@@ -356,6 +356,12 @@ def steps(page, ctx, browser):
         check('Maps: the map area explains that there is no map yet', True)
         expect(page.get_by_test_id('map-row-demo_room')).to_be_visible(timeout=10000)
         check('Maps: the library lists the fake sample map demo_room', True)
+        page.get_by_role('button', name='Show the preview of demo_room').click()
+        img = page.get_by_alt_text('Preview of the map demo_room')
+        expect(img).to_be_visible(timeout=10000)
+        page.wait_for_timeout(500)
+        check('Maps: the preview picture of a saved map is really drawn (not blocked by the content policy)',
+              img.evaluate('e => e.complete && e.naturalWidth > 0'))
         check('Maps: the driving panel is next to the map', page.get_by_role('button', name='Arm driving').count() >= 1)
         axe('Maps (idle)')
         shot('maps-idle')
