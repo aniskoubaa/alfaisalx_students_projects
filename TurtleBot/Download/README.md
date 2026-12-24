@@ -4,16 +4,18 @@ TurtleBot Studio is the app for the lab's TurtleBot 4. It finds the robot, shows
 
 ## Windows 10 and 11
 
-**[Download TurtleBot Studio for Windows](https://github.com/aniskoubaa/alfaisalx_students_projects/raw/main/TurtleBot/Download/TurtleBotStudio-Setup-2.2.3.exe)**
+**[Download TurtleBot Studio for Windows](https://github.com/aniskoubaa/alfaisalx_students_projects/raw/main/TurtleBot/Download/TurtleBotStudio-Setup-2.2.4.exe)**
 
 | | |
 |---|---|
-| File | [TurtleBotStudio-Setup-2.2.3.exe](TurtleBotStudio-Setup-2.2.3.exe) |
-| Version | <!-- studio-version -->2.2.3<!-- /studio-version --> |
+| File | [TurtleBotStudio-Setup-2.2.4.exe](TurtleBotStudio-Setup-2.2.4.exe) |
+| Version | <!-- studio-version -->2.2.4<!-- /studio-version --> |
 | Size | <!-- studio-size -->9.0 MB<!-- /studio-size --> |
-| SHA-256 | <!-- studio-sha256 -->E34A4E35A155DDF881786F18B31F14CD3D327A7996811B2F7FA262CC187442DF<!-- /studio-sha256 --> |
+| SHA-256 | <!-- studio-sha256 -->79023043AF468878D35CEA5E829245E879B715E40B12A9168F41EE2DE15A4316<!-- /studio-sha256 --> |
 | Needs | Windows 10 or 11. No administrator rights |
 
+> **Version 2.2.4** (2026-12-24) makes the E-stop keys work while a slider or list is focused, lets only one open window drive, keeps unsaved menu changes and leaves your Wi-Fi alone with the simulated robot. Install it over any earlier version; your settings stay. Not tried on the real robot yet.
+>
 > **Version 2.2.3** (2026-12-23) adds a **Browse** button for the folder on this computer, stops listing a half-copied route as Ready, keeps **Files** sync away from the robot's links and own folders, and reports a gone cable address as "robot not reachable". Install it over any earlier version; your settings stay. Not tried on the real robot yet.
 >
 > **Version 2.2.2** (2026-12-19) fixes uploading and downloading: a folder path pasted with quotes is accepted, **Download from robot** no longer fails on a file whose name starts with `-`, and a route folder without its map or mask image is refused. It also adds a **Check** button for each route. Install it over any earlier version; your settings stay. Not tried on the real robot yet.

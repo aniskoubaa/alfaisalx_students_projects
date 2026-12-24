@@ -41,6 +41,18 @@ From version 1.2 Studio is also built as a single file per system, so no Python 
 
 Running from source (`python studio.py`, steps above) still works and does the same.
 
+## What's new in 2.2.4
+
+Version 2.2.4 (2026-12-24). Install it over any earlier version; your settings stay. Tested offline, in a simulated robot folder and in the app with its simulated robot; **NOT VERIFIED on the real robot**.
+
+- **E-stop keys work with a slider or a list focused.** Before, Space or Escape went to the control and no stop was sent.
+- **Only one window drives.** With two Studio windows open, the one that armed driving last drives; the other is disarmed and told why.
+- **A program you replace is reloaded** in the editor, and Studio asks first if the open file has unsaved changes.
+- **Robot menu changes you have not saved stay** when you leave the screen and come back.
+- **Join the robot hotspot changes nothing with the simulated robot.** Before, it switched the computer's real Wi-Fi.
+- **The Maps screen fits a narrow window.**
+- **Delivery package (deploy with `deploy.py`):** a failed or stopped leg now cancels navigation before anything else happens, a failed Dock action lets the dock sensor decide, and the Stop button is read while navigation is being cancelled. See the stopping rules in [delivery/README.md](../../delivery/README.md).
+
 ## What's new in 2.2.3
 
 Version 2.2.3 (2026-12-23). Install it over any earlier version; your settings stay. Tested offline, in a simulated robot folder and in the built app with its simulated robot; **NOT VERIFIED on the real robot**.
