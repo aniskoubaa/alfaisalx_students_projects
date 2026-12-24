@@ -313,7 +313,7 @@ class RosRobot(core.Robot):
         now = time.monotonic()
         if self.odom_time is None or now - self.odom_time > ODOM_STALE:
             return 'odom'
-        if self.node.is_docked is False and self.scan_time is not None and now - self.scan_time > SCAN_STALE:
+        if self.node.is_docked is False and (self.scan_time is None or now - self.scan_time > SCAN_STALE):
             return 'scan'
         return None
 

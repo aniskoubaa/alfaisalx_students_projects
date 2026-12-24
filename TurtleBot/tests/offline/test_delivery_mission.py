@@ -1125,5 +1125,29 @@ def _cancel(robot, slow):
 check('a slow costmap clear keeps reading the buttons (a Stop press is not lost)', _polls(_clear) >= 4)
 check('a slow navigation cancel keeps reading the buttons', _polls(_cancel) >= 4)
 
+U5 = [core.Pose(10.0, 0.0, 180.0), core.Pose(5.0, 0.0, 180.0), core.Pose(0.0, 0.0, 90.0), core.Pose(0.0, 0.8, 0.0),
+      core.Pose(6.0, 0.8, 0.0), core.Pose(8.0, 0.8, 0.0)]
+check('home_poses: a U-shaped way home is not cut short by a pose of the other arm', core.home_poses(U5, 8.0, 0.1) == U5)
+
+
+class _RaisingGoal(FakeRobot):
+    def go_through(self, poses):
+        super().go_through(poses)
+        raise OSError('the terminal is gone')
+
+
+r = _RaisingGoal(presses=GOOD_PRESSES)
+try:
+    run(r)
+except OSError:
+    pass
+check('a failure while the goal is being sent still cancels navigation',
+      'cancel_nav' in r.calls[[i for i, c in enumerate(r.calls) if str(c).startswith('go_through')][0]:], str(r.calls[-6:]))
+
+_scan_robot = types.SimpleNamespace(odom_time=time.monotonic(), scan_time=None, node=types.SimpleNamespace(is_docked=False))
+check('RosRobot: no /scan at all while undocked holds the robot', dm.RosRobot.stale_sensor(_scan_robot) == 'scan')
+_scan_robot.node.is_docked = True
+check('RosRobot: no /scan on the dock is normal', dm.RosRobot.stale_sensor(_scan_robot) is None)
+
 print(f'\n{count} checks, {fails} failure(s)')
 sys.exit(1 if fails else 0)

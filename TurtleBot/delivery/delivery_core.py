@@ -332,10 +332,21 @@ def poses_ahead(poses, x, y):
 
 
 def home_poses(inbound, x, y):
-    """The inbound poses a robot at (x, y) still has to drive on the way home: from the pose nearest to the robot to
-    the end (the last pose, next to the dock, is always included). Used by the "Back to the lab" trip."""
-    nearest = min(range(len(inbound)), key=lambda i: math.hypot(inbound[i].x - x, inbound[i].y - y))
-    return list(inbound[nearest:])
+    """The inbound poses a robot at (x, y) still has to drive on the way home: from the nearer end of the piece of
+    the path (two poses in a row) that the robot is closest to, to the end. Taking the piece and not just the nearest
+    pose keeps a path that comes back close to itself (a U shape) from being cut short. Used by "Back to the lab"."""
+    def off(i):   # distance from the robot to the straight line between pose i and pose i + 1
+        a, b = inbound[i], inbound[i + 1]
+        dx, dy = b.x - a.x, b.y - a.y
+        t = max(0.0, min(1.0, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy or 1.0)))
+        return math.hypot(x - a.x - t * dx, y - a.y - t * dy)
+
+    if len(inbound) == 1:
+        return list(inbound)
+    i = min(range(len(inbound) - 1), key=off)
+    if math.hypot(inbound[i + 1].x - x, inbound[i + 1].y - y) < math.hypot(inbound[i].x - x, inbound[i].y - y):
+        i += 1
+    return list(inbound[i:])
 
 
 class BlockedTracker:
@@ -808,8 +819,8 @@ class DeliveryMission:
         while True:
             self._emit('leg_start',
                        f'{name}: {len(remaining)} of {len(poses)} poses, failures {failures}, holds {holds}')
+            self._nav_active = True   # before the call: if it raises, the goal it may have sent is cancelled
             self.robot.go_through(list(remaining))
-            self._nav_active = True
             result = stale = None
             while True:
                 self._tick(True)   # raises; run() then cancels navigation and stops
