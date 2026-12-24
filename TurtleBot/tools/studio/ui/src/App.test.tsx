@@ -1,6 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { api, BAD_TOKEN } from './api';
 import { App } from './App';
 import { ROUTES } from './state/router';
 import { useStudio } from './state/store';
@@ -28,10 +29,7 @@ describe('App shell', () => {
     const nav = screen.getByRole('navigation', { name: 'Sections' });
     for (const r of ROUTES.filter((x) => x.nav !== false))
       expect(within(nav).getByRole('link', { name: r.label })).toBeInTheDocument();
-    expect(within(nav).getByRole('link', { name: 'Home' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    expect(within(nav).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('shows the robot name, route, battery and Wi-Fi in the top bar', () => {
@@ -67,6 +65,19 @@ describe('App shell', () => {
     expect(alert.closest('[role="alert"]')).toHaveTextContent('E-STOP may not reach the robot');
     expect(screen.getByRole('button', { name: 'Retry now' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Studio not responding');
+  });
+
+  it('says that the window is out of date when a restarted Studio refuses its token', async () => {
+    render(<App runtime={false} />);
+    connectedStatus();
+    vi.spyOn(api(), 'settings').mockResolvedValue({ ok: false, error: BAD_TOKEN });
+    act(() =>
+      useStudio.getState().setSse({ state: 'down', attempt: 3, retryAt: Date.now() + 4000 }),
+    );
+    expect(await screen.findByText('This window is out of date.')).toBeInTheDocument();
+    expect(screen.queryByText(/Lost connection to Studio/)).not.toBeInTheDocument();
+    act(() => useStudio.getState().setSse({ state: 'open', attempt: 0, retryAt: null }));
+    expect(screen.queryByText('This window is out of date.')).not.toBeInTheDocument();
   });
 
   it('shows the e-stop banner with a release button while the e-stop is on', async () => {

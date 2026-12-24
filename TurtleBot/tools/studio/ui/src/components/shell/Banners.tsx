@@ -1,5 +1,6 @@
 import { OctagonAlert, TriangleAlert, Info } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { api, BAD_TOKEN } from '../../api';
 import { fmtClock } from '../../lib/format';
 import { useNow } from '../../lib/useNow';
 import { dismissUpdate, releaseEstop, stopReconnecting } from '../../state/actions';
@@ -46,6 +47,22 @@ export function Banners() {
   const showUpdate = !!(update?.latest && update.newer !== false && dismissed !== update.latest);
   const retryIn = sse.retryAt ? secondsLeft(sse.retryAt, now) : 0;
 
+  // Studio that was started again has a new token and refuses this window for good: the event stream cannot say
+  // so, an ordinary request can.
+  const [refused, setRefused] = useState(false);
+  useEffect(() => {
+    if (sse.state !== 'down') return;
+    let alive = true;
+    void api()
+      .settings()
+      .then((r) => {
+        if (alive && !r.ok && r.error === BAD_TOKEN) setRefused(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [sse.state, sse.retryAt]);
+
   return (
     <div className="banners">
       {sse.state === 'down' ? (
@@ -59,9 +76,18 @@ export function Banners() {
             </Button>
           }
         >
-          <strong>Lost connection to Studio.</strong> Trying again
-          {retryIn ? ` in ${retryIn} s` : ' now'}. Values shown are old, and the E-STOP may not
-          reach the robot. Hold the robot if it moves.
+          {refused ? (
+            <>
+              <strong>This window is out of date.</strong> {BAD_TOKEN} Its values are old and its
+              E-STOP does not reach the robot. Hold the robot if it moves.
+            </>
+          ) : (
+            <>
+              <strong>Lost connection to Studio.</strong> Trying again
+              {retryIn ? ` in ${retryIn} s` : ' now'}. Values shown are old, and the E-STOP may not
+              reach the robot. Hold the robot if it moves.
+            </>
+          )}
         </Banner>
       ) : null}
       {estop ? (
