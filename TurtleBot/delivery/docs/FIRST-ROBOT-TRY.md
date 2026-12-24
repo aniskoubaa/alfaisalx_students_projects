@@ -26,6 +26,8 @@ python TurtleBot/delivery/tools/deploy.py status --host ubuntu@ADDRESS
 
 Start each trip from the front-panel menu (`Go to food court`) unless the line says otherwise. Do them in order; stop at the first one that does not behave as written, and keep the logs.
 
+Rows 1, 4 and 5 leave the robot away from the dock, and the menu then offers `Back to the lab` in place of `Go to food court`: use it (or carry the robot to the dock) before the next row.
+
 | # | Do this | The robot must | The screen should show | OK? |
 |---|---|---|---|---|
 | 1 | Press button 2 just after the undock starts | stop, not drive on | `Stopped` | |
@@ -50,4 +52,7 @@ After 6: check that the robot really is standing still before touching anything,
 
 - Losing Wi-Fi changes nothing: the trip runs on the robot. Stop it with button 2 or the controller.
 - `EStop` on the menu shows `EStop ON` when the request is sent, not when the base confirms it. Do not rely on the screen: check the wheels.
+- If the trip program is killed while the robot is docking, the screen shows `NEED HELP` but the base may finish the dock.
+- Stop on a `.sh` own program ends the shell at once, so a `trap ... INT` clean-up in the script may not run.
+- The navigation stack started or restarted away from the dock (also during the wait at the pickup) assumes the robot is on the dock. Nothing in the software catches this yet.
 - Stopping the menu service in the second after `Dock`, `Undock` or `Wall Follow` was chosen can leave that action running.

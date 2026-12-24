@@ -104,6 +104,7 @@ STARTUP_WAIT = 30.0           # s, wait for /odom, /dock_status and /battery_sta
 DRY_RUN_NAV_WAIT = 8.0        # s, how long the dry run waits for Nav2
 ODOM_STALE = 2.0              # s, no /odom for this long while moving: hold
 SCAN_STALE = 2.0              # s, no /scan for this long while undocked and moving: hold
+SCAN_FIRST = 5.0              # s, time the lidar has to send its first /scan after an undock before the same hold
 ALIVE_PERIOD = 2.0            # s, send the Nav2 liveness call at most this often
 ALIVE_TIMEOUT = 1.5           # s, no answer to a liveness call after this long counts as "not alive"
 GET_STATE_TIMEOUT = 3.0       # s, no answer to a lifecycle get_state call after this long: ask again
@@ -189,6 +190,7 @@ class RosRobot(core.Robot):
         self.node = node = TurtleBot4Navigator()
         self.odom_watch = core.SteadyOdomWatch(started=PROGRAM_START)
         self.odom_time = self.scan_time = self.battery_level = None
+        self.undocked_since = None
         self.longest_odom_gap = 0.0
         self.motion_started = False
         self.hazard = core.HazardLatch()   # follows the latest /hazard_detection message
@@ -313,7 +315,14 @@ class RosRobot(core.Robot):
         now = time.monotonic()
         if self.odom_time is None or now - self.odom_time > ODOM_STALE:
             return 'odom'
-        if self.node.is_docked is False and (self.scan_time is None or now - self.scan_time > SCAN_STALE):
+        if self.node.is_docked is not False:
+            self.undocked_since = None
+            return None
+        if self.undocked_since is None:
+            self.undocked_since = now
+        if self.scan_time is None:   # the lidar spins up after an undock
+            return 'scan' if now - self.undocked_since > SCAN_FIRST else None
+        if now - self.scan_time > SCAN_STALE:
             return 'scan'
         return None
 

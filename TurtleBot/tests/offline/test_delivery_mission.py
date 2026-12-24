@@ -1144,7 +1144,10 @@ except OSError:
 check('a failure while the goal is being sent still cancels navigation',
       'cancel_nav' in r.calls[[i for i, c in enumerate(r.calls) if str(c).startswith('go_through')][0]:], str(r.calls[-6:]))
 
-_scan_robot = types.SimpleNamespace(odom_time=time.monotonic(), scan_time=None, node=types.SimpleNamespace(is_docked=False))
+_scan_robot = types.SimpleNamespace(odom_time=time.monotonic(), scan_time=None, node=types.SimpleNamespace(is_docked=False),
+                                    undocked_since=None)
+check('RosRobot: the lidar has a moment to start after an undock', dm.RosRobot.stale_sensor(_scan_robot) is None)
+_scan_robot.undocked_since -= dm.SCAN_FIRST + 1
 check('RosRobot: no /scan at all while undocked holds the robot', dm.RosRobot.stale_sensor(_scan_robot) == 'scan')
 _scan_robot.node.is_docked = True
 check('RosRobot: no /scan on the dock is normal', dm.RosRobot.stale_sensor(_scan_robot) is None)
