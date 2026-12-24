@@ -380,6 +380,8 @@ export interface TeleopEvent {
   ev: 'teleop';
   armed: boolean;
   reason?: string;
+  /** The window that armed. */
+  client?: string;
 }
 export type AlertSeverity = 'info' | 'warn' | 'critical';
 export interface Alert {

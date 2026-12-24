@@ -91,6 +91,21 @@ describe('arming', () => {
     );
   });
 
+  it('stops driving when another window takes the control over, without disarming that window', async () => {
+    const m = setup();
+    const p = requestArm();
+    await answerDialog(true);
+    await p;
+    const mine = cmds(m.calls, 'teleop_arm')[0]?.body.client as string;
+    expect(mine).toBeTruthy();
+    act(() => onBridgeTeleop(true, 'armed', mine));
+    expect(useDrive.getState().phase).toBe('armed');
+    act(() => onBridgeTeleop(true, 'armed', 'someone-else'));
+    expect(useDrive.getState().phase).toBe('off');
+    expect(useDrive.getState().reason).toContain('another window');
+    expect(cmds(m.calls, 'teleop_arm').filter((c) => c.body.on === false)).toHaveLength(0);
+  });
+
   it('follows the stick and ignores input when not armed', async () => {
     const m = setup();
     act(() => setStick(1, 0));

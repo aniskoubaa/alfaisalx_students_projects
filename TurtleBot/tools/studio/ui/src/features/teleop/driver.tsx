@@ -2,7 +2,7 @@
  * Connects the pure TeleopController to Studio: arming, the 10 Hz send loop, disarming.
  * One instance for the whole page. Every way out of driving ends in `disarm`.
  */
-import { getTeleopLimits, putTeleopLimits, teleopArm, teleopSend } from '../../api/live';
+import { PAGE_ID, getTeleopLimits, putTeleopLimits, teleopArm, teleopSend } from '../../api/live';
 import { confirm, notify } from '../../state/feedback';
 import { useStudio } from '../../state/store';
 import {
@@ -155,8 +155,12 @@ export function disarm(
 }
 
 /** The bridge reported a change in its arm state (event `teleop`). */
-export function onBridgeTeleop(armed: boolean, reason: string | undefined): void {
-  if (armed) return;
+export function onBridgeTeleop(armed: boolean, reason: string | undefined, client?: string): void {
+  if (armed) {
+    if (client && client !== PAGE_ID && drive().phase === 'armed')
+      disarm('Driving was taken over by another window.', 'warn', false);
+    return;
+  }
   if (drive().phase === 'off') return;
   disarm(reason ? reasonText(reason) : 'Driving was switched off.', 'warn', false);
 }

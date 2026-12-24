@@ -259,6 +259,19 @@ n = len(ros.cmd_log)
 br.h_teleop_arm({'on': False})
 check('disarm while not armed publishes nothing (a program that drives is never disturbed)', len(ros.cmd_log) == n)
 
+# two windows: the one that armed last drives, the other one is told so
+br.h_teleop_arm({'on': True, 'client': 'A'})
+br.h_teleop({'vx': 0.1, 'wz': 0.0, 'seq': 40, 'client': 'A'})
+br.h_teleop_arm({'on': True, 'client': 'B'})
+tev = events(sink, 'teleop')
+check('arm from a second window: an event names the new owner', tev[-1].get('armed') is True and tev[-1].get('client') == 'B', str(tev[-1]))
+n = len(ros.cmd_log)
+msg = _raises(br.h_teleop, {'vx': 0.2, 'wz': 0.0, 'seq': 41, 'client': 'A'})
+check('the window that lost the control is refused with a reason, nothing is published', 'another window' in msg and len(ros.cmd_log) == n, msg)
+res = br.h_teleop({'vx': 0.1, 'wz': 0.0, 'seq': 1, 'client': 'B'})
+check('the new owner drives from its own seq 1', res.get('ignored') is None and ros.cmd_log[-1][1] == 0.1, str(res))
+br.h_teleop_arm({'on': False})
+
 # every disarm path: e-stop, docked, motion program, stop file, idle 60 s, bridge shutdown
 def arm_again():
     ros.docked = False

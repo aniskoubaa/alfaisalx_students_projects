@@ -19,7 +19,9 @@ export function FeatureHost() {
     const offAlerts = startAlertFeed();
     const offHistory = startHistoryFeed();
     const offSafety = watchSafety();
-    const offTeleop = onStudioEvent('teleop', (ev) => onBridgeTeleop(ev.armed, ev.reason));
+    const offTeleop = onStudioEvent('teleop', (ev) =>
+      onBridgeTeleop(ev.armed, ev.reason, ev.client),
+    );
     return () => {
       offAlerts();
       offHistory();

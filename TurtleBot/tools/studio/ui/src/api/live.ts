@@ -70,11 +70,17 @@ export const scanOff = () => bridge({ cmd: 'scan_off' }, 8000);
 export const poseOn = (hz = 10) => bridge({ cmd: 'pose_on', hz }, 8000);
 export const poseOff = () => bridge({ cmd: 'pose_off' }, 8000);
 
+/** This window, so the robot knows which one is driving when two are open. */
+export const PAGE_ID = Math.random().toString(36).slice(2, 10);
+
 export const teleopArm = (on: boolean, reason?: string) =>
-  bridge<ArmAnswer>({ cmd: 'teleop_arm', on, ...(reason ? { reason } : {}) }, 8000);
+  bridge<ArmAnswer>(
+    { cmd: 'teleop_arm', on, client: PAGE_ID, ...(reason ? { reason } : {}) },
+    8000,
+  );
 
 export const teleopSend = (vx: number, wz: number, seq: number) =>
-  bridge<TeleopAnswer>({ cmd: 'teleop', vx, wz, seq }, 2000);
+  bridge<TeleopAnswer>({ cmd: 'teleop', vx, wz, seq, client: PAGE_ID }, 2000);
 
 export const getTeleopLimits = () => api().get<LimitsAnswer>('/api/teleop_limits');
 export const putTeleopLimits = (linear: number, angular: number) =>

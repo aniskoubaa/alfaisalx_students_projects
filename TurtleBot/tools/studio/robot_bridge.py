@@ -4125,12 +4125,13 @@ class TeleopMixin:
         except ValueError:
             raise BridgeError("max_linear and max_angular must be numbers")
         now = time.monotonic()
+        client = c.get("client") if isinstance(c.get("client"), str) else None      # which window is driving
         with self.tele_lock:
-            changed = not self.tele["armed"]
-            self.tele.update(armed=True, last_cmd=now, last_move=now, zeroed=True, seq=-1, max_linear=ml, max_angular=ma,
+            changed = not self.tele["armed"] or client != self.tele["client"]
+            self.tele.update(client=client, armed=True, last_cmd=now, last_move=now, zeroed=True, seq=-1, max_linear=ml, max_angular=ma,
                              armed_t=now)
         if changed:
-            self.emit({"ev": "teleop", "armed": True, "reason": "armed"})
+            self.emit(dict({"ev": "teleop", "armed": True, "reason": "armed"}, **({"client": client} if client else {})))
         return {"armed": True, "max_linear": ml, "max_angular": ma, "watchdog_s": TELEOP_WATCHDOG_S, "idle_s": TELEOP_IDLE_S}
 
     def h_teleop(self, c):
@@ -4149,6 +4150,8 @@ class TeleopMixin:
         with self.tele_lock:
             if not self.tele["armed"]:
                 raise BridgeError("Manual driving is not armed.", armed=False)
+            if c.get("client") != self.tele["client"]:      # the last window that armed drives, the others are told
+                raise BridgeError("Driving was taken over by another window.", armed=False)
             if seq is not None and seq <= self.tele["seq"]:
                 return {"armed": True, "ignored": True, "seq": seq}       # an older command that arrived late
             if seq is not None:
@@ -4523,7 +4526,7 @@ class Bridge(BasicCommandsMixin, FilesMixin, WifiMixin, ProgramsMixin, EstopMixi
         self.fw = fake_wifi_state()
         # Studio 2.0: manual driving + streams
         self.tele_lock = threading.Lock()
-        self.tele = {"armed": False, "last_cmd": 0.0, "last_move": 0.0, "zeroed": True, "seq": -1,
+        self.tele = {"client": None, "armed": False, "last_cmd": 0.0, "last_move": 0.0, "zeroed": True, "seq": -1,
                      "max_linear": TELEOP_MAX_LINEAR, "max_angular": TELEOP_MAX_ANGULAR, "armed_t": 0.0}
         self.status_estop = None            # estop.on of the newest status (None = unknown)
         self.streams = {"scan": None, "pose": None, "map": None}      # name -> {"period", "next", "max_points", "last_seq"} while on

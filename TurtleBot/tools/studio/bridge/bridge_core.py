@@ -47,7 +47,7 @@ class Bridge(BasicCommandsMixin, FilesMixin, WifiMixin, ProgramsMixin, EstopMixi
         self.fw = fake_wifi_state()
         # Studio 2.0: manual driving + streams
         self.tele_lock = threading.Lock()
-        self.tele = {"armed": False, "last_cmd": 0.0, "last_move": 0.0, "zeroed": True, "seq": -1,
+        self.tele = {"client": None, "armed": False, "last_cmd": 0.0, "last_move": 0.0, "zeroed": True, "seq": -1,
                      "max_linear": TELEOP_MAX_LINEAR, "max_angular": TELEOP_MAX_ANGULAR, "armed_t": 0.0}
         self.status_estop = None            # estop.on of the newest status (None = unknown)
         self.streams = {"scan": None, "pose": None, "map": None}      # name -> {"period", "next", "max_points", "last_seq"} while on
