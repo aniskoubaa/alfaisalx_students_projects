@@ -35,7 +35,7 @@ Start each trip from the front-panel menu (`Go to food court`) unless the line s
 | 5 | `touch ~/STOP` from a second login while it drives, then `rm ~/STOP` | stop | `Stopped` | |
 | 6 | `pkill -KILL -f '[d]elivery_mission.py'` while it drives (the program dies without cleaning up) | stop within a few seconds | `NEED HELP` / `Trip broke off` | |
 | 7 | Block the path with a box for 15 seconds, then remove it | hold, then drive on | `Please step aside`, then the trip text | |
-| 8 | Run the mission by hand over ssh ([README, "Supervised runs"](../README.md#9-phase-2-supervised-runs)), then close the terminal while it drives | stop | the menu shows nothing over the trip; after the stop, a result screen | |
+| 8 | Run the mission by hand over ssh ([README, "Supervised runs"](../README.md#9-phase-2-supervised-runs)), without `nohup`, then close the terminal while it drives | stop | `Stopped`, then `Trip ended` once the menu takes the screen back; no menu list over the trip while it drives | |
 | 9 | Only if the menu file has an own program that moves: start it, press button 2 | stop, and nothing else starts afterwards | the program's name, `Stopped` | |
 | 10 | Same program running: `systemctl --user restart delivery-menu` | keep running | `Own program` / `Running`; button 2 still stops it | |
 
