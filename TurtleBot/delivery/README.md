@@ -652,7 +652,7 @@ entries:
 **What happens when an own entry runs.**
 1. Select. It is refused with a note when `~/STOP` exists, when a delivery is running, when the program file is missing, or when its real path (symlinks resolved) is outside `~/robot_code`. A moving program is also refused while the robot is docked (`Undock first`) unless the entry has `undocks: true`, and while the dock status is unknown.
 2. If `confirm` or `moves` is set, the screen asks `1 = Yes / 2 = No`; a moving program also shows `Robot will move`.
-3. The program runs as a child in its own session. Its output goes to `~/robot_code/logs/delivery/menu_custom_<date>_<time>.out`. The screen shows the entry's label and `2 = Stop`. Button 2 sends SIGINT once to the program's process group; if it is still running 15 s later it gets SIGTERM, and 10 s after that SIGKILL. The same sequence runs at the timeout and when `~/STOP` appears.
+3. The program runs as a child in its own session. Its output goes to `~/robot_code/logs/delivery/menu_custom_<date>_<time>.out`. The screen shows the entry's label and `2 = Stop`. Button 2 sends SIGINT once to the program's process group; if it is still running 15 s later it gets SIGTERM, and 10 s after that SIGKILL. The same sequence runs at the timeout and when `~/STOP` appears. For a `.sh` entry the shell itself gets SIGTERM together with that first SIGINT (added 2026-12-25), so it does not go on to its next line; a `trap ... INT` clean-up in the script may then not run, so put clean-up in the programs it starts.
 4. The result screen shows the label, `Finished`, `Failed`, `Stopped` or `Timed out`, and `Exit code N`. The menu returns after 30 s or on any button press.
 
 **Decisions and limits.**
