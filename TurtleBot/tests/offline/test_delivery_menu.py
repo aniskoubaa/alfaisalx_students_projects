@@ -1287,6 +1287,29 @@ run(io, menu, 1.0)
 check('button 2 stops the program it took over', ('custom_signal', 'INT') in io.calls and menu.state == 'result', str(io.calls[-4:]))
 
 
+io, menu = make(stack=True)
+run(io, menu, 1.0)
+io.mission_code = None
+run(io, menu, 1.0)
+io.mission_code = -2                        # the hand-started mission ends on the dock
+run(io, menu, 1.0)
+check('a mission started elsewhere that ends on the dock: its navigation stack is left running',
+      menu.state == 'result' and not io.called('stop_stack'), f'{menu.state} {io.calls[-4:]}')
+
+io, menu = make(stack=True)
+io.mission_elsewhere = lambda: False        # a dry run or an editor matches the process search, nothing drives
+io.mission_code = None
+run(io, menu, 1.0)
+check('a dry run while the menu shows its list: the menu stays', menu.state == 'menu', menu.state)
+
+for cmd_, real_ in (('python3 /home/u/robot_code/delivery/delivery_mission.py --route r.yaml --yes', True),
+                    ('/usr/bin/python3 delivery_mission.py --route r.yaml', True),
+                    ('python3 delivery_mission.py --route r.yaml --dry-run', False),
+                    ('nano delivery_mission.py', False), ('tail -f delivery_mission.py', False),
+                    ('python3 -m pytest test_delivery_mission.py', False)):
+    check(f'real_mission({cmd_!r}) is {real_}', dmenu.real_mission(cmd_) is real_)
+
+
 class _Sent:
     def __init__(self):
         self.value, self.callbacks = None, []

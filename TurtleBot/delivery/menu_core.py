@@ -221,6 +221,10 @@ class MenuIO(abc.ABC):
     def wheels_enabled(self):
         """True / False from /wheel_status, or None if unknown."""
 
+    def mission_elsewhere(self):
+        """True while a mission that can drive runs and was not started here (not a dry run)."""
+        return self.mission_poll() is None
+
     @abc.abstractmethod
     def stop_file_exists(self):
         """True while ~/STOP exists."""
@@ -343,6 +347,7 @@ class Menu:
         self.load_deadline = 0.0
         self.armed_check_at = 0.0
         self.stop_sent = False       # button 2 already sent the loading mission its SIGINT
+        self.elsewhere = False       # the mission on the screen was started by someone else, not by this menu
         self.out_path = None
         self.result_code = None
         self.result_at = 0.0
@@ -761,9 +766,10 @@ class Menu:
     # ---- polling
     def _poll(self, now):
         io = self.io
-        if self.state in ('menu', 'confirm', 'help', 'result') and io.mission_poll() is None:
+        if self.state in ('menu', 'confirm', 'help', 'result') and io.mission_elsewhere():
             self._log('a delivery mission was started elsewhere: staying silent')
             self.out_path, self.pending, self.stop_sent = None, None, False
+            self.elsewhere = True
             self._goto('mission')
             return
         if self.state == 'action':
@@ -834,11 +840,12 @@ class Menu:
         io = self.io
         self._log(f'mission ended, exit code {code}')
         self.result_code, self.result_at, self.result_custom = code, now, False
-        if io.docked() is True:
+        elsewhere, self.elsewhere = self.elsewhere, False
+        if io.docked() is True and not elsewhere:   # a hand-started mission's stack is its owner's to stop
             self._log('docked: stopping the navigation stack')
             io.stop_stack_background()
         else:
-            self._log('not docked: the navigation stack keeps running (Back to the lab needs it)')
+            self._log('the navigation stack keeps running (not docked, or the mission was not started here)')
         if code == EXIT_REFUSED and self.out_path:
             reason = refusal_reason(io.read_text(self.out_path))
             self._note(refusal_lines(reason), REFUSED_S)

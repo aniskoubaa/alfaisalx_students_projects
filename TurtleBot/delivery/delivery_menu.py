@@ -59,6 +59,7 @@ MISSION = os.path.join(HERE, 'delivery_mission.py')
 DEFAULT_LOG_DIR = mc.DEFAULT_OUT_DIR
 STOP_FILE = os.path.expanduser('~/STOP')
 PGREP_CACHE_S = 1.0     # s, do not fork pgrep more often than this
+IDLE_PGREP_S = 3.0      # s, the same while the menu only looks out for a mission started elsewhere
 LOG_CHUNK = 20000       # characters read from the end of an output file
 
 
@@ -183,6 +184,23 @@ def pgrep_regex(pattern):
     return '[' + pattern[0] + ']' + pattern[1:]
 
 
+def real_mission(cmdline):
+    """True for the command line of a mission that can drive: python running delivery_mission.py without --dry-run,
+    not an editor or tail that has the file open."""
+    args = cmdline.split()
+    return (bool(args) and os.path.basename(args[0]).startswith('python') and '--dry-run' not in args
+            and any(os.path.basename(a) == MISSION_PATTERN for a in args[1:]))
+
+
+def pgrep_lines(pattern):
+    """The command lines of the processes that match, as pgrep -af prints them without the pid."""
+    try:
+        r = subprocess.run(['pgrep', '-af', pgrep_regex(pattern)], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return [line.split(' ', 1)[1] for line in r.stdout.splitlines() if ' ' in line]
+
+
 def pgrep(pattern):
     try:
         r = subprocess.run(['pgrep', '-f', pgrep_regex(pattern)], capture_output=True, timeout=5)
@@ -274,6 +292,7 @@ class RosMenuIO(mc.MenuIO):
         self.runner = CustomRunner(os.path.expanduser(OWN_PID_FILE))
         self.pgrep_at = {}
         self.pgrep_value = {}
+        self.mission_lines, self.mission_lines_at = [], -1e9
         self.button_poller = ButtonPoller('delivery_menu_buttons', self._on_buttons)   # about 95 Hz: polled, not spun
         node.create_subscription(DockStatus, '/dock_status', self._on_dock, qos_profile_sensor_data)
         node.create_subscription(WheelStatus, '/wheel_status', self._on_wheels, qos_profile_sensor_data)
@@ -359,6 +378,17 @@ class RosMenuIO(mc.MenuIO):
             self.pgrep_value[pattern] = pgrep(pattern)
             self.pgrep_at[pattern] = now
         return self.pgrep_value[pattern]
+
+    def _missions(self, max_age=PGREP_CACHE_S):
+        now = time.monotonic()
+        if now - self.mission_lines_at >= max_age:   # one list for both questions below, so they cannot disagree
+            self.mission_lines, self.mission_lines_at = pgrep_lines(MISSION_PATTERN), now
+        return self.mission_lines
+
+    def mission_elsewhere(self):
+        if self.dry_run or (self.mission_proc is not None and self.mission_proc.poll() is None):
+            return False
+        return any(real_mission(line) for line in self._missions(IDLE_PGREP_S))
 
     def stack_running(self):
         return self._cached_pgrep(STACK_PATTERN) if not self.dry_run else False
@@ -457,7 +487,7 @@ class RosMenuIO(mc.MenuIO):
             return mc.NO_CODE
         if self.mission_proc is not None and self.mission_proc.poll() is None:
             return None
-        if self._cached_pgrep(MISSION_PATTERN):   # started by hand, or by a menu that has been restarted
+        if self._missions():   # started by hand, or by a menu that has been restarted
             self.mission_proc = None               # the old trip's exit code says nothing about this one
             return None
         return mc.NO_CODE if self.mission_proc is None else self.mission_proc.poll()
