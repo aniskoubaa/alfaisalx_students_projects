@@ -12,6 +12,7 @@ import queue
 import socket
 import subprocess
 import sys
+import types
 import tempfile
 import threading
 import time
@@ -387,6 +388,14 @@ tmp_app.on_status({'net': {'wifi_mode': 'ap', 'ssid': 'Turtlebot4', 'addresses':
 tmp_app.on_status({'net': {'wifi_mode': 'client', 'ssid': 'Bad', 'addresses': {'wlan0': '-oEvil'}}})
 ka = tmp_app.settings['known_addresses']
 check('known addresses: stored for client mode only, validated', ka.get('Lab', {}).get('ip') == '10.5.5.5' and 'Turtlebot4' not in ka and 'Bad' not in ka)
+_real_run, _ran = st.subprocess.run, []
+st.subprocess.run = lambda *a, **k: _ran.append(a[0]) or types.SimpleNamespace(returncode=1, stdout='', stderr='')
+try:
+    _join = tmp_app.join_hotspot()
+finally:
+    st.subprocess.run = _real_run
+check('join hotspot in the simulated robot never touches the real Wi-Fi of this computer',
+      _join['ok'] is True and not _ran and 'imulated' in _join.get('detail', ''), '%s %s' % (_join, _ran))
 check('wifi add/remove input validation', tmp_app.robot_wifi_add({'ssid': 'x'})['ok'] is False
       and tmp_app.robot_wifi_add({'ssid': 'a\nb', 'confirm': True})['ok'] is False
       and 'own hotspot' in tmp_app.robot_wifi_remove({'name': 'netplan-wlan0-Turtlebot4', 'confirm': True})['error']

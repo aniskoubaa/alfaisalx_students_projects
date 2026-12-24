@@ -3776,6 +3776,9 @@ class WifiMixin:
 
     def join_hotspot(self):
         warn = 'While your computer is on the robot hotspot it has no internet (unless it has a second connection).'
+        if self.fake and not os.environ.get('STUDIO_REAL_LAPTOP_NET'):   # the simulated robot never moves your Wi-Fi
+            return {'ok': True, 'warning': warn, 'detail': 'Simulated robot: the Wi-Fi of this computer was not changed.',
+                    'error': None}
         if not IS_WIN:
             return {'ok': False, 'needs_settings': True, 'warning': warn,
                     'error': 'Join the Wi-Fi "%s" in your computer Wi-Fi settings.' % self.settings['hotspot_ssid']}
