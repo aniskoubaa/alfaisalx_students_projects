@@ -48,6 +48,7 @@ ODOM_STEADY_TIMEOUT = 30.0   # s, give up (and do not move) after this from the 
                              # settle time left + ODOM_STEADY + 10 s margin
 RATE = 20                # control loop runs this many times per second
 STOP_FILE = os.path.expanduser('~/STOP')   # create this file and the robot stops
+STUDIO_MARKER = 'STUDIO_MOTION_CONFIRMED'   # TurtleBot Studio sets it to "1" after you confirm its dialog
 
 stop_request = None      # set by the signal handler, checked in every loop
 
@@ -246,6 +247,9 @@ def wait_for_steady_odom(robot):
 def confirm(yes):
     if yes:
         return
+    if os.environ.get(STUDIO_MARKER) == '1' and (sys.stdin is None or not sys.stdin.isatty()):   # no terminal
+        log('started from TurtleBot Studio (STUDIO_MOTION_CONFIRMED=1): you already confirmed there. Safety checks stay on.')
+        return
     if not sys.stdin.isatty():
         raise Stop(2, 'no terminal to ask "is the area clear?". Run with --yes when detached')
     try:
@@ -280,7 +284,7 @@ def main():
     p.add_argument('--turns', type=float, default=TURNS, help=f'full turns, negative = right (default {TURNS}, max {MAX_TURNS})')
     p.add_argument('--speed', type=float, default=SPEED, help=f'turn speed in rad/s (default {SPEED}, max {MAX_SPEED})')
     p.add_argument('--dry-run', action='store_true', help='check the robot and print the plan, never move')
-    p.add_argument('--yes', action='store_true', help='skip the "area clear?" question (needed when run from Studio)')
+    p.add_argument('--yes', action='store_true', help='skip the "area clear?" question (needed when there is no terminal; Studio asks you itself)')
     args = p.parse_args()
     turns = clamp(args.turns, -MAX_TURNS, MAX_TURNS)
     speed = clamp(abs(args.speed), MIN_SPEED, MAX_SPEED)

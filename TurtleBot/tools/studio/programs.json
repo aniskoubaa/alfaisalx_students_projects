@@ -487,12 +487,12 @@
         {"name": "--turns", "help": "full turns, negative = turn right (default 1, max 5)"},
         {"name": "--speed", "help": "turn speed in rad/s (default 0.5, capped at 1.0)"},
         {"name": "--dry-run", "help": "check the robot and print the plan, never move"},
-        {"name": "--yes", "help": "skip the 'area clear?' question (needed when run from Studio)"}
+        {"name": "--yes", "help": "skip the 'area clear?' question (Studio asks you itself, so leave it out there; needed when started detached)"}
       ],
       "examples": [
         {"args": "--turns 1 --dry-run", "what": "checks the robot, never moves"},
-        {"args": "--turns 1 --yes", "what": "one full turn to the left"},
-        {"args": "--turns -2 --speed 0.8 --yes", "what": "two turns to the right, faster"}
+        {"args": "--turns 1", "what": "one full turn to the left (Studio asks you to confirm first)"},
+        {"args": "--turns -2 --speed 0.8", "what": "two turns to the right, faster (Studio asks you to confirm first)"}
       ],
       "stop": "Ctrl+C, the Stop button, the E-STOP, 'touch ~/STOP', stale odometry, a bump, or the 90 s time limit. Zero velocity is sent on every way out.",
       "notes": ["Refuses to start while the robot is docked: undock first.", "Change TURNS and SPEED first."],
@@ -508,11 +508,11 @@
         {"name": "--speed", "help": "forward speed in m/s (default 0.10, capped at 0.15)"},
         {"name": "--laps", "help": "number of laps, negative = circle to the right (default 1, max 3)"},
         {"name": "--dry-run", "help": "check the robot and print the plan, never move"},
-        {"name": "--yes", "help": "skip the 'area clear?' question (needed when run from Studio)"}
+        {"name": "--yes", "help": "skip the 'area clear?' question (Studio asks you itself, so leave it out there; needed when started detached)"}
       ],
       "examples": [
         {"args": "--radius 0.3 --dry-run", "what": "checks the robot, never moves"},
-        {"args": "--radius 0.3 --laps 1 --yes", "what": "one lap of a 30 cm radius circle"}
+        {"args": "--radius 0.3 --laps 1", "what": "one lap of a 30 cm radius circle (Studio asks you to confirm first)"}
       ],
       "stop": "Ctrl+C, the Stop button, the E-STOP, 'touch ~/STOP', an obstacle closer than 0.35 m ahead, stale odometry or lidar, a bump, or the 90 s time limit. Zero velocity is sent on every way out.",
       "notes": ["Needs about 1 m of clear floor all round.", "Change RADIUS and SPEED first."],
@@ -527,11 +527,11 @@
         {"name": "--distance", "help": "metres to drive out (default 0.30, max 1.0)"},
         {"name": "--speed", "help": "forward speed in m/s (default 0.10, capped at 0.15)"},
         {"name": "--dry-run", "help": "check the robot and print the plan, never move"},
-        {"name": "--yes", "help": "skip the 'area clear?' question (needed when run from Studio)"}
+        {"name": "--yes", "help": "skip the 'area clear?' question (Studio asks you itself, so leave it out there; needed when started detached)"}
       ],
       "examples": [
         {"args": "--distance 0.3 --dry-run", "what": "checks the robot, never moves"},
-        {"args": "--distance 0.3 --yes", "what": "30 cm out and 30 cm back"}
+        {"args": "--distance 0.3", "what": "30 cm out and 30 cm back (Studio asks you to confirm first)"}
       ],
       "stop": "Ctrl+C, the Stop button, the E-STOP, 'touch ~/STOP', an obstacle closer than 0.35 m ahead, stale odometry or lidar, a bump, or the 90 s time limit. Zero velocity is sent on every way out.",
       "notes": ["It never reverses (the Create 3 limits backing up): it turns round instead.", "Change DISTANCE and SPEED first."],

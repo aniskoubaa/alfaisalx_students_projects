@@ -10,7 +10,7 @@ Starter programs offered by the Studio Code tab ("New program"). Students copy o
 | `drive_circle.py` | Drives a circle of a chosen radius. Moves the robot | robot; simulator test in CI |
 | `drive_forward_and_back.py` | Drives out, turns round and returns. Moves the robot | robot; simulator test in CI |
 
-Motion templates need an undocked robot, a person next to it, and accept `--dry-run` (checks only, never moves). On the robot, for example:
+Motion templates need an undocked robot, a person next to it, and accept `--dry-run` (checks only, never moves). Started from Studio they need no `--yes`: Studio asks you to confirm first. In a terminal they ask "is the area clear?" themselves. On the robot, for example:
 
 ```bash
 python3 spin_in_place.py --turns 1 --dry-run

@@ -383,7 +383,7 @@ Studio writes all trusted keys into its own `known_hosts` file under the same al
 
 ### Templates
 
-Files in `templates/`. All motion templates cap speed at 0.15 m/s and 1.0 rad/s, have a time limit, refuse to run while the robot is docked, stop on a `~/STOP` file, Ctrl+C or SIGTERM, hold still for 0.3 s of stale odometry and abort at 2 s, stop on a bump, and take `--dry-run` (check and print the plan, never move) and `--yes` (skip the "area clear?" question; needed when run from Studio). Forward motion also uses a lidar stop.
+Files in `templates/`. All motion templates cap speed at 0.15 m/s and 1.0 rad/s, have a time limit, refuse to run while the robot is docked, stop on a `~/STOP` file, Ctrl+C or SIGTERM, hold still for 0.3 s of stale odometry and abort at 2 s, stop on a bump, and take `--dry-run` (check and print the plan, never move) and `--yes` (skip the "area clear?" question; needed when there is no terminal). From Studio leave `--yes` out: Studio asks you to confirm and sets `STUDIO_MOTION_CONFIRMED=1` for that run, which a template accepts only when there is no terminal to ask on. A copy saved on the robot from an earlier version of a template still needs `--yes`. Forward motion also uses a lidar stop.
 
 | File | What it does | Moves? | Example arguments | Simulator result |
 |---|---|---|---|---|

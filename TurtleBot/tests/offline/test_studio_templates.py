@@ -5,6 +5,8 @@ robot in sim.py (stub rclpy, virtual clock, odometry, lidar with the +90 degree 
 Each simulated run is a fresh process of this same file in --child mode.
 Usage: python test_studio_templates.py        (set PYTHONDONTWRITEBYTECODE=1 to avoid __pycache__)
 """
+import contextlib
+import io
 import json
 import math
 import os
@@ -167,6 +169,34 @@ def unit_child():
     scan = NS(ranges=scan_with(0, 0.9)[0], angle_min=-3.124, angle_increment=0.0087, range_min=0.15, range_max=12.0)
     chk('read_lidar: obstacle at laser 0 deg is on the left (robot +90 deg)',
         abs(m.nearest_in_direction(scan, math.pi / 2, 90, math.radians(30)) - 0.9) < 1e-9)
+    bridge_spec = importlib.util.spec_from_file_location('rb_for_marker', os.path.join(TB, 'tools', 'studio', 'robot_bridge.py'))
+    bridge = importlib.util.module_from_spec(bridge_spec)
+    bridge_spec.loader.exec_module(bridge)
+
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+
+    real_stdin = sys.stdin
+    os.environ['STUDIO_MOTION_CONFIRMED'] = '1'
+    try:
+        for f in MOVING:
+            m = mods[f]
+            chk(f'{f}: marker name matches the bridge', getattr(m, 'STUDIO_MARKER', None) == bridge.MOTION_CONFIRMED_ENV)
+            for answer, goes in (('no', False), ('yes', True)):
+                sys.stdin, prompt = Terminal(answer + '\n'), io.StringIO()
+                try:
+                    with contextlib.redirect_stdout(prompt):
+                        m.confirm(False)
+                    went = True
+                except m.Stop:
+                    went = False
+                finally:
+                    sys.stdin = real_stdin
+                chk(f'{f}: marker in a terminal still asks, "{answer}" {"goes" if goes else "does not go"}',
+                    went == goes and 'Type yes' in prompt.getvalue())
+    finally:
+        del os.environ['STUDIO_MOTION_CONFIRMED']
     for name, ok in res:
         print(f'{"PASS" if ok else "FAIL"} {name}')
 
@@ -210,9 +240,9 @@ def safe_end(d):
             and d['after'] == 0 and d['nodes'] == 0 and d['badhdr'] == 0 and (d['cmds'] == 0 or d['tail_zero'] >= 3))
 
 
-def case(name, template, args, env, code, pattern=None, moved=None, limit=None):
+def case(name, template, args, env, code, pattern=None, moved=None, limit=None, stdin=subprocess.DEVNULL):
     """Run one scenario; check exit code, optional output pattern, the safety invariants and (optionally) motion."""
-    d = sim_run(template, args, env)
+    d = sim_run(template, args, env, stdin)
     ok = d['code'] == code and safe_end(d) and (pattern is None or re.search(pattern, d['out']))
     if moved is True:
         ok = ok and d['cmds'] > 0
@@ -507,6 +537,25 @@ def sim_tests():
          pattern=r'forward 1 m', moved=False)
 
 
+def studio_marker_tests():
+    # Studio starts a confirmed program with STUDIO_MOTION_CONFIRMED=1 and no terminal. A closed pipe stands for that:
+    # on Windows DEVNULL counts as a terminal.
+    os.environ.pop('STUDIO_MOTION_CONFIRMED', None)
+    on = {'STUDIO_MOTION_CONFIRMED': '1'}
+    started = r'started from TurtleBot Studio \(STUDIO_MOTION_CONFIRMED=1\)'
+    for tpl in MOVING:
+        pipe = subprocess.PIPE
+        case(f'{tpl}: started from Studio (marker, no terminal) needs no --yes', tpl, [], on, 0,
+             pattern=started, moved=True, stdin=pipe)
+        case(f'{tpl}: no marker and no terminal refuses (2)', tpl, [], {}, 2, pattern=r'no terminal', moved=False, stdin=pipe)
+        case(f'{tpl}: any other marker value is not accepted (2)', tpl, [], {'STUDIO_MOTION_CONFIRMED': 'yes'}, 2,
+             pattern=r'no terminal', moved=False, stdin=pipe)
+        case(f'{tpl}: marker does not override the dock check (2)', tpl, [], dict(on, SIM_DOCKED='1'), 2,
+             pattern=r'Undock it first', moved=False, stdin=pipe)
+        case(f'{tpl}: marker with --dry-run still never moves', tpl, ['--dry-run'], on, 0, pattern=r'dry run: all checks done',
+             moved=False, limit=lambda d: 'started from TurtleBot Studio' not in d['out'], stdin=pipe)
+
+
 def time_limit_tests():
     # The plan check refuses plans that cannot fit; to see the RUN-TIME limit fire, shorten the limit after the plan check
     # by making the robot slow: a very slow circle fits the limit on paper but the sim robot is held up by an odometry gap
@@ -529,6 +578,7 @@ def main():
     static_tests()
     catalog_tests()
     sim_tests()
+    studio_marker_tests()
     time_limit_tests()
     print(f'\n{fails} failure(s)')
     return 1 if fails else 0

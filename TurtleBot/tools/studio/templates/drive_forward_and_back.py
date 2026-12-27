@@ -6,7 +6,6 @@ Run it on the robot:      python3 drive_forward_and_back.py --distance 0.3 --dry
                           python3 drive_forward_and_back.py --distance 0.3
 How to stop it: Ctrl+C, or from another terminal:  touch ~/STOP   (delete it afterwards: rm ~/STOP).
 Change first: DISTANCE and SPEED in the CONSTANTS block below.
-
 How it works: distance is measured from /odom (wheel odometry), turns are measured from the heading in /odom.
 It never reverses (the Create 3 limits backing up, and the lidar only looks forward): it turns round instead.
 The lidar must show nothing closer than STOP_DISTANCE straight ahead while driving, otherwise it stops.
@@ -57,6 +56,7 @@ ODOM_STEADY_TIMEOUT = 30.0   # s, give up (and do not move) after this from the 
 SCAN_STALE = 1.0         # s, no lidar scan for this long: stop and give up
 RATE = 20                # control loop runs this many times per second
 STOP_FILE = os.path.expanduser('~/STOP')   # create this file and the robot stops
+STUDIO_MARKER = 'STUDIO_MOTION_CONFIRMED'   # TurtleBot Studio sets it to "1" after you confirm its dialog
 
 stop_request = None      # set by the signal handler, checked in every loop
 
@@ -290,6 +290,9 @@ def wait_for_steady_odom(robot):
 def confirm(yes):
     if yes:
         return
+    if os.environ.get(STUDIO_MARKER) == '1' and (sys.stdin is None or not sys.stdin.isatty()):   # no terminal
+        log('started from TurtleBot Studio (STUDIO_MOTION_CONFIRMED=1): you already confirmed there. Safety checks stay on.')
+        return
     if not sys.stdin.isatty():
         raise Stop(2, 'no terminal to ask "is the area clear?". Run with --yes when detached')
     try:
@@ -351,7 +354,7 @@ def main():
     p.add_argument('--distance', type=float, default=DISTANCE, help=f'metres out (default {DISTANCE}, max {MAX_DISTANCE})')
     p.add_argument('--speed', type=float, default=SPEED, help=f'forward speed in m/s (default {SPEED}, max {MAX_SPEED})')
     p.add_argument('--dry-run', action='store_true', help='check the robot and print the plan, never move')
-    p.add_argument('--yes', action='store_true', help='skip the "area clear?" question (needed when run from Studio)')
+    p.add_argument('--yes', action='store_true', help='skip the "area clear?" question (needed when there is no terminal; Studio asks you itself)')
     args = p.parse_args()
     distance = clamp(args.distance, 0.05, MAX_DISTANCE)
     speed = clamp(args.speed, MIN_SPEED, MAX_SPEED)
