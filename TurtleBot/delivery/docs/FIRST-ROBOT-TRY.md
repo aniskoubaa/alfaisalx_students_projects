@@ -31,6 +31,7 @@ The stack now starts only when `/dock_status` says docked. The check was tested 
 | A | Robot on the dock: start a trip from the menu | the stack starts; `the robot is on the dock` in the trip's `menu_*.out` | |
 | B | Stack stopped, robot off the dock: `bash ~/robot_code/delivery/robot/start_stack.sh nav --route-dir ~/robot_code/routes/current` | refuses with `Not on the dock` and starts nothing | |
 | C | From Studio, run the template `spin_in_place.py` and confirm (needs a Studio built after 2.2.4, or Studio from source) | it spins; no `Run with --yes` | |
+| D | Own `.sh` entry whose only line is `ros2 topic list` | the screen says `Finished`, not `Running` (the `ros2` daemon it leaves does not count) | |
 
 If A fails, go back with `deploy.py rollback` and keep the `menu_*.out`.
 

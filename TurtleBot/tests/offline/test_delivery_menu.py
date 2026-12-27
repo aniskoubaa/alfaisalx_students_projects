@@ -1249,6 +1249,31 @@ if os.name == 'posix':
         again.signal('KILL')
         check('runner: and can end it; the file is removed', wait_code(again) is not None and not os.path.exists(pid_file), again.poll())
         wait_code(runner)
+
+        # what `ros2 topic echo` and friends leave behind: the ros2 daemon, in the group of the program that started it
+        leaves = os.path.join(tmp, 'leaves.sh')
+        kid = os.path.join(tmp, 'kid.pid')
+        with open(leaves, 'w', newline='\n') as f:
+            f.write(f'python3 "{stubborn}" --name ros2-daemon > /dev/null 2>&1 &\necho $! > "{kid}"\n')
+        runner = dmenu.CustomRunner()
+        runner.start(['bash', leaves], out)
+        check('runner: a .sh that only leaves the ros2 daemon behind has finished', wait_code(runner, 5.0) == 0, runner.poll())
+        with open(kid) as f:
+            daemon = int(f.read())
+        check('runner: and the daemon is left alone', runner.signal('KILL') is False and os.kill(daemon, 0) is None)
+        os.kill(daemon, 9)
+
+        orphan = os.path.join(tmp, 'orphan.sh')
+        with open(orphan, 'w', newline='\n') as f:
+            f.write(f'python3 "{stubborn}" > /dev/null 2>&1 &\n')
+        runner = dmenu.CustomRunner(pid_file)
+        runner.start(['bash', orphan], out)
+        _time.sleep(0.8)
+        again = dmenu.CustomRunner(pid_file)   # the shell has ended, and this menu never had it as a child
+        runner.proc.wait()
+        check('runner: Stop says it was sent when only a child of the ended .sh is left', again.signal('INT') is True)
+        again.signal('KILL')
+        wait_code(again)
 else:
     print('SKIP runner tests: they need process groups (Linux / macOS)')
 

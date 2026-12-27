@@ -53,6 +53,7 @@ from ros_buttons import ButtonPoller  # noqa: E402
 STACK_PATTERN = 'delivery_stack.launch.py'    # pgrep -f: the navigation stack runs
 MISSION_PATTERN = 'delivery_mission.py'       # pgrep -f: a mission runs (the same pattern deploy.py checks)
 OWN_PID_FILE = '~/robot_code/logs/delivery/own_program.pid'   # the process group of a running own entry
+ROS_DAEMON_ARGS = '--name ros2-daemon'   # on its command line: the helper most `ros2` commands leave running
 START_STACK = os.path.join(HERE, 'robot', 'start_stack.sh')
 STOP_STACK = os.path.join(HERE, 'robot', 'stop_stack.sh')
 MISSION = os.path.join(HERE, 'delivery_mission.py')
@@ -90,8 +91,8 @@ def resolve_menu_file(environ, home=None):
 class CustomRunner:
     """One own program (menu entry from the menu file) as a child process in its own session, so it survives a
     restart of this program, and signals go to its whole process group (like Ctrl+C in a terminal). It counts as
-    running while anything in that group lives (a .sh can leave a child behind), and pid_file remembers the group so a
-    restarted menu finds it again. No ROS here: tested offline."""
+    running while anything in that group lives (a .sh can leave a child behind) except the ros2 daemon, which stays
+    for hours; pid_file remembers the group so a restarted menu finds it again. No ROS here: tested offline."""
     SIGNALS = {'INT': signal.SIGINT, 'TERM': signal.SIGTERM, 'KILL': getattr(signal, 'SIGKILL', signal.SIGTERM)}
 
     def __init__(self, pid_file=None):
@@ -143,7 +144,8 @@ class CustomRunner:
             return False
         except OSError:
             return True
-        return True
+        members = group_members(self.pgid)
+        return members is None or any(ROS_DAEMON_ARGS not in cmdline for cmdline in members)
 
     def poll(self):
         """None while it runs, else the exit code (negative = ended by a signal), NO_CODE when it is not known."""
@@ -162,12 +164,35 @@ class CustomRunner:
             return False
         try:
             os.killpg(self.pgid, self.SIGNALS[name])
-            # A shell goes on to its next line when a command handles Ctrl+C itself, so the shell is ended too.
-            if name == 'INT' and self.shell and (self.proc is None or self.proc.poll() is None):
-                os.kill(self.pgid, signal.SIGTERM)
         except (ProcessLookupError, PermissionError, OSError):
             return False
+        # A shell goes on to its next line when a command handles Ctrl+C itself, so the shell is ended too.
+        if name == 'INT' and self.shell and (self.proc is None or self.proc.poll() is None):
+            try:
+                os.kill(self.pgid, signal.SIGTERM)
+            except OSError:
+                pass   # the shell has already ended, the rest of its group has the SIGINT
         return True
+
+
+def group_members(pgid):
+    """The command lines of the live processes in a process group, from /proc; None where there is no /proc."""
+    try:
+        pids = [name for name in os.listdir('/proc') if name.isdigit()]
+    except OSError:
+        return None
+    found = []
+    for pid in pids:
+        try:
+            with open(f'/proc/{pid}/stat') as f:
+                state, _parent, group = f.read().rsplit(')', 1)[1].split()[:3]
+            if int(group) != pgid or state == 'Z':
+                continue
+            with open(f'/proc/{pid}/cmdline', 'rb') as f:
+                found.append(f.read().replace(b'\0', b' ').decode('utf-8', 'replace'))
+        except (OSError, IndexError, ValueError):
+            continue   # it ended while we looked
+    return found
 
 
 def boot_id():
