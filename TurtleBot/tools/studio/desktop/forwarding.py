@@ -18,6 +18,18 @@ from .bridge_process import *  # bundle: skip
 from .connection import *  # bundle: skip
 
 
+def _estop_reason(bridge, fallback):
+    """Why both ways to stop the robot failed, as one sentence for the e-stop dialog."""
+    over = 'the robot connection said: %s' % (bridge.get('error') or 'no confirmation')
+    if fallback.get('error'):
+        ssh = 'the ssh fallback failed: %s' % fallback['error']
+    elif fallback.get('reached'):
+        ssh = 'ssh reached the robot, but the e-stop service did not confirm'
+    else:
+        ssh = 'ssh could not reach the robot'
+    return 'Nothing confirmed the stop (%s; %s).' % (over.rstrip('.'), ssh.rstrip('.'))
+
+
 class ForwardingMixin:
     # ---------------------------------------------------------------- bridge forwarding
     def forward(self, req):
@@ -115,6 +127,8 @@ class ForwardingMixin:
         if not out['ok']:
             out['fallback'] = self._estop_fallback()
             out['ok'] = bool(out['fallback'].get('ok'))
+            if not out['ok']:
+                out['error'] = _estop_reason(out['bridge'], out['fallback'])
         self.log('warn' if out['ok'] else 'error', 'E-stop requested: %s' % ('sent' if out['ok'] else 'FAILED, check the robot!'))
         return out
 

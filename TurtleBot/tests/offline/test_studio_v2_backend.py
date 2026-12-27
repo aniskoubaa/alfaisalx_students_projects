@@ -731,6 +731,19 @@ check('connection alerts: connected, lost, restored', 'conn_connected' in codes_
 check('driving alerts: armed and off', 'teleop_armed' in codes_all and 'teleop_disarmed' in codes_all)
 app.estop()
 check('Studio.estop() clears the armed state at once', app.tele_armed is False)
+
+def _no_bridge(*a, **k):
+    raise st.BridgeError('the bridge is not running')
+
+
+app.bridge.request = _no_bridge
+r = app.estop()
+check('a failed e-stop says why, for the dialog', r['ok'] is False and 'the bridge is not running' in r.get('error', '')
+      and 'no robot in fake mode' in r.get('error', ''), str(r))
+for fb, words in (({'ok': False, 'reached': False}, 'could not reach'), ({'ok': False, 'reached': True}, 'did not confirm')):
+    app._estop_fallback = lambda fb=fb: fb
+    r = app.estop()
+    check('a failed ssh fallback is named: ' + words, words in r.get('error', ''), str(r))
 app.shutdown()
 check('teleop_limits: validation', app.teleop_limits({'linear': 'x'})['ok'] is False and app.teleop_limits({'linear': -1})['ok'] is False
       and app.teleop_limits({})['ok'] is False and app.teleop_limits({'angular': 9})['angular'] == 1.2 and app.teleop_limits({'linear': 0.001})['linear'] == 0.02
