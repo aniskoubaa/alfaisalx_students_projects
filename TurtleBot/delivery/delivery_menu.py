@@ -98,6 +98,7 @@ class CustomRunner:
     def __init__(self, pid_file=None):
         self.proc = None
         self.pid_file = pid_file
+        self.seen = (None, 0.0, True)   # (group, time, something in it runs) of the last /proc walk
         self.pgid, self.shell = self._load()
 
     def _load(self):
@@ -144,8 +145,12 @@ class CustomRunner:
             return False
         except OSError:
             return True
-        members = group_members(self.pgid)
-        return members is None or any(ROS_DAEMON_ARGS not in cmdline for cmdline in members)
+        now = time.monotonic()   # poll() is called 10 times a second: walk /proc only now and then
+        if self.seen[0] != self.pgid or now - self.seen[1] >= PGREP_CACHE_S:
+            members = group_members(self.pgid)
+            busy = members is None or any(ROS_DAEMON_ARGS not in cmdline for cmdline in members)
+            self.seen = (self.pgid, now, busy)
+        return self.seen[2]
 
     def poll(self):
         """None while it runs, else the exit code (negative = ended by a signal), NO_CODE when it is not known."""
