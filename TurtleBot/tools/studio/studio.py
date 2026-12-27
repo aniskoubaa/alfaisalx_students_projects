@@ -2628,8 +2628,11 @@ class ForwardingMixin:
         ssh = find_exe('ssh')
         if not host or not ssh or not valid_host(host):
             return {'ok': False, 'error': 'no known robot address or no ssh'}
+        # The Create 3 can answer success=False although it stopped (bridge/estop_commands.py), so then ask the wheels.
         cmd = ("touch ~/STOP; pkill -INT -f '%s'; source /etc/turtlebot4/setup.bash >/dev/null 2>&1; "
-               "timeout 5 ros2 service call /e_stop irobot_create_msgs/srv/EStop '{e_stop_on: true}'" % MOTION_PKILL_REGEX)
+               "out=$(timeout 5 ros2 service call /e_stop irobot_create_msgs/srv/EStop '{e_stop_on: true}'); echo \"$out\"; "
+               "case $out in *success=True*) ;; *) timeout 4 ros2 topic echo --once /wheel_status "
+               "irobot_create_msgs/msg/WheelStatus ;; esac" % MOTION_PKILL_REGEX)
         try:
             argv = build_ssh_argv(ssh, host, self.key_path(create=False), self.known_hosts, cmd, connect_timeout=5,
                                   user=self.user())
@@ -2638,7 +2641,9 @@ class ForwardingMixin:
             return {'ok': False, 'error': str(e)}
         # pkill finds nothing -> exit 1 is normal; success means ssh reached the robot and the service call ran.
         reached = r.returncode != 255
-        return {'ok': reached and 'success' in (r.stdout or '').lower(), 'reached': reached, 'exit': r.returncode,
+        said = r.stdout or ''
+        stopped = 'success=True' in said or 'wheels_enabled: false' in said
+        return {'ok': reached and stopped, 'reached': reached, 'exit': r.returncode,
                 'stdout': (r.stdout or '')[-400:], 'stderr': (r.stderr or '')[-300:]}
 
 # ================================================================================================

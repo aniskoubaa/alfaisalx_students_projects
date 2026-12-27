@@ -744,6 +744,21 @@ for fb, words in (({'ok': False, 'reached': False}, 'could not reach'), ({'ok': 
     app._estop_fallback = lambda fb=fb: fb
     r = app.estop()
     check('a failed ssh fallback is named: ' + words, words in r.get('error', ''), str(r))
+del app._estop_fallback                      # the real one again, with a stand-in for ssh
+real_run, real_find, was_fake = st.subprocess.run, st.find_exe, app.fake
+app.fake, app.settings['last_host'] = False, '10.0.0.2'
+st.find_exe = lambda name: 'ssh'
+for said, ok, what in (('response:\nirobot_create_msgs.srv.EStop_Response(success=True, message=\'\')', True, 'the service says True'),
+                       ('response:\nirobot_create_msgs.srv.EStop_Response(success=False, message=\'\')', False, 'it says False'),
+                       ('EStop_Response(success=False, message=\'\')\nwheels_enabled: true\n---', False, 'False, wheels still on'),
+                       ('EStop_Response(success=False, message=\'\')\nwheels_enabled: false\n---', True, 'False, but wheels off'),
+                       ('', False, 'no answer at all')):
+    seen = []
+    st.subprocess.run = lambda argv, said=said, **kw: (seen.append(argv),
+                                                       type('R', (), {'returncode': 0, 'stdout': said, 'stderr': ''})())[1]
+    r = app.estop()
+    check('ssh fallback e-stop, %s: ok %s' % (what, ok), r['ok'] is ok and '/wheel_status' in seen[0][-1], str(r)[-200:])
+st.subprocess.run, st.find_exe, app.fake = real_run, real_find, was_fake
 app.shutdown()
 check('teleop_limits: validation', app.teleop_limits({'linear': 'x'})['ok'] is False and app.teleop_limits({'linear': -1})['ok'] is False
       and app.teleop_limits({})['ok'] is False and app.teleop_limits({'angular': 9})['angular'] == 1.2 and app.teleop_limits({'linear': 0.001})['linear'] == 0.02
