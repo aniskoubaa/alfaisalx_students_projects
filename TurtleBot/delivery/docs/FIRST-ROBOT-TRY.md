@@ -22,6 +22,18 @@ python TurtleBot/delivery/tools/deploy.py status --host ubuntu@ADDRESS
 
 `status` must show the new release as live and matching. To go back: the same command with `rollback`.
 
+## Check the dock test first (added 2026-12-27)
+
+The stack now starts only when `/dock_status` says docked. The check was tested with a fake `ros2`, not on the robot: if it gets no answer there, **no trip can start**.
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| A | Robot on the dock: start a trip from the menu | the stack starts; `the robot is on the dock` in the trip's `menu_*.out` | |
+| B | Stack stopped, robot off the dock: `bash ~/robot_code/delivery/robot/start_stack.sh nav --route-dir ~/robot_code/routes/current` | refuses with `Not on the dock` and starts nothing | |
+| C | From Studio, run the template `spin_in_place.py` and confirm (needs a Studio built after 2.2.4, or Studio from source) | it spins; no `Run with --yes` | |
+
+If A fails, go back with `deploy.py rollback` and keep the `menu_*.out`.
+
 ## Stop cases, one trip each
 
 Start each trip from the front-panel menu (`Go to food court`) unless the line says otherwise. Do them in order; stop at the first one that does not behave as written, and keep the logs.
