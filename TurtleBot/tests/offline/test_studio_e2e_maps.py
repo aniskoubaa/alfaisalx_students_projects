@@ -128,7 +128,6 @@ class Stream(threading.Thread):
             pass
 
     def wait(self, pred, timeout=WAIT_S):
-        timeout = max(timeout, WAIT_S)
         t0 = time.time()
         while time.time() - t0 < timeout:
             try:
