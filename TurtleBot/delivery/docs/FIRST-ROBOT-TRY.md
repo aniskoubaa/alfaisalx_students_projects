@@ -9,7 +9,7 @@ Status: written on 2026-12-25. The stop rules below are tested offline only, **n
 - [ ] A clear floor, one person within reach of the robot the whole time, ready to press **B** on the controller or lift the robot.
 - [ ] Robot on its dock, charged above 40 percent, **Ethernet cable out**.
 - [ ] No `~/STOP` file on the robot (`ls ~/STOP` answers "No such file").
-- [ ] The stack is started **only with the robot on the dock** (it assumes that is where it is). After any stack restart away from the dock, carry the robot to the dock and start the stack again.
+- [ ] The stack is started **only with the robot on the dock** (it assumes that is where it is). After any stack restart away from the dock, carry the robot to the dock and start the stack again. Since 2026-12-25 `start_stack.sh nav` asks `/dock_status` first and refuses (`Not on the dock` or `No dock status` on the screen) unless the base says it is docked; offline tested only.
 
 ## Deploy
 
@@ -54,5 +54,5 @@ After 6: check that the robot really is standing still before touching anything,
 - `EStop` on the menu shows `EStop ON` when the request is sent, not when the base confirms it. Do not rely on the screen: check the wheels.
 - If the trip program is killed while the robot is docking, the screen shows `NEED HELP` but the base may finish the dock.
 - Stop on a `.sh` own program ends the shell at once, so a `trap ... INT` clean-up in the script may not run.
-- The navigation stack started or restarted away from the dock (also during the wait at the pickup) assumes the robot is on the dock. Nothing in the software catches this yet.
+- The navigation stack started or restarted away from the dock (also during the wait at the pickup) assumes the robot is on the dock. Nothing in the software catches this yet. *(2026-12-25: `start_stack.sh nav` now refuses unless `/dock_status` says docked. Still not caught: a robot moved by hand while the stack keeps running, and the launch file started without the script.)*
 - Stopping the menu service in the second after `Dock`, `Undock` or `Wall Follow` was chosen can leave that action running.

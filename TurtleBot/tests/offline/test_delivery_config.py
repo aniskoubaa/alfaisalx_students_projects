@@ -9,18 +9,22 @@ No robot and no ROS needed. Checks:
 Needs PyYAML and bash (Git Bash on Windows, bash on Linux); the shell part is skipped with a message if bash is missing.
 Usage (from the repo root): python TurtleBot/tests/offline/test_delivery_config.py
 """
+import glob
 import os
 import py_compile
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 sys.dont_write_bytecode = True
 import yaml  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DELIVERY = os.path.normpath(os.path.join(HERE, '..', '..', 'delivery'))
+sys.path.insert(0, DELIVERY)
+import menu_core  # noqa: E402  (refusal_reason: what the robot's screen shows)
 NAV2 = os.path.join(DELIVERY, 'config', 'nav2_delivery.yaml')
 UPSTREAM = os.path.join(DELIVERY, 'config', 'upstream', 'turtlebot4_nav2_jazzy.yaml')
 LAUNCH = os.path.join(DELIVERY, 'launch', 'delivery_stack.launch.py')
@@ -192,14 +196,21 @@ else:
     FAKE = os.path.join(TMP, 'fakebin')
     os.makedirs(FAKE)
     FAKES = {
-        # pgrep: nothing running unless FAKE_PGREP_FOUND is set
-        'pgrep': '#!/bin/bash\nif [ -n "$FAKE_PGREP_FOUND" ]; then echo 4242; exit 0; fi\nexit 1\n',
+        # pgrep: nothing running unless FAKE_PGREP_FOUND is set (FAKE_CAMERA: only the camera container runs)
+        'pgrep': '#!/bin/bash\nif [ -n "$FAKE_PGREP_FOUND" ]; then echo 4242; exit 0; fi\n'
+                 'case "$*" in *oakd*) [ -n "$FAKE_CAMERA" ] && { echo 4243; exit 0; } ;; esac\nexit 1\n',
+        'pkill': '#!/bin/bash\necho "$@" >> "$HOME/fake_pkill.log"\nexit 0\n',
         'setsid': '#!/bin/bash\necho "$@" >> "$HOME/fake_setsid.log"\nexit 0\n',
         'ros2': r'''#!/bin/bash
 echo "$@" >> "$HOME/fake_ros2.log"
 case "$*" in
   *"--field header.stamp"*) echo "sec: $(date +%s)"; echo "nanosec: 0"; echo "---" ;;
-  *"echo --once /dock_status"*) echo "is_docked: ${FAKE_DOCKED:-true}" ;;
+  *"echo --once /dock_status"*)
+     case "${FAKE_DOCKED:-true}" in
+       silent) echo "WARNING: topic [/dock_status] does not appear to be published yet" ;;
+       hang) exec sleep 60 ;;
+       *) echo "is_docked: ${FAKE_DOCKED:-true}" ;;
+     esac ;;
   *"/battery_state"*) echo "percentage: 0.8"; echo "current: 1.2" ;;
   *"topic hz"*) echo "average rate: 7.50" ;;
   *"save_map"*|*"serialize_map"*)
@@ -210,6 +221,8 @@ esac
 exit 0
 ''',
         'curl': '#!/bin/bash\necho 200\n',
+        # python3 on Windows may be only the Store shortcut: use the interpreter that runs this test
+        'python3': '#!/bin/bash\nexec "%s" "$@"\n' % posix(sys.executable),
     }
     for n, body in FAKES.items():
         p = os.path.join(FAKE, n)
@@ -294,6 +307,57 @@ exit 0
     check('start_stack nav without --route-dir fails', r.returncode != 0)
     r, _ = run_sh(S('start_stack.sh'), ['nav', '--route-dir', posix(route), '--dry-run'], {'FAKE_PGREP_FOUND': '1'})
     check('start_stack refuses when a launch is running', r.returncode != 0 and 'already running' in r.stderr)
+
+    # --- nav mode asks /dock_status first: AMCL starts at the dock pose, so anywhere else it would drive from a false one
+    docked_route = os.path.join(TMP, 'docked_route')
+    os.makedirs(docked_route)
+    for fn, text in (('map.yaml', ''), ('keepout_mask.yaml', ''), ('speed_mask.yaml', ''),
+                     ('route.yaml', 'dock_pose: {x: 0.0, y: 0.0, yaw: 0.0}\n')):
+        with open(os.path.join(docked_route, fn), 'w') as fh:
+            fh.write(text)
+
+    def log_of(home, name):
+        path = os.path.join(home, name)
+        return open(path).read() if os.path.exists(path) else ''
+
+    def launched(home):
+        # state.txt is written by the script itself; the fake setsid runs in the background and may not have logged yet
+        return ''.join(open(p).read() for p in glob.glob(os.path.join(home, 'robot_code', 'logs', 'delivery', '2*', 'state.txt')))
+
+    nav = ['nav', '--route-dir', posix(docked_route)]
+    for docked, env, start in (('false', {}, 'Not on the dock.'), ('silent', {}, 'No dock status.'),
+                               ('hang', {'DELIVERY_DOCK_WAIT': '2'}, 'No dock status.')):
+        began = time.monotonic()
+        r, home = run_sh(S('start_stack.sh'), nav, dict(env, FAKE_DOCKED=docked, FAKE_CAMERA='1'))
+        took = time.monotonic() - began
+        calls = log_of(home, 'fake_ros2.log')
+        check('start_stack nav refuses (dock %s) before the camera, the lidar motor and the stack' % docked,
+              r.returncode != 0 and '/dock_status' in calls and '/start_motor' not in calls
+              and not log_of(home, 'fake_pkill.log')
+              and not os.path.exists(os.path.join(home, 'robot_code')) and took < 40,
+              '%s %.0f s %s | %s | %s' % (r.returncode, took, r.stderr[-200:], calls, r.stdout[-200:]))
+        # the menu shows the reason from this very output: it must fit the 4 lines under "Cannot start" uncut
+        reason = menu_core.refusal_reason(r.stdout + r.stderr)
+        shown = menu_core.refusal_lines(reason)
+        check('...and the menu shows all of the reason (dock %s)' % docked,
+              bool(reason) and reason.startswith(start) and 'dock' in reason and shown[0] == 'Cannot start'
+              and ' '.join(shown[1:]) == reason and len(shown) <= 5 and all(len(x) <= 18 for x in shown),
+              '%r %r' % (reason, shown))
+    r, home = run_sh(S('start_stack.sh'), nav, {'FAKE_DOCKED': 'true', 'FAKE_CAMERA': '1'})
+    calls = log_of(home, 'fake_ros2.log')
+    check('start_stack nav on the dock: asks /dock_status, then starts the lidar motor and the stack',
+          r.returncode == 0 and 0 <= calls.find('/dock_status') < calls.find('/start_motor')
+          and 'delivery_stack.launch.py' in launched(home) and 'oakd' in log_of(home, 'fake_pkill.log'),
+          '%s %s | %s' % (r.returncode, r.stderr[-300:], calls))
+    r, home = run_sh(S('start_stack.sh'), nav + ['--dry-run'], {'FAKE_DOCKED': 'false'})
+    check('start_stack nav --dry-run only prints the dock check',
+          r.returncode == 0 and 'echo --once /dock_status' in r.stdout and not log_of(home, 'fake_ros2.log')
+          and os.listdir(home) == [], r.stdout[-400:])
+    r, home = run_sh(S('start_stack.sh'), ['map'], {'FAKE_DOCKED': 'false'})
+    calls = log_of(home, 'fake_ros2.log')
+    check('start_stack map away from the dock: no dock check, starts as before',
+          r.returncode == 0 and '/dock_status' not in calls and '/start_motor' in calls
+          and 'slam.launch.py' in launched(home), r.stderr[-300:] + calls)
 
     r, home = run_sh(S('stop_stack.sh'), ['--dry-run'])
     check('stop_stack --dry-run rc 0 and lists leftovers check', r.returncode == 0 and 'Leftovers' in r.stdout)

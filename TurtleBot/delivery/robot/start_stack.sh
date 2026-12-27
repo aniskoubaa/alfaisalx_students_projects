@@ -9,6 +9,9 @@
 #   bash start_stack.sh nav --route-dir DIR [--keep-camera] [--dry-run]
 #       DIR holds map.yaml, keepout_mask.yaml, speed_mask.yaml and route.yaml. Starts launch/delivery_stack.launch.py:
 #       the whole navigation stack in one process, with config/nav2_delivery.yaml and AMCL localized at the route's dock.
+#       Because of that, nav mode first asks /dock_status and refuses unless the robot is on the dock (false, or no
+#       answer within 60 s): nothing is stopped or started then. Elsewhere it would drive from a false position.
+#       The check is made at the start only; map mode does not ask.
 #
 # The config and launch files are found relative to this script (../config, ../launch), so the whole
 # delivery folder can be copied anywhere, for example ~/robot_code/delivery.
@@ -30,6 +33,7 @@
 RESET_INT='import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp(sys.argv[1], sys.argv[1:])'
 
 PAUSE="${DELIVERY_PAUSE:-20}"   # seconds between the launches (TB-25: let the base settle); the variable is for tests only
+DOCK_WAIT="${DELIVERY_DOCK_WAIT:-60}"   # seconds to wait for /dock_status (nav mode); the variable is for tests only
 LOG_ROOT="$HOME/robot_code/logs/delivery"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -98,6 +102,29 @@ if command -v pgrep >/dev/null 2>&1; then
   [ -z "$busy" ] || die "already running:$busy. Run stop_stack.sh first."
 else
   [ "$DRY" = 1 ] || die "pgrep not found, cannot check for a running stack"
+fi
+
+# AMCL will be told the robot is at the route's dock pose, so it must really be there: ask the base before anything is
+# touched. The message type is given so that echo waits for the topic instead of giving up before it is discovered.
+# The answer is read from the output, not the exit code. The text after "ERROR:" is what the robot's small screen shows
+# (menu_core.refusal_lines: 4 lines of 18 characters), so keep it short.
+if [ "$MODE" = nav ]; then
+  DOCK_CMD=(timeout -k 5 "$DOCK_WAIT" ros2 topic echo --once /dock_status irobot_create_msgs/msg/DockStatus)
+  if [ "$DRY" = 1 ]; then
+    echo "[dry-run] ${DOCK_CMD[*]}   (must say is_docked: true, else refuse)"
+  else
+    echo "checking /dock_status (up to $DOCK_WAIT s) ..."
+    dock_out="$("${DOCK_CMD[@]}" 2>&1 < /dev/null)"
+    case "$dock_out" in
+      *"is_docked: true"*) echo "the robot is on the dock" ;;
+      *"is_docked: false"*)
+        echo "/dock_status says is_docked: false. The stack assumes the robot starts at the route's dock." >&2
+        die "Not on the dock. Put the robot on the dock first" ;;
+      *)
+        echo "/dock_status gave no answer within $DOCK_WAIT s. Output: $(echo "$dock_out" | head -n 2 | tr '\n' ' ')" >&2
+        die "No dock status. Wait, then retry on the dock" ;;
+    esac
+  fi
 fi
 
 # The unused camera container (see the top of this file). The bracket keeps pgrep from finding this script's own shell.
