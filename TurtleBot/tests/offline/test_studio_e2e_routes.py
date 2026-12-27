@@ -36,6 +36,10 @@ except Exception as e:  # not installed: nothing to test
 
 fails = 0
 T_START = time.time()
+# How long one step may take. Generous on purpose: a laptop short of memory answers in 10 s what normally takes 0.5 s, and
+# a passing run never waits this long. With the 5 s default, one slow step failed and took the later parts with it.
+WAIT_S = 20
+expect.set_options(timeout=WAIT_S * 1000)
 SPENT = {'axe': 0.0, 'shots': 0.0}
 
 
@@ -123,7 +127,8 @@ class Stream(threading.Thread):
         except Exception:
             pass
 
-    def wait(self, pred, timeout=6.0):
+    def wait(self, pred, timeout=WAIT_S):
+        timeout = max(timeout, WAIT_S)
         t0 = time.time()
         while time.time() - t0 < timeout:
             try:
@@ -208,7 +213,7 @@ def run():
             return
         ctx = browser.new_context(viewport={'width': 1366, 'height': 860}, accept_downloads=True)
         page = ctx.new_page()
-        page.set_default_timeout(8000)
+        page.set_default_timeout(WAIT_S * 1000)
         steps(page, ctx, browser)
         browser.close()
 
@@ -333,14 +338,14 @@ def steps(page, ctx, browser):
         expect(d).to_contain_text('Logged in to fake-turtlebot4')
         check('wizard: all six steps complete in fake mode', len(d.get_by_text('Done', exact=True).all()) >= 5)
         d.get_by_role('button', name='Connect', exact=True).click()
-        expect(page.get_by_role('status').first).to_contain_text('Connected', timeout=15000)
+        expect(page.get_by_role('status').first).to_contain_text('Connected')
         page.wait_for_timeout(800)
         if dialog().count():      # the wizard may close by itself right after connecting
             try:
                 dialog().get_by_role('button', name='Close', exact=True).last.click(timeout=2000)
             except PwError:
                 pass
-        expect(dialog()).to_have_count(0, timeout=5000)
+        expect(dialog()).to_have_count(0)
         check('wizard: Connect connects to the fake robot', True)
         check('wizard: setup_done is saved', api('GET', '/api/settings').get('setup_done') is True)
         clean('wizard')
@@ -349,7 +354,7 @@ def steps(page, ctx, browser):
     with section('Routes: list and current'):
         go('routes')
         expect(page.get_by_role('heading', name='Routes', exact=True)).to_be_visible()
-        expect(page.get_by_test_id('route-row-home')).to_be_visible(timeout=10000)
+        expect(page.get_by_test_id('route-row-home')).to_be_visible()
         check('Routes: the fake robot lists the route folders home and route1', page.get_by_test_id('route-row-route1').count() == 1)
         expect(page.get_by_test_id('route-current')).to_contain_text('home')
         check('Routes: the current route is shown (home)', True)
@@ -361,7 +366,7 @@ def steps(page, ctx, browser):
         check('Routes: changing the route asks first and names the new route', 'home' in d.inner_text(), d.inner_text()[:160])
         shot('routes-confirm')
         d.get_by_role('button', name=re.compile('^Use')).last.click()
-        expect(page.get_by_test_id('route-current')).to_contain_text('route1', timeout=10000)
+        expect(page.get_by_test_id('route-current')).to_contain_text('route1')
         check('Routes: the current route is now route1', bridge('routes_list').get('current') == 'route1')
         clean('Routes current')
 
@@ -379,13 +384,13 @@ def steps(page, ctx, browser):
         main = page.locator('main')
         expect(main).to_contain_text('campus_test')
         page.get_by_role('button', name=re.compile('^Upload')).click()
-        expect(page.get_by_test_id('route-row-campus_test')).to_be_visible(timeout=15000)
+        expect(page.get_by_test_id('route-row-campus_test')).to_be_visible()
         check('Routes: the uploaded folder appears in the list', True)
         names = [r['name'] for r in bridge('routes_list').get('routes', [])]
         check('Routes: the robot has the uploaded route', 'campus_test' in names, str(names))
         page.get_by_label('Choose a route folder').set_input_files(folder)
         page.wait_for_timeout(500)
-        expect(main).to_contain_text('already exists', timeout=10000)
+        expect(main).to_contain_text('already exists')
         check('Routes: an existing name is refused with a clear message before sending',
               page.get_by_role('button', name=re.compile('^Upload')).is_disabled())
         up = api('POST', '/api/routes/upload', {'name': 'campus_test', 'files': [{'path': n, 'data_b64': 'eDogMQo='} for n in
@@ -397,7 +402,7 @@ def steps(page, ctx, browser):
     # ---------------------------------------------------------------- Routes: trip status (read only)
     with section('Routes: trip status'):
         main = page.locator('main')
-        expect(main).to_contain_text('delivery_menu started', timeout=10000)
+        expect(main).to_contain_text('delivery_menu started')
         check('Routes: the menu log lines are shown', True)
         check('Routes: says trips are started from the robot menu, not from Studio', 'not part of this version' in main.inner_text())
         check('Routes: no button starts a trip', page.get_by_role('button', name=re.compile('start (a )?trip|go to food', re.I)).count() == 0)

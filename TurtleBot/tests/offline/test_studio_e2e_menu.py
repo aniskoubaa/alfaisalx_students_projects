@@ -37,6 +37,10 @@ except Exception as e:  # not installed: nothing to test
 
 fails = 0
 T_START = time.time()
+# How long one step may take. Generous on purpose: a laptop short of memory answers in 10 s what normally takes 0.5 s, and
+# a passing run never waits this long. With the 5 s default, one slow step failed and took the later parts with it.
+WAIT_S = 20
+expect.set_options(timeout=WAIT_S * 1000)
 SPENT = {'axe': 0.0, 'shots': 0.0}
 
 
@@ -124,7 +128,8 @@ class Stream(threading.Thread):
         except Exception:
             pass
 
-    def wait(self, pred, timeout=6.0):
+    def wait(self, pred, timeout=WAIT_S):
+        timeout = max(timeout, WAIT_S)
         t0 = time.time()
         while time.time() - t0 < timeout:
             try:
@@ -209,7 +214,7 @@ def run():
             return
         ctx = browser.new_context(viewport={'width': 1366, 'height': 860}, accept_downloads=True)
         page = ctx.new_page()
-        page.set_default_timeout(8000)
+        page.set_default_timeout(WAIT_S * 1000)
         steps(page, ctx, browser)
         browser.close()
 
@@ -334,14 +339,14 @@ def steps(page, ctx, browser):
         expect(d).to_contain_text('Logged in to fake-turtlebot4')
         check('wizard: all six steps complete in fake mode', len(d.get_by_text('Done', exact=True).all()) >= 5)
         d.get_by_role('button', name='Connect', exact=True).click()
-        expect(page.get_by_role('status').first).to_contain_text('Connected', timeout=15000)
+        expect(page.get_by_role('status').first).to_contain_text('Connected')
         page.wait_for_timeout(800)
         if dialog().count():      # the wizard may close by itself right after connecting
             try:
                 dialog().get_by_role('button', name='Close', exact=True).last.click(timeout=2000)
             except PwError:
                 pass
-        expect(dialog()).to_have_count(0, timeout=5000)
+        expect(dialog()).to_have_count(0)
         check('wizard: Connect connects to the fake robot', True)
         check('wizard: setup_done is saved', api('GET', '/api/settings').get('setup_done') is True)
         clean('wizard')
@@ -353,7 +358,7 @@ def steps(page, ctx, browser):
         go('menu')
         expect(page.get_by_role('heading', name='Robot menu', exact=True)).to_be_visible()
         main = page.locator('main')
-        expect(main).to_contain_text('standard menu', timeout=10000)
+        expect(main).to_contain_text('standard menu')
         check('Menu: with no file the page says the robot shows the standard menu', True)
         prev = page.get_by_test_id('menu-preview')
         expect(prev).to_contain_text('Go to food court')
@@ -382,7 +387,7 @@ def steps(page, ctx, browser):
         check('Menu: the new entry is listed', True)
         page.get_by_role('button', name=re.compile('^Check with the robot')).click()
         res = page.get_by_test_id('menu-check-result')
-        expect(res).to_be_visible(timeout=15000)
+        expect(res).to_be_visible()
         check('Menu: the robot checker accepts the menu', 'error' not in res.inner_text().lower() or 'no error' in res.inner_text().lower(), res.inner_text()[:160])
         prev = page.get_by_test_id('menu-preview')
         lines = [x.strip().lstrip('>').strip() for x in prev.inner_text().splitlines() if x.strip() and 'cannot be changed' not in x]
@@ -412,7 +417,7 @@ def steps(page, ctx, browser):
         page.reload()
         page.wait_for_timeout(1500)
         go('menu')
-        expect(page.get_by_test_id('menu-entry-hello')).to_be_visible(timeout=15000)
+        expect(page.get_by_test_id('menu-entry-hello')).to_be_visible()
         check('Menu: after a reload the page shows the saved entry from the robot', True)
         check('Menu: no button starts a program or a trip from this page',
               page.get_by_role('button', name=re.compile('^(Run|Start)', re.I)).count() == 0)

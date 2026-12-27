@@ -39,6 +39,10 @@ except Exception as e:  # not installed: nothing to test
 
 fails = 0
 T_START = time.time()
+# How long one step may take. Generous on purpose: a laptop short of memory answers in 10 s what normally takes 0.5 s, and
+# a passing run never waits this long. With the 5 s default, one slow step failed and took the later parts with it.
+WAIT_S = 20
+expect.set_options(timeout=WAIT_S * 1000)
 SPENT = {'axe': 0.0, 'shots': 0.0}
 
 
@@ -126,7 +130,8 @@ class Stream(threading.Thread):
         except Exception:
             pass
 
-    def wait(self, pred, timeout=6.0):
+    def wait(self, pred, timeout=WAIT_S):
+        timeout = max(timeout, WAIT_S)
         t0 = time.time()
         while time.time() - t0 < timeout:
             try:
@@ -211,7 +216,7 @@ def run():
             return
         ctx = browser.new_context(viewport={'width': 1366, 'height': 860}, accept_downloads=True)
         page = ctx.new_page()
-        page.set_default_timeout(8000)
+        page.set_default_timeout(WAIT_S * 1000)
         steps(page, ctx, browser)
         browser.close()
 
@@ -339,14 +344,14 @@ def steps(page, ctx, browser):
         expect(d).to_contain_text('Logged in to fake-turtlebot4')
         check('wizard: all six steps complete in fake mode', len(d.get_by_text('Done', exact=True).all()) >= 5)
         d.get_by_role('button', name='Connect', exact=True).click()
-        expect(page.get_by_role('status').first).to_contain_text('Connected', timeout=15000)
+        expect(page.get_by_role('status').first).to_contain_text('Connected')
         page.wait_for_timeout(800)
         if dialog().count():      # the wizard may close by itself right after connecting
             try:
                 dialog().get_by_role('button', name='Close', exact=True).last.click(timeout=2000)
             except PwError:
                 pass
-        expect(dialog()).to_have_count(0, timeout=5000)
+        expect(dialog()).to_have_count(0)
         check('wizard: Connect connects to the fake robot', True)
         check('wizard: setup_done is saved', api('GET', '/api/settings').get('setup_done') is True)
         clean('wizard')
@@ -418,7 +423,7 @@ def steps(page, ctx, browser):
         shot('motion-dialog')
         dialog().get_by_label(re.compile('I am next to the robot')).check()
         dialog().get_by_role('button', name='Start moving').click()
-        expect(page.locator('main')).to_contain_text('tick 3', timeout=15000)
+        expect(page.locator('main')).to_contain_text('tick 3')
         check('Programs: motion program runs and its output streams live', True)
         axe('Programs (running)')
         shot('programs')
@@ -500,7 +505,7 @@ def steps(page, ctx, browser):
         go('topics')
         page.get_by_role('button', name='Watch /odom', exact=True).click()
         expect(page.locator('main')).to_contain_text(re.compile(r'1 / 4'))
-        expect(page.locator('main')).to_contain_text(re.compile(r'Hz'), timeout=15000)
+        expect(page.locator('main')).to_contain_text(re.compile(r'Hz'))
         check('Topics: watching a topic shows live messages', True)
         axe('Topics')
         shot('topics')
@@ -536,7 +541,7 @@ def steps(page, ctx, browser):
         page.get_by_label(re.compile('^Robot host name')).fill('tb-e2e')
         expect(page.locator('main')).to_contain_text('You have unsaved changes')
         page.get_by_role('button', name='Save settings').click()
-        expect(page.locator('main')).to_contain_text('No changes to save', timeout=10000)
+        expect(page.locator('main')).to_contain_text('No changes to save')
         check('Settings: the change is persisted by Studio', api('GET', '/api/settings').get('robot_hostname') == 'tb-e2e')
         with open(os.path.join(CFG, 'settings.json'), encoding='utf-8') as f:
             check('Settings: and written to settings.json in the temporary folder', json.load(f).get('robot_hostname') == 'tb-e2e')
@@ -560,7 +565,7 @@ def steps(page, ctx, browser):
         page.get_by_role('button', name='Arm driving').click()
         dialog().get_by_label(re.compile('I am next to the robot')).check()
         dialog().get_by_role('button', name='Arm driving').click()
-        expect(page.locator('body')).to_contain_text('Undock', timeout=8000)
+        expect(page.locator('body')).to_contain_text('Undock')
         check('Live: arming is refused while the robot is docked (Undock first)', STREAM.status['dock']['is_docked'] is True and STREAM.status['teleop']['armed'] is False)
         if dialog().count():
             close_dialog()
@@ -577,7 +582,7 @@ def steps(page, ctx, browser):
         page.get_by_role('button', name='Arm driving').click()
         dialog().get_by_label(re.compile('I am next to the robot')).check()
         dialog().get_by_role('button', name='Arm driving').click()
-        expect(page.locator('body')).to_contain_text('Battery below 10 %', timeout=8000)
+        expect(page.locator('body')).to_contain_text('Battery below 10 %')
         check('Live: arming is refused below 10 % battery with the plain text', STREAM.status['teleop']['armed'] is False)
         if dialog().count():
             close_dialog()
@@ -586,7 +591,7 @@ def steps(page, ctx, browser):
         page.get_by_role('button', name='Arm driving').click()
         dialog().get_by_label(re.compile('I am next to the robot')).check()
         dialog().get_by_role('button', name='Arm driving').click()
-        expect(page.get_by_role('button', name=re.compile('^Disarm')).first).to_be_visible(timeout=8000)
+        expect(page.get_by_role('button', name=re.compile('^Disarm')).first).to_be_visible()
         check('Live: armed after undock (amber bar and Disarm)', True)
         shot('live-armed')
         axe('Live (armed)')
@@ -617,7 +622,7 @@ def steps(page, ctx, browser):
         page.get_by_role('button', name='Arm driving').click()
         dialog().get_by_label(re.compile('I am next to the robot')).check()
         dialog().get_by_role('button', name='Arm driving').click()
-        expect(page.get_by_role('button', name=re.compile('^Disarm')).first).to_be_visible(timeout=8000)
+        expect(page.get_by_role('button', name=re.compile('^Disarm')).first).to_be_visible()
         bridge('fake_battery', percent=7)
         check('Live: a battery below 8 % disarms driving', STREAM.wait(lambda s: s['teleop']['armed'] is False, 5))
         bridge('fake_battery', percent=None)
@@ -646,9 +651,9 @@ def steps(page, ctx, browser):
         page.get_by_role('button', name='Hide events').first.click()
         go('logs')
         page.get_by_role('button', name='Fetch log').click()
-        expect(page.locator('main')).to_contain_text('turtlebot4.service', timeout=15000)
+        expect(page.locator('main')).to_contain_text('turtlebot4.service')
         # the unit name is in the picker before the answer arrives: wait for the placeholder to go (slow runners)
-        expect(page.locator('main')).not_to_contain_text('Nothing fetched yet', timeout=15000)
+        expect(page.locator('main')).not_to_contain_text('Nothing fetched yet')
         check('Logs: fetch shows lines', 'Nothing fetched yet' not in text('main'))
         axe('Logs')
         shot('logs')

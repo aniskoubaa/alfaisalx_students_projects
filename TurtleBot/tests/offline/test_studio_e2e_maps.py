@@ -36,6 +36,10 @@ except Exception as e:  # not installed: nothing to test
 
 fails = 0
 T_START = time.time()
+# How long one step may take. Generous on purpose: a laptop short of memory answers in 10 s what normally takes 0.5 s, and
+# a passing run never waits this long. With the 5 s default, one slow step failed and took the later parts with it.
+WAIT_S = 20
+expect.set_options(timeout=WAIT_S * 1000)
 SPENT = {'axe': 0.0, 'shots': 0.0}
 
 
@@ -123,7 +127,8 @@ class Stream(threading.Thread):
         except Exception:
             pass
 
-    def wait(self, pred, timeout=6.0):
+    def wait(self, pred, timeout=WAIT_S):
+        timeout = max(timeout, WAIT_S)
         t0 = time.time()
         while time.time() - t0 < timeout:
             try:
@@ -208,7 +213,7 @@ def run():
             return
         ctx = browser.new_context(viewport={'width': 1366, 'height': 860}, accept_downloads=True)
         page = ctx.new_page()
-        page.set_default_timeout(8000)
+        page.set_default_timeout(WAIT_S * 1000)
         steps(page, ctx, browser)
         browser.close()
 
@@ -333,14 +338,14 @@ def steps(page, ctx, browser):
         expect(d).to_contain_text('Logged in to fake-turtlebot4')
         check('wizard: all six steps complete in fake mode', len(d.get_by_text('Done', exact=True).all()) >= 5)
         d.get_by_role('button', name='Connect', exact=True).click()
-        expect(page.get_by_role('status').first).to_contain_text('Connected', timeout=15000)
+        expect(page.get_by_role('status').first).to_contain_text('Connected')
         page.wait_for_timeout(800)
         if dialog().count():      # the wizard may close by itself right after connecting
             try:
                 dialog().get_by_role('button', name='Close', exact=True).last.click(timeout=2000)
             except PwError:
                 pass
-        expect(dialog()).to_have_count(0, timeout=5000)
+        expect(dialog()).to_have_count(0)
         check('wizard: Connect connects to the fake robot', True)
         check('wizard: setup_done is saved', api('GET', '/api/settings').get('setup_done') is True)
         clean('wizard')
@@ -350,15 +355,15 @@ def steps(page, ctx, browser):
         go('maps')
         expect(page.get_by_role('heading', name='Maps', exact=True)).to_be_visible()
         state = page.get_by_test_id('mapping-state')
-        expect(state).to_contain_text('Not mapping', timeout=10000)
+        expect(state).to_contain_text('Not mapping')
         check('Maps: the state is shown in words (Not mapping)', True)
         expect(page.locator('main')).to_contain_text('No map yet')
         check('Maps: the map area explains that there is no map yet', True)
-        expect(page.get_by_test_id('map-row-demo_room')).to_be_visible(timeout=10000)
+        expect(page.get_by_test_id('map-row-demo_room')).to_be_visible()
         check('Maps: the library lists the fake sample map demo_room', True)
         page.get_by_role('button', name='Show the preview of demo_room').click()
         img = page.get_by_alt_text('Preview of the map demo_room')
-        expect(img).to_be_visible(timeout=10000)
+        expect(img).to_be_visible()
         page.wait_for_timeout(500)
         check('Maps: the preview picture of a saved map is really drawn (not blocked by the content policy)',
               img.evaluate('e => e.complete && e.naturalWidth > 0'))
@@ -372,7 +377,7 @@ def steps(page, ctx, browser):
         page.get_by_role('button', name='Start mapping').click()
         if dialog().count():
             dialog().get_by_role('button', name='Start mapping').click()
-        expect(page.get_by_test_id('mapping-state')).to_have_text(re.compile(r'^\s*Mapping\s*$'), timeout=15000)
+        expect(page.get_by_test_id('mapping-state')).to_have_text(re.compile(r'^\s*Mapping\s*$'))
         check('Maps: Start mapping reaches the state Mapping', True)
         canvas = page.get_by_test_id('map-canvas')
         seqs = set()
@@ -407,9 +412,9 @@ def steps(page, ctx, browser):
         check('Save: a bad name is refused before sending', d.get_by_role('button', name=re.compile('^Save')).last.is_disabled())
         name_box.fill('e2e_map')
         d.get_by_role('button', name=re.compile('^Save')).last.click()
-        expect(page.get_by_test_id('map-row-e2e_map')).to_be_visible(timeout=15000)
+        expect(page.get_by_test_id('map-row-e2e_map')).to_be_visible()
         check('Save: the new map appears in the library', True)
-        expect(page.get_by_test_id('mapping-state')).to_have_text(re.compile(r'^\s*Mapping\s*$'), timeout=10000)
+        expect(page.get_by_test_id('mapping-state')).to_have_text(re.compile(r'^\s*Mapping\s*$'))
         check('Save: the state goes back to Mapping after saving', True)
         if dialog().count():
             close_dialog()
@@ -417,11 +422,11 @@ def steps(page, ctx, browser):
         d = dialog()
         d.get_by_role('textbox').first.fill('e2e_map')
         d.get_by_role('button', name=re.compile('^Save')).last.click()
-        expect(dialog()).to_contain_text('already exists', timeout=8000)
+        expect(dialog()).to_contain_text('already exists')
         check('Save: an existing name asks before replacing', True)
         shot('maps-overwrite')
         dialog().get_by_role('button', name=re.compile('^Replace')).click()
-        expect(page.get_by_test_id('mapping-state')).to_have_text(re.compile(r'^\s*Mapping\s*$'), timeout=15000)
+        expect(page.get_by_test_id('mapping-state')).to_have_text(re.compile(r'^\s*Mapping\s*$'))
         page.wait_for_timeout(1500)
         check('Save: replacing works and keeps one entry', page.get_by_test_id('map-row-e2e_map').count() == 1)
         if dialog().count():
@@ -436,10 +441,10 @@ def steps(page, ctx, browser):
         d = dialog()
         d.get_by_role('textbox').first.fill('e2e_renamed')
         d.get_by_role('button', name=re.compile('^Rename')).last.click()
-        expect(page.get_by_test_id('map-row-e2e_renamed')).to_be_visible(timeout=10000)
+        expect(page.get_by_test_id('map-row-e2e_renamed')).to_be_visible()
         check('Library: rename works', page.get_by_test_id('map-row-e2e_map').count() == 0)
         demo = page.get_by_test_id('map-row-demo_room')
-        with page.expect_download(timeout=15000) as dl:
+        with page.expect_download() as dl:
             demo.get_by_role('button', name=re.compile('^Download')).click()
         check('Library: Download saves demo_room.zip', dl.value.suggested_filename == 'demo_room.zip', dl.value.suggested_filename)
         page.get_by_test_id('map-row-e2e_renamed').get_by_role('button', name=re.compile('^Delete')).click()
@@ -448,7 +453,7 @@ def steps(page, ctx, browser):
         check('Library: delete asks with a danger confirmation', True)
         shot('maps-delete')
         d.get_by_role('button', name=re.compile('^Delete')).last.click()
-        expect(page.get_by_test_id('map-row-e2e_renamed')).to_have_count(0, timeout=10000)
+        expect(page.get_by_test_id('map-row-e2e_renamed')).to_have_count(0)
         check('Library: delete removes the map', True)
         lst = bridge('maps_list')
         check('Library: the robot no longer has the deleted map', 'e2e_renamed' not in [m['name'] for m in lst.get('maps', [])], str(lst)[:120])
@@ -465,7 +470,7 @@ def steps(page, ctx, browser):
               and 'since the last save' in txt, txt[:200])
         shot('maps-stop-confirm')
         d.get_by_role('button', name=re.compile('^Stop')).last.click()
-        expect(page.get_by_test_id('mapping-state')).to_contain_text('Not mapping', timeout=15000)
+        expect(page.get_by_test_id('mapping-state')).to_contain_text('Not mapping')
         check('Stop: the state goes back to Not mapping', True)
         clean('Maps stop')
 
