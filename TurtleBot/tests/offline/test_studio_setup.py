@@ -105,6 +105,19 @@ with open(os.path.join(d2, 'settings.json'), encoding='utf-8') as f:
 check('settings.json holds the new keys', all(saved[k] == v for k, v in good.items()) and 'trusted_host_keys' in saved)
 r = app2.post_settings({'robot_hostname': ''})
 check('empty value resets to the default', r['ok'] and r['robot_hostname'] == 'turtlebot4')
+# beginner mode (3.0): kept in settings.json, since the port and so the browser's storage can change between starts
+app5, d5 = new_app('beginner')
+check('beginner mode is off until switched on', app5.settings['beginner'] is False and app5.get_settings()['beginner'] is False)
+check('beginner mode takes only true or false', all(app5.post_settings({'beginner': v}).get('ok') is False for v in ('yes', 1))
+      and app5.settings['beginner'] is False)
+r = app5.post_settings({'beginner': True})
+app6, _ = new_app('beginner')
+check('beginner mode is still on after a restart', r['ok'] and app6.settings['beginner'] is True)
+app6.post_settings({'robot_hostname': 'bot7'})
+check('saving something else does not switch beginner mode off', app6.settings['beginner'] is True)
+app7, _ = new_app('beginner_bad', {'beginner': 'yes'})
+check('a damaged value in settings.json reads as off', app7.settings['beginner'] is False)
+
 app4, _ = new_app('badfile', {'robot_user': 'Bad User', 'hotspot_addr': 'x y', 'robot_hostname': '-', 'trusted_host_keys': ['x', {'key': 'bad'}]})
 check('invalid values in settings.json fall back to defaults', app4.settings['robot_user'] == 'ubuntu' and app4.settings['hotspot_addr'] == '10.42.0.1'
       and app4.settings['robot_hostname'] == 'turtlebot4' and app4.settings['trusted_host_keys'] == [])

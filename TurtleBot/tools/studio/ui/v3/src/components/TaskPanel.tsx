@@ -2,7 +2,9 @@ import { TASKS } from '../logic/tasks';
 import type { Task, TaskId } from '../logic/tasks';
 import { ConnectPanel } from './ConnectPanel';
 import { DeliverPanel } from './deliver/DeliverPanel';
+import { LearnPanel } from './LearnPanel';
 import { OldLinks } from './OldLinks';
+import { ProgramsPanel } from './programs/ProgramsPanel';
 import { RoutesPanel } from './routes/RoutesPanel';
 
 export function TaskPanel({ task: id }: { task: TaskId }) {
@@ -18,6 +20,12 @@ export function TaskPanel({ task: id }: { task: TaskId }) {
         </>
       ) : id === 'maps' ? (
         <RoutesPanel />
+      ) : id === 'learn' || id === 'code' ? (
+        <>
+          {id === 'learn' ? <LearnPanel /> : <ProgramsPanel />}
+          <h3>In the current interface</h3>
+          <OldLinks task={task} primary={false} />
+        </>
       ) : id === 'robot' ? (
         <>
           <ConnectPanel />

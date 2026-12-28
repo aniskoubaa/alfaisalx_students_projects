@@ -3089,7 +3089,7 @@ class SettingsMixin:
              'builtin_host_key': True, 'trusted_host_keys': [], 'setup_done': False,
              'auto_reconnect': True, 'update_check': True, 'update_last': {}, 'update_dismissed': None,
              'window_mode': DEFAULT_WINDOW_MODE, 'ui': 'v2', 'teleop_linear': TELEOP_DEFAULT_LINEAR,
-             'teleop_angular': TELEOP_DEFAULT_ANGULAR}
+             'teleop_angular': TELEOP_DEFAULT_ANGULAR, 'beginner': False}
         s.update(DEFAULT_SETTINGS)
         d = {}
         try:
@@ -3115,6 +3115,7 @@ class SettingsMixin:
         s['builtin_host_key'] = bool(s['builtin_host_key'])
         s['auto_reconnect'] = bool(s['auto_reconnect'])
         s['update_check'] = bool(s['update_check'])
+        s['beginner'] = s['beginner'] is True
         s['window_mode'] = s['window_mode'] if s['window_mode'] in WINDOW_MODES else DEFAULT_WINDOW_MODE
         s['ui'] = s['ui'] if s['ui'] in UI_CHOICES else 'v2'
         s['teleop_linear'] = limit_value(s['teleop_linear'], TELEOP_DEFAULT_LINEAR, TELEOP_MIN_LINEAR, TELEOP_MAX_LINEAR)
@@ -3196,7 +3197,7 @@ class SettingsMixin:
             upd, trust_add, trust_clear = {}, None, False
             for k in ('last_host', 'key_path', 'local_dir', 'remote_dir', 'motion_files', 'trust_host_key', 'robot_hostname',
                       'robot_user', 'hotspot_ssid', 'hotspot_addr', 'cable_addr', 'builtin_host_key', 'setup_done',
-                      'auto_reconnect', 'update_check', 'update_dismissed', 'window_mode', 'ui'):
+                      'auto_reconnect', 'update_check', 'update_dismissed', 'window_mode', 'ui', 'beginner'):
                 if k not in req:
                     continue
                 v = req[k]
@@ -3213,7 +3214,7 @@ class SettingsMixin:
                     else:
                         trust_add = ' '.join(str(v).split()[:2])
                     continue
-                elif k in ('builtin_host_key', 'setup_done', 'auto_reconnect', 'update_check'):
+                elif k in ('builtin_host_key', 'setup_done', 'auto_reconnect', 'update_check', 'beginner'):
                     if not isinstance(v, bool):
                         return {'ok': False, 'error': k + ' must be true or false'}
                 elif k == 'window_mode':
@@ -3243,7 +3244,7 @@ class SettingsMixin:
                         return {'ok': False, 'error': 'invalid host'}
                 elif v is not None and not isinstance(v, str):
                     return {'ok': False, 'error': k + ' must be text'}
-                upd[k] = (v or None) if k not in ('motion_files', 'builtin_host_key', 'setup_done', 'auto_reconnect', 'update_check') else v
+                upd[k] = (v or None) if k not in ('motion_files', 'builtin_host_key', 'setup_done', 'auto_reconnect', 'update_check', 'beginner') else v
             self.settings.update(upd)
             if not self.settings.get('remote_dir'):
                 self.settings['remote_dir'] = DEFAULT_REMOTE_DIR

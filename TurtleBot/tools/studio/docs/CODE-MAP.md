@@ -21,6 +21,7 @@ match their source ([ADR-0008](adr/0008-small-source-modules-joined-into-single-
 | The sidebar or its groups | `ui/src/state/router.ts` (the `ROUTES` list) and `ui/src/components/shell/Sidebar.tsx` |
 | The E-STOP button or key | `ui/src/components/shell/EStopButton.tsx`, then `desktop/forwarding.py` (`estop`), then `bridge/estop_commands.py` |
 | What happens when a program runs | `desktop/programs.py` (does it move?), `desktop/forwarding.py` (`forward`), `bridge/programs_commands.py` (`h_run`) |
+| The 3.0 Programs and code and Learn screens | `ui/v3/src/components/programs/`, `ui/v3/src/components/LearnPanel.tsx`, `ui/v3/src/state/programs.tsx` (the checks before a run), `ui/v3/src/logic/` (`programs.ts`, `runResult.ts` with `runErrors.json`, `lessons.ts`) |
 | Which programs count as moving, and their example arguments | `programs.json` (the catalog) |
 | The New program templates | `templates/` |
 | Connecting and reconnecting | `desktop/connection.py`, `desktop/bridge_process.py` |

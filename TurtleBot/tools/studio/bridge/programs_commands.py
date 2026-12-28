@@ -28,6 +28,8 @@ class ProgramsMixin:
             raise BridgeError("motion needs confirmation")
         if motion and os.path.exists(self.stop_file):
             raise BridgeError("e-stop/STOP file present: release first")
+        if motion and (self.trips.missions() or self.trips.launchers()):
+            raise BridgeError("a delivery trip is running or starting: stop the trip first")
         d, full = self.resolve_file(c.get("dir"), rel)
         if not os.path.isfile(full):
             raise BridgeError("file not found in %s: %s" % (d, rel))

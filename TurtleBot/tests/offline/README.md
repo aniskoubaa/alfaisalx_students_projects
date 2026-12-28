@@ -14,7 +14,7 @@ Each script prints PASS or FAIL and exits non-zero on a failure. Some need PyYAM
 | Area | Files | Runs on (laptop / robot / CI) |
 |---|---|---|
 | Delivery | `test_delivery_config.py`, `test_delivery_deploy.py`, `test_delivery_menu.py`, `test_delivery_menu_config.py`, `test_delivery_mission.py`, `test_delivery_sim.py`, `test_delivery_voice.py`, `test_plan_route.py` | laptop, CI |
-| Studio (unit and backend) | `test_studio_bridge.py`, `test_studio_desktop.py`, `test_studio_mapping.py`, `test_studio_mapping_desktop.py`, `test_studio_menu.py`, `test_studio_menu_unit.py`, `test_studio_plan.py`, `test_studio_trip.py`, `test_studio_routes.py`, `test_studio_routes_unit.py`, `test_studio_setup.py`, `test_studio_templates.py`, `test_studio_upgrades.py`, `test_studio_v2_backend.py`, `test_studio_window.py` | laptop, CI |
+| Studio (unit and backend) | `test_studio_bridge.py`, `test_studio_catalog.py`, `test_studio_desktop.py`, `test_studio_mapping.py`, `test_studio_mapping_desktop.py`, `test_studio_menu.py`, `test_studio_menu_unit.py`, `test_studio_plan.py`, `test_studio_trip.py`, `test_studio_routes.py`, `test_studio_routes_unit.py`, `test_studio_setup.py`, `test_studio_templates.py`, `test_studio_upgrades.py`, `test_studio_v2_backend.py`, `test_studio_window.py` | laptop, CI |
 | Studio (browser, Playwright) | `test_studio_e2e.py`, `test_studio_e2e_maps.py`, `test_studio_e2e_menu.py`, `test_studio_e2e_routes.py`, `test_studio_e2e_v3.py` | laptop, CI |
 | Examples and shapes | `test_pure.py`, `test_sim_runs.py` | laptop, CI |
 | Simulator | `sim.py` (stub ROS and virtual-clock robot used by the tests; not a test itself) | laptop, CI |

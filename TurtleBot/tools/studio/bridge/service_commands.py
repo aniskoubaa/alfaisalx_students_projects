@@ -88,7 +88,20 @@ class ServiceHandlersMixin:
     def h_trip_history(self, c):
         return self.trips.history()
 
+    def moving_now(self):
+        """What is already moving the robot from here (a program, a dock or undock), or None."""
+        self.rediscover()
+        with self.runs_lock:
+            for r in self.runs.values():
+                if r.motion and self.run_alive(r):
+                    return r.name
+        busy = self.ros.active_actions()
+        return busy[0] if busy else None
+
     def h_trip_start(self, c):
+        other = self.moving_now()
+        if other:
+            raise BridgeError("Not started. %s is still moving the robot: stop it or let it finish first." % other)
         self.teleop_disarm("a trip is starting")      # one thing drives at a time
         return self._svc(self.trips.start, c.get("trip"), c.get("confirm"))
 

@@ -137,6 +137,8 @@ export interface RunSummary {
   alive?: boolean;
   started_wall?: number;
   motion?: boolean;
+  log?: string;
+  code?: number | null;
 }
 
 export interface StatusEvent {
@@ -566,6 +568,8 @@ export interface Settings {
   update_dismissed?: string | null;
   setup_done?: boolean;
   ui?: 'classic' | 'v2' | string;
+  /** 3.0: slower speeds, fewer programs, nothing that moves unless the robot is off the dock. */
+  beginner?: boolean;
   [key: string]: unknown;
 }
 
@@ -589,6 +593,16 @@ export interface SettingsAnswer {
 export interface CatalogArg {
   name: string;
   help: string;
+  /* 3.0: what a form needs. 2.x reads only name and help. */
+  type?: 'flag' | 'number' | 'integer' | 'text' | 'choice';
+  unit?: string;
+  default?: number | string;
+  min?: number;
+  max?: number;
+  choices?: string[];
+  /** The values of the `shape` argument this one matters for. */
+  shapes?: string[];
+  required?: boolean;
 }
 export interface CatalogExample {
   args: string;
@@ -601,6 +615,7 @@ export interface CatalogEntry {
   needs_undock?: boolean;
   safe_on_dock?: boolean;
   category?: string;
+  level?: 'beginner' | 'advanced';
   args?: CatalogArg[];
   examples?: CatalogExample[];
   stop?: string;
@@ -767,6 +782,8 @@ export interface BridgeArgs {
     confirmed: boolean;
   };
   stop: { run_id: string };
+  runs: Record<string, never>;
+  cancel_action: { name: string };
   estop_release: Record<string, never>;
   undock: { confirmed: boolean };
   dock: { confirmed: boolean };
@@ -820,6 +837,8 @@ export interface BridgeAnswers {
   write_file: WriteFileAnswer;
   run: RunAnswer;
   stop: StopAnswer;
+  runs: { runs: RunSummary[] };
+  cancel_action: { canceled?: boolean };
   estop_release: Record<string, never>;
   undock: Record<string, never>;
   dock: Record<string, never>;

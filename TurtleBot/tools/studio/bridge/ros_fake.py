@@ -347,6 +347,9 @@ class FakeRos(RosBase):
         threading.Thread(target=finish, daemon=True).start()
         return {"accepted": True}
 
+    def active_actions(self):
+        return list(self.goals)
+
     def cancel_action(self, name, timeout=3.0):
         if self.goals.pop(name, None):
             self.emit({"ev": "action", "name": name, "state": "canceled", "detail": "fake"})

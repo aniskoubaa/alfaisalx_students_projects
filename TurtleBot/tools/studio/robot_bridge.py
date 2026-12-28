@@ -1422,6 +1422,10 @@ class RosBase:
     def cancel_all_actions(self):
         return []
 
+    def active_actions(self):
+        """Names of the dock and undock goals sent from here that have not ended."""
+        return []
+
     def cancel_nav_goals(self, timeout=3.0):
         """Cancel every navigation, dock and undock goal, whoever sent it. True only when each server answered."""
         return False
@@ -1975,6 +1979,9 @@ class RosReal(RosBase):
         done.wait(timeout)
         return True
 
+    def active_actions(self):
+        return list(self._goals)
+
     def cancel_nav_goals(self, timeout=3.0):
         """The mission sends its own goals, so cancel_all_actions (this bridge's goals) does not reach them. An empty
         cancel request means every goal of that action server."""
@@ -2360,6 +2367,9 @@ class FakeRos(RosBase):
                 self.emit({"ev": "action", "name": name, "state": "succeeded", "detail": "fake"})
         threading.Thread(target=finish, daemon=True).start()
         return {"accepted": True}
+
+    def active_actions(self):
+        return list(self.goals)
 
     def cancel_action(self, name, timeout=3.0):
         if self.goals.pop(name, None):
@@ -4592,6 +4602,8 @@ class ProgramsMixin:
             raise BridgeError("motion needs confirmation")
         if motion and os.path.exists(self.stop_file):
             raise BridgeError("e-stop/STOP file present: release first")
+        if motion and (self.trips.missions() or self.trips.launchers()):
+            raise BridgeError("a delivery trip is running or starting: stop the trip first")
         d, full = self.resolve_file(c.get("dir"), rel)
         if not os.path.isfile(full):
             raise BridgeError("file not found in %s: %s" % (d, rel))
@@ -5245,7 +5257,20 @@ class ServiceHandlersMixin:
     def h_trip_history(self, c):
         return self.trips.history()
 
+    def moving_now(self):
+        """What is already moving the robot from here (a program, a dock or undock), or None."""
+        self.rediscover()
+        with self.runs_lock:
+            for r in self.runs.values():
+                if r.motion and self.run_alive(r):
+                    return r.name
+        busy = self.ros.active_actions()
+        return busy[0] if busy else None
+
     def h_trip_start(self, c):
+        other = self.moving_now()
+        if other:
+            raise BridgeError("Not started. %s is still moving the robot: stop it or let it finish first." % other)
         self.teleop_disarm("a trip is starting")      # one thing drives at a time
         return self._svc(self.trips.start, c.get("trip"), c.get("confirm"))
 

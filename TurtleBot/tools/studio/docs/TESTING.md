@@ -31,6 +31,7 @@ Python test files are in `TurtleBot/tests/offline/`. Each prints `PASS` or `FAIL
 | `test_studio_upgrades.py` | 1, 4 | Network search, automatic reconnect, copy diagnostics (redaction), update notice, unchanged-file save |
 | `test_studio_window.py` | 1, 4 | App window command per system, single instance, exit when the window closes, `version.json`, installer script, workflow and spec |
 | `test_studio_templates.py` | 1, 2 | The program templates and `programs.json` run against the simulated robot in `sim.py` (each run is a child process) |
+| `test_studio_catalog.py` | 1, 2 | The argument fields in `programs.json` against each program's own `argparse` and limits, and every output line the 3.0 interface matches against the program that prints it |
 | `test_studio_v2_backend.py` | 1, 2, 3, 4 | Scan and pose streams, manual driving with its watchdog, clamps and refusals, the journal, history, alerts, events, serving the 2.0 and classic interfaces |
 | `test_studio_mapping.py` | 1, 2, 3, 4 | Mapping: names, YAML, PGM, grid encode, pose composition, the state machine with a scripted runner, the map library, the fake bridge as a subprocess, and the desktop endpoints for the map picture |
 | `test_studio_mapping_desktop.py` | 1, 2 | PNG encoder, `map` event to PNG, `MapStore`, `/api/map/live.png`, preview, download, `/api/mapping` |
@@ -45,7 +46,7 @@ Python test files are in `TurtleBot/tests/offline/`. Each prints `PASS` or `FAIL
 | `test_studio_e2e_maps.py` | 5 | Playwright: the Maps screen (start, the grid grows, save, overwrite prompt, rename, delete, stop with unsaved map) |
 | `test_studio_e2e_routes.py` | 5 | Playwright: the Routes screen |
 | `test_studio_e2e_menu.py` | 5 | Playwright: the Robot menu screen |
-| `test_studio_e2e_v3.py` | 5 | Playwright: the 3.0 interface at `/v3/` (connect, emergency stop with dialogs open, draw, plan, rehearse, save and use a route on the saved map, narrow window, axe scan; needs PyYAML) |
+| `test_studio_e2e_v3.py` | 5 | Playwright: the 3.0 interface at `/v3/` (connect, emergency stop with dialogs open, draw, plan, rehearse, save and use a route on the saved map, start and stop a trip, lessons, running and stopping programs, narrow window, axe scan; needs PyYAML) |
 
 The end to end files skip with exit 0 when Playwright is not installed.
 
@@ -60,6 +61,8 @@ The interface tests are vitest files next to the code in `TurtleBot/tools/studio
 | `features/teleop/*.test.ts(x)`, `components/safety.test.tsx` | Driving controller and driver, safety components |
 | `api/client.test.ts`, `api/sse.test.ts` | The typed client and the event stream |
 | `state/*.test.ts(x)`, `App.test.tsx`, `screens/*.test.ts(x)`, `lib/*.test.ts`, `features/palette/commands.test.ts` | Stores, screens, helpers, the command list |
+
+The tests of the 3.0 interface are in `TurtleBot/tools/studio/ui/v3/src/` and run with the same `npm test`. For the Programs and code and Learn screens: `programs.test.tsx` (the checks before a program is sent, beginner mode, lessons, the screens) and `programsLogic.test.ts` (argument list, run results, the runs store, lesson ticks).
 
 Other checks that belong to the whole repository (link check, `py_compile` of every script) are in the repository README, not here.
 

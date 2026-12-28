@@ -2,6 +2,8 @@
 import { api } from '../../../src/api';
 import { EstopSteps } from '../components/EstopSteps';
 import { cancelPendingConfirms, confirm, inform } from './dialogs';
+import { applySettings } from './prefs';
+import { useRuns } from './runs';
 import { useStore } from './store';
 import { useTripStore } from './trip';
 
@@ -14,12 +16,17 @@ let estopBusy = false;
 /** Counts the presses, so that a release started earlier cannot clear a newer stop. */
 let presses = 0;
 
+/** For checks that must not outlive a press. */
+export const estopPresses = (): number => presses;
+
 export async function triggerEstop(): Promise<void> {
   // Every press answers an open question "no", also one made while an answer is still awaited.
   presses++;
   cancelPendingConfirms();
   // A go / no-go list from before the press says nothing any more.
   useTripStore.getState().forget();
+  // The stop ends every program: their ends are a stop, not a failure.
+  useRuns.getState().markStop('all');
   if (estopBusy) return;
   estopBusy = true;
   set({ stop: { phase: 'sending' } });
@@ -145,6 +152,7 @@ export async function setupKeyLogin(): Promise<void> {
 export async function loadSettings(): Promise<void> {
   const r = await api().settings();
   if (!r.ok) return;
+  applySettings(r.settings);
   const { hotspot_ssid: ssid, hotspot_addr: addr } = r.settings;
   if (ssid && addr) set({ hotspot: { ssid, addr } });
 }

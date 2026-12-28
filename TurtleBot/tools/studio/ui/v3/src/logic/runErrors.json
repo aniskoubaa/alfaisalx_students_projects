@@ -1,0 +1,246 @@
+{
+  "programs": [
+    {
+      "match": "the robot is on the dock. Undock it first",
+      "say": "The robot is on the dock. Undock it, then run again.",
+      "sources": [
+        "motion_shapes.py",
+        "motion_common.py",
+        "spin_in_place.py",
+        "drive_circle.py",
+        "drive_forward_and_back.py"
+      ]
+    },
+    {
+      "match": "no /odom from the Create 3 base",
+      "say": "The robot base did not answer. Restart the base application (Troubleshooting), wait a minute, then run again.",
+      "sources": ["motion_shapes.py", "motion_common.py"]
+    },
+    {
+      "match": "no /dock_status from the base",
+      "say": "The robot base did not answer. Restart the base application (Troubleshooting), wait a minute, then run again.",
+      "sources": ["motion_shapes.py", "motion_common.py"]
+    },
+    {
+      "match": "no /odom or /dock_status from the base",
+      "say": "The robot base did not answer. Restart the base application (Troubleshooting), wait a minute, then run again.",
+      "sources": ["spin_in_place.py", "drive_circle.py", "drive_forward_and_back.py"]
+    },
+    {
+      "match": "no /scan from the lidar",
+      "say": "No data came from the lidar. Check that the robot is off the dock, wait a few seconds, then run again.",
+      "sources": [
+        "motion_shapes.py",
+        "motion_common.py",
+        "drive_circle.py",
+        "drive_forward_and_back.py"
+      ]
+    },
+    {
+      "match": "path not clear",
+      "say": "Something is in the way in front. Clear it or turn the robot, then run again.",
+      "sources": [
+        "motion_shapes.py",
+        "motion_common.py",
+        "drive_circle.py",
+        "drive_forward_and_back.py"
+      ]
+    },
+    {
+      "match": " m ahead (limit ",
+      "say": "It stopped for something close in front. Clear the way, then run again.",
+      "sources": ["motion_shapes.py", "drive_circle.py", "drive_forward_and_back.py"]
+    },
+    {
+      "match": "hazard reported by the base",
+      "say": "The bumper or a floor sensor stopped it. Check around and under the robot, then run again.",
+      "sources": [
+        "motion_shapes.py",
+        "spin_in_place.py",
+        "drive_circle.py",
+        "drive_forward_and_back.py"
+      ]
+    },
+    {
+      "match": "reports a hazard before starting",
+      "say": "The bumper or a floor sensor is already triggered. Put the robot on the floor with space around it, then run again.",
+      "sources": ["motion_shapes.py", "motion_common.py"]
+    },
+    {
+      "match": "odometry not steady within",
+      "say": "The robot's position reports kept pausing, so it did not start. Wait a minute, then run again.",
+      "sources": [
+        "motion_shapes.py",
+        "spin_in_place.py",
+        "drive_circle.py",
+        "drive_forward_and_back.py"
+      ]
+    },
+    {
+      "match": "odometry is stale",
+      "say": "The robot stopped reporting its position, so the program stopped. Wait a minute, then run again.",
+      "sources": [
+        "motion_shapes.py",
+        "spin_in_place.py",
+        "drive_circle.py",
+        "drive_forward_and_back.py"
+      ]
+    },
+    {
+      "match": "lidar is stale",
+      "say": "The lidar stopped sending, so the program stopped. Check the lidar, then run again.",
+      "sources": ["motion_shapes.py", "drive_circle.py", "drive_forward_and_back.py"]
+    },
+    {
+      "match": "lost the lidar range straight ahead",
+      "say": "The lidar lost the wall in front. Point the robot at a flat wall or a box, then run again.",
+      "sources": ["wall_approach.py"]
+    },
+    {
+      "match": "no valid lidar range straight ahead",
+      "say": "The lidar sees nothing straight ahead. Point the robot at a wall or a box, then run again.",
+      "sources": ["wall_approach.py"]
+    },
+    {
+      "match": "stalled: no movement in odometry",
+      "say": "The robot was told to move and did not. Check the wheels and what is around it, then run again.",
+      "sources": ["motion_shapes.py", "wall_approach.py", "keep_distance.py"]
+    },
+    {
+      "match": "left the safety fence",
+      "say": "It went too far from where it started and stopped. Put it back with clear floor around, then run again.",
+      "sources": ["motion_common.py"]
+    },
+    {
+      "match": "total timeout of",
+      "say": "It took too long and stopped. Try a shorter or faster move.",
+      "sources": ["motion_shapes.py", "motion_common.py"]
+    },
+    {
+      "match": "time limit of",
+      "say": "It took too long and stopped. Try a shorter or faster move.",
+      "sources": ["spin_in_place.py", "drive_circle.py", "drive_forward_and_back.py"]
+    },
+    {
+      "match": "segment timeout",
+      "say": "One part of the move took too long, so it stopped. Check what is around the robot, then run again.",
+      "sources": ["motion_shapes.py"]
+    },
+    {
+      "match": "move timeout",
+      "say": "One part of the move took too long, so it stopped. Check what is around the robot, then run again.",
+      "sources": ["drive_circle.py", "drive_forward_and_back.py"]
+    },
+    {
+      "match": "drive timeout",
+      "say": "The drive took too long and stopped. Check what is around the robot, then run again.",
+      "sources": ["wall_approach.py"]
+    },
+    {
+      "match": "exists (left from an earlier stop)",
+      "say": "A stop file is left on the robot. Press E-stop, then Release e-stop, and run again.",
+      "sources": [
+        "motion_shapes.py",
+        "motion_common.py",
+        "spin_in_place.py",
+        "drive_circle.py",
+        "drive_forward_and_back.py"
+      ]
+    },
+    {
+      "match": "so the dock cannot be checked",
+      "say": "A robot package is missing, so it cannot tell whether it is docked. Run it on the lab robot with its ROS setup.",
+      "sources": ["spin_in_place.py", "drive_circle.py", "drive_forward_and_back.py"]
+    },
+    {
+      "match": "not confirmed, not moving",
+      "say": "The program wanted its own confirmation and did not get one. Run it again from Studio.",
+      "sources": ["motion_shapes.py", "motion_common.py"]
+    },
+    {
+      "match": "Could not find the robot screen or light ring",
+      "say": "The robot's screen and light did not answer. Check that the robot is on, then run again.",
+      "sources": ["hello_robot.py"]
+    },
+    {
+      "match": "does not end where it starts",
+      "say": "This shape cannot be repeated. Pick another shape to repeat.",
+      "sources": ["more_shapes.py"]
+    },
+    {
+      "match": "m from the start, more than ",
+      "say": "The shape would go too far from the start. Make it smaller, then run again.",
+      "sources": ["more_shapes.py"]
+    },
+    {
+      "match": "REFUSING:",
+      "say": "The program refused to start. Read the line that begins REFUSING below and change what it names.",
+      "sources": [
+        "motion_shapes.py",
+        "motion_common.py",
+        "more_shapes.py",
+        "spin_in_place.py",
+        "drive_circle.py",
+        "drive_forward_and_back.py",
+        "campaign.sh"
+      ]
+    }
+  ],
+  "answers": [
+    {
+      "file": "clearance_check.py",
+      "code": 0,
+      "match": "nearest in front:",
+      "tone": "ok",
+      "say": "Answer: the way ahead is clear.",
+      "sources": ["clearance_check.py"]
+    },
+    {
+      "file": "clearance_check.py",
+      "code": 1,
+      "match": "nearest in front:",
+      "tone": "warn",
+      "say": "Answer: something is close straight ahead. Move it or turn the robot before driving.",
+      "sources": ["clearance_check.py"]
+    },
+    {
+      "file": "clearance_check.py",
+      "code": 2,
+      "match": "NO SCAN:",
+      "tone": "warn",
+      "say": "Answer: no lidar scan arrived. The lidar is off on the dock: undock, wait a few seconds, run again.",
+      "sources": ["clearance_check.py"]
+    },
+    {
+      "file": "health_check.py",
+      "code": 1,
+      "match": "0 all PASS or INFO",
+      "tone": "warn",
+      "say": "Answer: the checks found warnings. Read the rows marked WARN below.",
+      "sources": ["health_check.py"]
+    },
+    {
+      "file": "health_check.py",
+      "code": 2,
+      "match": "0 all PASS or INFO",
+      "tone": "bad",
+      "say": "Answer: a check failed. Read the rows marked FAIL below and follow their advice.",
+      "sources": ["health_check.py"]
+    },
+    {
+      "file": "sensor_report.py",
+      "code": 2,
+      "match": "NO MESSAGES on any topic",
+      "tone": "bad",
+      "say": "No messages arrived from the robot. Restart the base application (Troubleshooting), then run again.",
+      "sources": ["sensor_report.py"]
+    }
+  ],
+  "python": [
+    "usage: ",
+    ": error: ",
+    "SyntaxError:",
+    "ModuleNotFoundError:",
+    "Traceback (most recent call last)"
+  ]
+}

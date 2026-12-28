@@ -4,7 +4,9 @@ else Chromium).
 It starts `studio.py --fake --no-browser --stay-open` with a NEW temporary STUDIO_CONFIG_DIR, HOME and fake robot home
 (STUDIO_BRIDGE_HOME), then: connects, stops by Space, Escape and the button (also with a dialog open), releases with a
 confirmation, draws a route on the fake robot's saved map, plans, rehearses and saves it, makes it the current route, starts and stops
-a simulated delivery trip, and checks a narrow window. Planning runs the repository's delivery tools (PyYAML needed). No robot, no ROS, nothing outside
+a simulated delivery trip, takes the lessons and runs programs (small stand-ins in the fake robot home: one that works, one
+that fails, one that "moves" and writes a heartbeat file until it is stopped), and checks a narrow window. Planning runs the
+repository's delivery tools (PyYAML needed). No robot, no ROS, nothing outside
 the temporary folder is touched.
 
 Usage: python test_studio_e2e_v3.py        (prints PASS/FAIL/SKIP, exit code = number of failures)
@@ -66,6 +68,40 @@ HOME = os.path.join(TMP, 'home')
 ROBOT = os.path.join(TMP, 'robot')
 for d in (HOME, os.path.join(ROBOT, 'robot_code')):
     os.makedirs(d)
+
+# Stand-ins for programs on the robot. The catalog entry of the same name applies to each.
+SPIN_STUB = '''import os, signal, sys, time
+stop = []
+for name in ('SIGINT', 'SIGTERM', 'SIGBREAK'):
+    if hasattr(signal, name):
+        signal.signal(getattr(signal, name), lambda *a: stop.append(1))
+print('args: ' + ' '.join(sys.argv[1:]), flush=True)
+if '--dry-run' in sys.argv:
+    print('dry run: all checks done', flush=True)
+    sys.exit(0)
+beat = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'spin.beat')
+for n in range(600):
+    if stop:
+        break
+    with open(beat, 'w') as f:
+        f.write(str(n))
+    time.sleep(0.1)
+print('STOPPED' if stop else 'done', flush=True)
+sys.exit(130 if stop else 0)
+'''
+STUBS = {
+    'sensor_report.py': "print('Sensor report, stand-in', flush=True)\n",
+    'lidar_snapshot.py': "print('starting', flush=True)\nimport no_such_module_for_the_studio_test\n",
+    'drive_test.py': "print('stand-in: done', flush=True)\n",
+    'shape_spin.py': SPIN_STUB,
+    'motion_shapes.py': "print('stand-in')\n",
+    'more_shapes.py': "print('stand-in')\n",
+    'motion_common.py': "# stand-in\n",
+}
+for name, text in STUBS.items():
+    with open(os.path.join(ROBOT, 'robot_code', name), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(text)
+BEAT = os.path.join(ROBOT, 'robot_code', 'spin.beat')
 
 PORT = free_port()
 env = dict(os.environ, HOME=HOME, USERPROFILE=HOME, APPDATA=os.path.join(HOME, 'AppData'), STUDIO_CONFIG_DIR=CFG,
@@ -597,8 +633,178 @@ def steps(page):
               '%d more' % (len(sent('trip_state')) - asked))
         clean('deliver')
 
+    # ---------------------------------------------------------------- learn: lessons, beginner mode, runs
+    def beating():
+        """True while the stand-in "moving" program still writes its heartbeat."""
+        def read():
+            try:
+                with open(BEAT) as f:
+                    return f.read()
+            except OSError:
+                return None
+        first = read()
+        page.wait_for_timeout(600)
+        return read() != first
+
+    def wait_beat():
+        end = time.time() + WAIT_S
+        while not os.path.exists(BEAT) and time.time() < end:
+            page.wait_for_timeout(100)
+        return os.path.exists(BEAT)
+
+    def region(name):
+        return page.get_by_role('region', name=name, exact=True)
+
+    def runs_of(name):
+        return [b for b in sent('run') if b.get('path') == name]
+
+    def answer_question(title, label):
+        d = dialog(title)
+        expect(d).to_be_visible()
+        uncovered(title)
+        tick = d.get_by_role('checkbox')
+        if tick.count():
+            tick.check()
+        d.get_by_role('button', name=label, exact=True).click()
+
+    spin_title = 'Run shape_spin.py? The robot will move'
+    with section('Learn: connect, sensors and beginner mode on the dock'):
+        page.get_by_role('navigation', name='Tasks').get_by_role('link', name='Learn').click()
+        expect(region('1. Connect')).to_contain_text('Done')
+        sensors, spin = region('2. Read the sensors'), region('4. First spin')
+        expect(sensors.get_by_role('button', name='Run', exact=True)).to_be_enabled()
+        expect(sensors).to_contain_text('Not done yet')
+        box = page.get_by_role('switch', name='Beginner mode')
+        expect(box).not_to_be_checked()
+        box.check()
+        expect(page.locator('.panel')).to_contain_text('does not follow beginner mode')
+        end = time.time() + WAIT_S
+        while api('GET', '/api/settings').get('beginner') is not True and time.time() < end:
+            time.sleep(0.1)
+        check('beginner mode is saved in Studio', api('GET', '/api/settings').get('beginner') is True)
+        sensors.get_by_role('button', name='Run', exact=True).click()
+        expect(sensors).to_contain_text('Finished.')
+        expect(sensors.locator('.lesson-state')).to_have_text('Done')
+        expect(sensors.locator('pre')).to_contain_text('Sensor report, stand-in')
+        check('a program that does not move runs with no question', dialog().count() == 0
+              and runs_of('sensor_report.py')[0].get('motion') is False)
+        spin.get_by_role('button', name='Run', exact=True).click()
+        expect(spin.get_by_role('alert')).to_contain_text('on the dock')
+        check('beginner mode starts nothing that moves on the dock', runs_of('shape_spin.py') == [] and dialog().count() == 0)
+        axe('Learn')
+        uncovered('Learn')
+        clean('lessons on the dock')
+
+    with section('Learn: undock and first spin'):
+        undock_step, spin = region('3. Undock'), region('4. First spin')
+        button('Undock').click()
+        check('undock asks first', sent('undock') == [])
+        answer_question('Undock? The robot will move', 'Undock')
+        expect(undock_step.locator('.lesson-state')).to_have_text('Done')
+        check('one confirmed undock was sent', [b.get('confirmed') for b in sent('undock')] == [True])
+
+        spin.get_by_role('button', name='Dry run first').click()
+        d = dialog('Dry run of shape_spin.py: the robot should not move')
+        expect(d).to_be_visible()
+        d.get_by_role('button', name='Dry run', exact=True).click()
+        expect(spin).to_contain_text('Dry run finished')
+        expect(spin.locator('.lesson-state')).to_have_text('Not done yet')
+        check('a dry run is sent without --yes and does not tick the spin', runs_of('shape_spin.py')[-1]['args'] == ['--dry-run'])
+
+        # Space straight after the yes, without waiting for anything.
+        spin.get_by_role('button', name='Run', exact=True).click()
+        d = dialog(spin_title)
+        d.get_by_role('checkbox').check()
+        before = stops()
+        with page.expect_response('**/api/estop'):
+            d.get_by_role('button', name='Run', exact=True).click()
+            page.keyboard.press('Space')
+        check('E-stop by Space immediately after the yes of a moving start', stops() == before + 1, '%d requests' % (stops() - before))
+        close_estop_result()
+        page.wait_for_timeout(1500)
+        check('nothing is left moving after it', not beating())
+        release()
+
+        # Space while it runs, with the focus where Studio put it.
+        if os.path.exists(BEAT):
+            os.remove(BEAT)
+        n = len(runs_of('shape_spin.py'))
+        spin.get_by_role('button', name='Run', exact=True).click()
+        answer_question(spin_title, 'Run')
+        check('the moving stand-in runs', wait_beat() and beating())
+        check('a confirmed real run adds --yes', len(runs_of('shape_spin.py')) == n + 1
+              and runs_of('shape_spin.py')[-1]['args'] == ['--yes'] and runs_of('shape_spin.py')[-1]['confirmed'] is True)
+        focused = page.evaluate('document.activeElement && document.activeElement.className')
+        check('the focus is on the run, not on a button', focused == 'run-panel', str(focused))
+        uncovered('a run under way')
+        axe('Learn, running')
+        shot('spin-running')
+        stops_by('Space during a run', lambda: page.keyboard.press('Space'))
+        close_estop_result()
+        page.wait_for_timeout(1500)
+        check('the E-stop ends the running program', not beating())
+        expect(spin).to_contain_text('Stopped')
+        expect(spin.locator('.lesson-state')).to_have_text('Not done yet')
+        release()
+        clean('undock and spin')
+
+    with section('Programs and code: a failure, a moving run, a narrow window'):
+        page.get_by_role('link', name='Programs and code').click()
+        listed = page.get_by_role('list', name='Programs on the robot')
+        expect(listed).to_be_visible()
+        expect(page.get_by_test_id('hidden-count')).to_contain_text('3 advanced program(s)')
+        check('beginner mode hides advanced programs and the shared code', listed.get_by_role('button', name=re.compile(
+            r'drive_test\.py,|motion_shapes\.py,|more_shapes\.py,|motion_common\.py,')).count() == 0)
+        listed.get_by_role('button', name=re.compile(r'lidar_snapshot\.py,')).click()
+        opened = region('lidar_snapshot.py')
+        opened.get_by_role('button', name='Run', exact=True).click()
+        expect(opened.locator('.run-state')).to_contain_text('A file or package it needs is not on the robot')
+        expect(opened.locator('pre')).to_contain_text('no_such_module_for_the_studio_test')
+        check('a failure is one sentence with the full output under it', True)
+        axe('Programs, a failed run')
+
+        page.get_by_role('navigation', name='Tasks').get_by_role('link', name='Learn').click()
+        box = page.get_by_role('switch', name='Beginner mode')
+        box.click()      # off shows only once Studio has saved it
+        expect(box).not_to_be_checked()
+        page.get_by_role('link', name='Programs and code').click()
+        listed.get_by_role('button', name=re.compile(r'drive_test\.py,')).click()
+        opened = region('drive_test.py')
+        check('no dry run is offered where the list has none', opened.get_by_role('button', name='Dry run first').count() == 0)
+        opened.get_by_role('button', name='Run', exact=True).click()
+        check('a moving program asks before anything is sent', runs_of('drive_test.py') == [])
+        answer_question('Run drive_test.py? The robot will move', 'Run')
+        expect(opened.locator('.run-state')).to_have_text('Finished.')
+        check('it was sent once, confirmed, with no argument added', [(b['args'], b['motion'], b['confirmed'])
+              for b in runs_of('drive_test.py')] == [([], True, True)])
+
+        page.set_viewport_size({'width': 390, 'height': 780})
+        page.wait_for_timeout(300)
+        no_overflow('Programs, narrow')
+        uncovered('Programs, narrow')
+        listed.get_by_role('button', name=re.compile(r'shape_spin\.py,')).click()
+        if os.path.exists(BEAT):
+            os.remove(BEAT)
+        opened = region('shape_spin.py')
+        opened.get_by_role('button', name='Run', exact=True).click()
+        answer_question(spin_title, 'Run')
+        check('the moving stand-in runs (narrow)', wait_beat())
+        uncovered('narrow, focus moved to the run')
+        stop_box = opened.get_by_role('button', name='Stop shape_spin.py').bounding_box()
+        check('the Stop button of the run is in view', stop_box is not None and stop_box['y'] >= 0
+              and stop_box['y'] + stop_box['height'] <= 780, str(stop_box))
+        no_overflow('Programs, narrow, running')
+        shot('programs-narrow-running')
+        page.get_by_role('button', name='Stop all programs').click()
+        expect(opened.locator('.run-state')).to_have_text('Stopped: you asked it to stop.')
+        page.wait_for_timeout(600)
+        check('Stop all ends it', not beating())
+        page.set_viewport_size({'width': 1366, 'height': 860})
+        clean('programs')
+
     # ---------------------------------------------------------------- narrow window
     with section('narrow window'):
+        page.get_by_role('link', name='Maps and routes').click()
         page.set_viewport_size({'width': 390, 'height': 780})
         page.wait_for_timeout(300)
         no_overflow('plan step')

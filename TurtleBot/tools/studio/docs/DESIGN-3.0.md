@@ -85,6 +85,8 @@ Dark by default, with a light theme for bright rooms. Keyboard use and a narrow 
 
 - **Stop trip** interrupts the running mission once, waits for it to end, cancels any navigation goal left, and leaves the navigation stack running. It is separate from the E-stop, which stays as it is.
 - **Start trip** uses the same checks as the front-panel menu. The navigation stack is only started with the robot on the dock.
+- **One thing drives at a time:** the bridge refuses a trip while a program, dock or undock is moving the robot, and a
+  moving program while a trip runs or waits for navigation. This holds for both interfaces.
 - **Click to relocate** only sets the position estimate; it never starts motion.
 - The phone page can never send anything to the robot.
 
@@ -125,5 +127,20 @@ The owner left the open points to the builder. Each can be changed.
 | Campus test (assumed, not confirmed) | The lab TurtleBot 4. The computer may not reach it over the campus network, so the front-panel menu stays able to run trips alone | On 2026-11-26 the laptop on the student network could not reach the robot |
 | Connecting and mapping problems (not recorded) | The connection panel names the step that failed and the next thing to try | What went wrong was not written down |
 | Jobs not moved yet | Open in the current interface | Nothing from 2.2.4 is lost while 3.0 is being built |
+
+Choices made while building stage 5 (lessons and programs):
+
+| Point | Choice | Why |
+|---|---|---|
+| Argument fields | `programs.json` gives each argument a type, unit, default, limits and choices, and each program a level. `tests/offline/test_studio_catalog.py` compares them with the programs | Help text is not read at run time |
+| Advanced programs | `drive_test.py`, `motion_test.sh`, `motion_shapes.py`, `more_shapes.py`, `wall_approach.py`, `keep_distance.py`, `campaign.sh`, `motion_common.py` | Long or open-ended motion, or no obstacle stop or dock check (`drive_test.py`) |
+| Beginner mode and the dock | Nothing that moves starts, dry runs included, unless the robot reports it is off the dock | Unknown is not "not docked" |
+| Outside beginner mode | A real run of a program that needs the robot undocked is refused while it is on the dock; a dry run is not | The program would refuse anyway |
+| Saving beginner mode | In Studio's settings, not the browser | The port, and so the browser's storage, can change between starts |
+| Turning it off | Takes effect only once saved. Turning it on takes effect at once | The safer state wins when saving fails |
+| Own files | Treated as moving unless Studio's scan of the code says otherwise; arguments are typed one per line | Nothing is split or guessed |
+| Trip state not known | A program that moves is not started | It could be running |
+| Lesson ticks | Steps 2 and 4 tick only for a run started from this page that ended with code 0 and was not stopped; step 4 never for a dry run. After a reload they tick again only after a new run | A run's kind cannot be told from the robot's list |
+| Focus after a confirmed start | On the run's panel, not a button | Space then stops the robot |
 
 The current interface stays the one Studio opens until 3.0 is complete.

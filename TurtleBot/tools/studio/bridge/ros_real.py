@@ -515,6 +515,9 @@ class RosReal(RosBase):
         done.wait(timeout)
         return True
 
+    def active_actions(self):
+        return list(self._goals)
+
     def cancel_nav_goals(self, timeout=3.0):
         """The mission sends its own goals, so cancel_all_actions (this bridge's goals) does not reach them. An empty
         cancel request means every goal of that action server."""

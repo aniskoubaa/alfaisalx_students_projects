@@ -57,7 +57,6 @@ export const TASKS: readonly Task[] = [
     label: 'Programs and code',
     blurb: 'Run programs, edit code and copy files.',
     links: [
-      { route: '/programs', label: 'Open Programs' },
       { route: '/code', label: 'Code' },
       { route: '/files', label: 'Files' },
     ],

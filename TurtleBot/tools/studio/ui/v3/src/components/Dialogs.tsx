@@ -1,6 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useDialogs } from '../state/dialogs';
 import type { DialogRequest } from '../state/dialogs';
 
@@ -47,12 +47,15 @@ function ConfirmFoot({
 export function Dialogs() {
   const stack = useDialogs((s) => s.stack);
   const close = useDialogs((s) => s.close);
+  const saidYes = useRef<number | undefined>(undefined);
   const top = stack[stack.length - 1];
   if (!top) return null;
   const finish = (ok: boolean) => {
     close(top);
-    if (top.kind === 'confirm') top.resolve(ok);
-    else top.resolve();
+    if (top.kind === 'confirm') {
+      if (ok) saidYes.current = top.uid;
+      top.resolve(ok);
+    } else top.resolve();
   };
   return (
     <div className="dialog-layer">
@@ -64,7 +67,13 @@ export function Dialogs() {
           onInteractOutside={(e) => e.preventDefault()}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
-            if (top.from instanceof HTMLElement) top.from.focus();
+            const yes = saidYes.current === top.uid;
+            const next = yes && top.kind === 'confirm' ? top.after?.() : null;
+            if (next) {
+              next.focus({ preventScroll: true });
+              // A narrow window: bring the run and its Stop button into view. jsdom has no scrollIntoView.
+              next.scrollIntoView?.({ block: 'nearest' });
+            } else if (top.from instanceof HTMLElement) top.from.focus();
           }}
         >
           <header className="dialog-head">

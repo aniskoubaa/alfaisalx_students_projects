@@ -15,6 +15,8 @@ export type DialogRequest = {
       danger?: boolean;
       /** A box that must be ticked before the answer can be yes. */
       check?: string;
+      /** Where the focus goes after a yes, in place of what had it. */
+      after?: () => HTMLElement | null;
       resolve: (ok: boolean) => void;
     }
   | { kind: 'info'; key?: string; danger?: boolean; resolve: () => void }
@@ -46,6 +48,7 @@ export function confirm(opts: {
   confirmLabel: string;
   danger?: boolean;
   check?: string;
+  after?: () => HTMLElement | null;
 }): Promise<boolean> {
   return new Promise((resolve) => {
     useDialogs.getState().open({ kind: 'confirm', ...opts, resolve });

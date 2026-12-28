@@ -114,6 +114,10 @@ class RosBase:
     def cancel_all_actions(self):
         return []
 
+    def active_actions(self):
+        """Names of the dock and undock goals sent from here that have not ended."""
+        return []
+
     def cancel_nav_goals(self, timeout=3.0):
         """Cancel every navigation, dock and undock goal, whoever sent it. True only when each server answered."""
         return False

@@ -10,7 +10,7 @@ Design: [DESIGN-3.0.md](DESIGN-3.0.md). Nothing here has been tried on the real 
 | 2. Plan: maps, draw, check, rehearse, upload | Built 2026-12-28, tested with the simulated robot |
 | 3. Trip: live view, stop, start | Built 2026-12-28, tested with the simulated robot |
 | 4. Record: checklist, history, go / no-go | Built 2026-12-28, tested with the simulated robot |
-| 5. Learn: lessons, beginner mode, forms, plain errors | Not started |
+| 5. Learn: lessons, beginner mode, forms, plain errors | Built 2026-12-28, tested with the simulated robot |
 | 6. Move over the other screens | Not started |
 | 7. Extras: phone page, ghost drive, practice, relocate | Not started |
 | 8. Release 3.0.0 | Not started |
@@ -53,4 +53,11 @@ Not tried on the robot: planning time and memory on the robot's computer, starti
   it keeps running: changing the route is refused and the next trip uses the same navigation.
 - Stage 4: check the past trips list against the robot's own logs on the first real trips. A run refused before it set
   off shows no trip kind.
-- Stages 5 to 8 as above.
+- Stage 5: nothing on these two screens has been tried on the real robot. First try, with a person next to the robot:
+  Learn, step 2 (Run `sensor_report.py`, nothing moves), then step 3 (Undock), then step 4 with **Dry run first**, then
+  **Run**, and press E-stop once while it turns.
+- Stage 5: beginner mode is enforced by the 3.0 interface only. The 2.x interface and the bridge do not follow it.
+- Stage 5: `health_check.py` mentions undocking in its code, so Studio treats it as moving: beginner mode refuses it on
+  the dock, where it is most useful. Telling it apart needs a change in how moving programs are detected.
+- Stage 5: programs run without a shell, so `~` in a typed value such as `--json ~/result.json` is not expanded.
+- Stages 6 to 8 as above.

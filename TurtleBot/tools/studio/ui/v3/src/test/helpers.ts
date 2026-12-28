@@ -1,6 +1,9 @@
 import { StudioClient, setApi } from '../../../src/api';
 import { useMap } from '../map/store';
 import { useDialogs } from '../state/dialogs';
+import { resetPrefs } from '../state/prefs';
+import { resetPrograms } from '../state/programs';
+import { useRuns } from '../state/runs';
 import { useRouteStore } from '../state/routes';
 import { useStore } from '../state/store';
 import { useTripStore } from '../state/trip';
@@ -39,6 +42,9 @@ export function resetStores(): void {
   useDialogs.setState({ stack: [] });
   useRouteStore.getState().reset();
   useTripStore.getState().reset();
+  useRuns.getState().reset();
+  resetPrefs();
+  resetPrograms();
   useMap.getState().clear();
   useMap.setState({ bridgePid: null, mapping: null });
 }
