@@ -70,6 +70,8 @@ class RouteLibrary:
         txt = read_text(os.path.join(p, "route.yaml"), 256 * 1024)
         if txt is not None:
             e["waypoints"] = count_waypoints(txt)
+            e["drawing"] = dict(route_points(txt), **route_map_source(
+                read_text(os.path.join(p, "studio_plan.json"), 4096), read_text(os.path.join(p, "map.yaml"), 4096)))
         return e
 
     def list(self):
@@ -216,6 +218,8 @@ class RouteLibrary:
             for fname, data in (("route.yaml", route.encode("ascii")), ("map.yaml", yaml_map.encode("ascii")),
                                 ("keepout_mask.yaml", mask.encode("ascii")), ("speed_mask.yaml", mask.encode("ascii")),
                                 ("map.pgm", pgm)):
+                if fname == "map.yaml":     # as plan_route.py writes it: which saved map this is a copy of
+                    data = b"# copy of demo_room.yaml made by plan_route.py\n" + data
                 with open(os.path.join(d, fname), "wb") as f:
                     f.write(data)
         write_current(self.dir, "home", True)

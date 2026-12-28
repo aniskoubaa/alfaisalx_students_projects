@@ -312,6 +312,15 @@ export interface RouteEntry {
   missing: string[];
   mtime: number;
   waypoints?: { outbound: number; inbound: number };
+  /** The route's points in map metres, and the saved map it was made on (null: not known). */
+  drawing?: {
+    dock: [number, number] | null;
+    outbound: Array<[number, number]>;
+    inbound: Array<[number, number]>;
+    map: string | null;
+    resolution: number | null;
+    origin: [number, number] | null;
+  };
 }
 export interface RoutesList {
   routes: RouteEntry[];
@@ -354,6 +363,10 @@ export interface TripEvent {
   detail: string;
 }
 export interface TripStateAnswer {
+  /** The leg the running mission is driving ('outbound', 'inbound', ...). */
+  leg?: string | null;
+  /** Where the running mission last reported the robot; age on the robot's clock. */
+  position?: { x: number; y: number; age_s: number } | null;
   mission: TripRunState;
   stack: TripRunState;
   /** A start is waiting for navigation. null: the robot cannot tell. */

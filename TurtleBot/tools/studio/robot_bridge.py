@@ -1183,6 +1183,55 @@ def count_waypoints(text):
     return counts
 
 
+def route_points(text):
+    """{dock:[x,y]|None, outbound:[[x,y]..], inbound:[[x,y]..]} of a route.yaml, by the same line scan."""
+    out = {"dock": None, "outbound": [], "inbound": []}
+    section = None
+    for raw in str(text or "").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if not raw[0].isspace() and not raw.startswith("-"):
+            m = re.match(r"([A-Za-z_][A-Za-z0-9_]*)\s*:", raw)
+            section = m.group(1) if m and m.group(1) in ("outbound", "inbound") else None
+            if not (m and m.group(1) == "dock_pose"):
+                continue
+        xy = re.search(r"\{\s*x:\s*(-?[0-9.]+)\s*,\s*y:\s*(-?[0-9.]+)", line)
+        if not xy:
+            continue
+        try:
+            point = [float(xy.group(1)), float(xy.group(2))]
+        except ValueError:
+            continue
+        if line.startswith("dock_pose"):
+            out["dock"] = point
+        elif section and line.startswith("- {") and len(out[section]) < 200:
+            out[section].append(point)
+    return out
+
+
+def route_map_source(plan_text, map_text):
+    """{map, resolution, origin} of a route folder: the saved map it was made on (from Studio's plan file, else the
+    "copy of" line of its map.yaml; None when neither says) and the grid of the folder's own copy."""
+    name = None
+    try:
+        name = json.loads(plan_text or "").get("map")
+    except (ValueError, AttributeError):
+        pass
+    if not name:
+        m = re.search(r"^# copy of (\S+)\.yaml\b", map_text or "", re.M)
+        name = m.group(1) if m else None
+    res = re.search(r"^resolution:\s*([0-9.]+)", map_text or "", re.M)
+    org = re.search(r"^origin:\s*\[\s*(-?[0-9.]+)\s*,\s*(-?[0-9.]+)", map_text or "", re.M)
+    try:
+        resolution = float(res.group(1)) if res else None
+        origin = [float(org.group(1)), float(org.group(2))] if org else None
+    except ValueError:
+        resolution = origin = None
+    return {"map": name if isinstance(name, str) and valid_map_name(name) else None,
+            "resolution": resolution, "origin": origin}
+
+
 def _is_real_dir(path):
     return os.path.isdir(path) and not os.path.islink(path)
 
@@ -3026,6 +3075,8 @@ class RouteLibrary:
         txt = read_text(os.path.join(p, "route.yaml"), 256 * 1024)
         if txt is not None:
             e["waypoints"] = count_waypoints(txt)
+            e["drawing"] = dict(route_points(txt), **route_map_source(
+                read_text(os.path.join(p, "studio_plan.json"), 4096), read_text(os.path.join(p, "map.yaml"), 4096)))
         return e
 
     def list(self):
@@ -3172,6 +3223,8 @@ class RouteLibrary:
             for fname, data in (("route.yaml", route.encode("ascii")), ("map.yaml", yaml_map.encode("ascii")),
                                 ("keepout_mask.yaml", mask.encode("ascii")), ("speed_mask.yaml", mask.encode("ascii")),
                                 ("map.pgm", pgm)):
+                if fname == "map.yaml":     # as plan_route.py writes it: which saved map this is a copy of
+                    data = b"# copy of demo_room.yaml made by plan_route.py\n" + data
                 with open(os.path.join(d, fname), "wb") as f:
                     f.write(data)
         write_current(self.dir, "home", True)
@@ -3566,6 +3619,9 @@ TRIP_LAUNCHER = "studio-trip-launcher"      # $0 of the shell that waits for the
 TRIP_STOP_WAIT = 15.0                       # s for the mission to end after SIGINT
 TRIP_CANCEL_WAIT = 5.0                      # s for a waiting launcher to end after SIGTERM
 TRIP_EVENTS = 40
+TRIP_TAIL_LINES = 4000                      # how far back the current leg and position are looked for
+TRIP_TAIL_BYTES = 512 * 1024
+TRIP_LEG_OVER = ("leg_end", "alarm", "stopped", "refused")
 TRIP_MIN_BATTERY = 0.3                      # fraction, when the route file does not say
 # $1 start_stack.sh, $2 route folder, $3 delivery_mission.py, $4 "stack" or "nostack", the rest: mission options.
 # The STOP file and other missions are checked again after the stack start: it may have taken a minute, and the
@@ -3630,6 +3686,46 @@ def trip_checks(kind, facts):
         out.append(trip_check("battery", "Battery is charged enough", "ok" if pct >= need else "no",
                               "%.0f %%, at least %.0f %% needed" % (pct, need)))
     return out
+
+
+def trip_log_events(lines):
+    """The lines of a trip log as events; a broken or cut line is left out."""
+    out = []
+    for line in lines:
+        try:
+            d = json.loads(line)
+            out.append({k: str(d.get(k, ""))[:300] for k in ("run", "time", "event", "detail")})
+        except (ValueError, AttributeError):
+            continue
+    return out
+
+
+def trip_progress(events, now):
+    """(leg, position) of the run that wrote the last line. leg: the name of the leg being driven, or None. position:
+    {x, y, age_s} as the mission last reported it, or None. A run that has ended has neither."""
+    if not events:
+        return None, None
+    run = events[-1]["run"]
+    leg = position = None
+    for e in events:
+        if e["run"] != run:
+            continue
+        if e["event"] in ("end", "summary"):
+            return None, None
+        if e["event"] == "leg_start":
+            leg = e["detail"].partition(":")[0].strip() or None
+        elif e["event"] in TRIP_LEG_OVER:
+            leg = None
+        elif e["event"] == "position":
+            position = None
+            try:
+                x, y = (float(v) for v in e["detail"].split())
+                age = now - time.mktime(time.strptime(e["time"], "%Y-%m-%dT%H:%M:%S"))
+            except (ValueError, OverflowError):
+                continue
+            if abs(x) < 1e5 and abs(y) < 1e5 and age > -2.0:
+                position = {"x": x, "y": y, "age_s": round(max(0.0, age), 1)}
+    return leg, position
 
 
 # ---------------------------------------------------------------- the service
@@ -3717,34 +3813,56 @@ class TripService:
         return None if found is None else any("ros2 launch" in c for _, c in found)
 
     # ---- the log of the newest trip
-    def events(self):
-        """The last events of the newest trip log (delivery_<date>_<time>.jsonl)."""
+    def trip_log(self):
+        """(events, time of the last write) of the newest trip log (delivery_<date>_<time>.jsonl). The mission writes
+        to robot_code/logs unless told otherwise; logs/delivery is looked at too."""
         if self.fake:
-            return list(self.fake_events[-TRIP_EVENTS:])
-        try:
-            names = sorted(n for n in os.listdir(self.log_dir)
-                           if n.startswith("delivery_") and n.endswith(".jsonl"))
-        except OSError:
-            return []
-        if not names:
-            return []
-        out = []
-        for line in tail_text_lines(os.path.join(self.log_dir, names[-1]), TRIP_EVENTS):
+            return list(self.fake_events), None
+        found = []
+        for folder in (os.path.dirname(self.log_dir), self.log_dir):
             try:
-                d = json.loads(line)
-                out.append({k: str(d.get(k, ""))[:300] for k in ("run", "time", "event", "detail")})
-            except (ValueError, AttributeError):
+                found += [(n, os.path.join(folder, n)) for n in os.listdir(folder)
+                          if n.startswith("delivery_") and n.endswith(".jsonl")]
+            except OSError:
                 continue
-        return out
+        if not found:
+            return [], None
+        path = max(found)[1]
+        try:
+            written = os.path.getmtime(path)
+        except OSError:
+            written = None
+        return trip_log_events(tail_text_lines(path, TRIP_TAIL_LINES, TRIP_TAIL_BYTES)), written
+
+    def mission_started(self):
+        """When the newest running mission process started (epoch seconds), or None when that cannot be told."""
+        starts = []
+        for pid, _ in self.missions() or []:
+            try:
+                r = subprocess.run(["ps", "-o", "etimes=", "-p", str(pid)], stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=4)
+                starts.append(time.time() - int(r.stdout.decode("ascii", "replace").strip()))
+            except (OSError, ValueError, subprocess.TimeoutExpired):
+                return None
+        return max(starts) if starts else None
 
     def state(self):
         facts = self.facts()
         words = {True: "running", False: "stopped", None: "unknown"}
+        events, written = self.trip_log()
+        leg = position = None
+        if facts["mission"]:
+            # A new mission opens its log late: until then the newest one belongs to an earlier trip.
+            started = None if self.fake else self.mission_started()
+            if self.fake or (started is not None and written is not None and written >= started - 2.0):
+                leg, position = trip_progress(events, time.time())
+            elif started is not None:
+                events = []         # an earlier trip's events must not read as this one's
         return {"mission": words[facts["mission"]], "stack": words[facts["stack"]], "pending": facts["pending"],
                 "docked": facts["docked"], "battery": facts["battery"], "stop_file": facts["stop_file"],
                 "route": facts["route"],
                 "checks": {kind: trip_checks(kind, facts) for kind in TRIP_KINDS},
-                "events": self.events()}
+                "events": events[-TRIP_EVENTS:], "leg": leg, "position": position}
 
     # ---- start
     def start(self, kind, confirm):
@@ -3772,10 +3890,19 @@ class TripService:
                 self.routes.probe.mission = True
                 self.fake_events = [{"run": "fake", "time": time.strftime("%Y-%m-%dT%H:%M:%S"), "event": "start",
                                      "detail": "simulated %s trip" % kind}]
+                self._fake_progress(kind)
                 return {"started": True, "trip": kind, "stack_started": False}
             return self._spawn(kind, facts)
         finally:
             self.lock.release()
+
+    def _fake_progress(self, kind):
+        """The events a mission writes as it sets off: only the way home reports a position."""
+        first = self.fake_events[0]
+        if kind == "home":
+            self.fake_events.append(dict(first, event="position", detail="-0.88 0.67"))
+        self.fake_events.append(dict(first, event="leg_start", detail="%s: 2 of 2 poses, failures 0, holds 0"
+                                     % ("inbound" if kind == "home" else "outbound")))
 
     def _spawn(self, kind, facts):
         mission = os.path.join(self.delivery, "delivery_mission.py")

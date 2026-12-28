@@ -24,6 +24,10 @@ export interface MapOverlays {
   circles?: ReadonlyArray<Point & { r: number }>;
   /** Directions: yaw in radians, counter-clockwise from +x. */
   arrows?: ReadonlyArray<Point & { yaw: number }>;
+  /** A wide band under the lines, for the part being driven. */
+  highlight?: readonly Point[];
+  /** A place the robot was reported at, drawn apart from the live robot. */
+  reported?: Point;
   /** A click or tap on the map, in map metres. Never called for a drag. */
   onMapClick?: (p: Point) => void;
 }
@@ -143,6 +147,8 @@ export function MapView({ overlays, picture: given }: MapViewProps) {
       lines: overlays?.lines,
       circles: overlays?.circles,
       arrows: overlays?.arrows,
+      highlight: overlays?.highlight,
+      reported: overlays?.reported,
     });
   });
 

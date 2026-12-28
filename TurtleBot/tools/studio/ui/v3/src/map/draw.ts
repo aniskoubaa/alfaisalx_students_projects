@@ -16,6 +16,8 @@ export interface Scene {
   lines?: ReadonlyArray<{ a: Point; b: Point }>;
   circles?: ReadonlyArray<Point & { r: number }>;
   arrows?: ReadonlyArray<Point & { yaw: number }>;
+  highlight?: readonly Point[];
+  reported?: Point;
 }
 
 export function drawScene(ctx: CanvasRenderingContext2D, view: View, scene: Scene): void {
@@ -67,11 +69,11 @@ export function drawScene(ctx: CanvasRenderingContext2D, view: View, scene: Scen
     ctx.stroke();
   }
 
-  const line = (path: readonly Point[], dash: number[]) => {
+  const line = (path: readonly Point[], dash: number[], stroke = accent, width = 3) => {
     if (path.length < 2) return;
     ctx.setLineDash(dash);
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = width;
     ctx.beginPath();
     path.forEach((p, i) => {
       const [x, y] = worldToScreen(view, p);
@@ -81,6 +83,10 @@ export function drawScene(ctx: CanvasRenderingContext2D, view: View, scene: Scen
     ctx.stroke();
     ctx.setLineDash([]);
   };
+  // A wide band under the lines marks the leg being driven.
+  ctx.globalAlpha = 0.55;
+  line(scene.highlight ?? [], [], colour('--warn'), 11);
+  ctx.globalAlpha = 1;
   line(scene.path, []);
   line(scene.back ?? [], [8, 6]);
 
@@ -110,6 +116,18 @@ export function drawScene(ctx: CanvasRenderingContext2D, view: View, scene: Scen
     ctx.fillStyle = colour('--on-accent');
     ctx.fillText(p.label ?? String(i + 1), x, y);
   });
+
+  if (scene.reported) {
+    // A hollow dashed ring: a report from the mission, not the live robot.
+    const [x, y] = worldToScreen(view, scene.reported);
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = colour('--danger');
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, y, 15, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
 
   if (scene.robot) {
     const [x, y] = worldToScreen(view, scene.robot);

@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TripCheck, TripStateAnswer } from '../../src/api';
 import { App } from './App';
 import { canStart, freshAnswer, TRIP_STALE_MS, tripLines, tripPhase } from './logic/tripWords';
+import { POSITION_FRESH_S, positionWords, reportedPosition } from './logic/tripWords';
+import { tripOverlays } from './map/tripOverlays';
+import { useRouteStore } from './state/routes';
 import { releaseEstop } from './state/actions';
 import { pollTrip, startFailure, TRIP_POLL_MS, useTripStore } from './state/trip';
 import { useStore } from './state/store';
@@ -126,6 +129,68 @@ describe('trip logic', () => {
       'The robot left the dock.',
     ]);
     expect(lines[0]?.time).toBe('10:11:12');
+  });
+});
+
+const drawing = {
+  dock: [0, 0] as [number, number],
+  outbound: [
+    [1, 0],
+    [2, 1],
+  ] as Array<[number, number]>,
+  inbound: [[1, 1]] as Array<[number, number]>,
+  map: null,
+  resolution: null,
+  origin: null,
+};
+
+describe('the trip on the map', () => {
+  const running = answer({ mission: 'running', position: { x: 1, y: 2, age_s: 3 } });
+
+  it('draws the route and highlights only the leg being driven', () => {
+    const out = tripOverlays(drawing, 'outbound', null);
+    expect(out.points?.map((p) => p.label)).toEqual(['D', '1', 'P', 'R1']);
+    expect(out.highlight).toBe(out.path);
+    const back = tripOverlays(drawing, 'inbound', null);
+    expect(back.highlight).toEqual([
+      { x: 2, y: 1 },
+      { x: 1, y: 1 },
+    ]);
+    expect(tripOverlays(drawing, null, null).highlight).toBeUndefined();
+    expect(tripOverlays(drawing, 'dock_retry', null).highlight).toBeUndefined();
+  });
+
+  it('gives a position its age and never draws an old or unsure one', () => {
+    const fresh = reportedPosition({ answer: running, askedAt: 1000 }, 3000);
+    expect(fresh).toEqual({ x: 1, y: 2, ageS: 5 });
+    expect(tripOverlays(drawing, null, fresh).reported).toEqual({ x: 1, y: 2 });
+    const old = { x: 1, y: 2, ageS: POSITION_FRESH_S + 1 };
+    expect(tripOverlays(drawing, null, old).reported).toBeUndefined();
+    expect(positionWords(old)).toContain('too old to draw');
+    expect(positionWords(null)).toContain('no reported position');
+    expect(reportedPosition({ answer: running, askedAt: 0 }, TRIP_STALE_MS + 1)).toBeNull();
+    const ended = answer({ position: { x: 1, y: 2, age_s: 3 } });
+    expect(reportedPosition({ answer: ended, askedAt: 1000 }, 1000)).toBeNull();
+  });
+
+  it('names the leg and says why the map is missing, leaving the Maps drawing alone', async () => {
+    installApi((c: Call) => {
+      if (c.body.cmd === 'trip_state') return { ok: true, ...running, leg: 'inbound' };
+      if (c.body.cmd === 'routes_list')
+        return { ok: true, current: 'home', routes: [{ name: 'home', drawing }] };
+      return { ok: true };
+    });
+    useRouteStore.getState().setName('mine');
+    render(<App runtime={false} />);
+    act(() => connectedStatus());
+    await tick();
+    await tick(500);
+    const panel = document.querySelector('.panel') as HTMLElement;
+    expect(panel).toHaveTextContent('The map shows the route home.');
+    expect(panel).toHaveTextContent('the way back');
+    expect(panel).toHaveTextContent('which saved map home was made on');
+    expect(panel).toHaveTextContent('where the mission last reported the robot');
+    expect(useRouteStore.getState().draft.name).toBe('mine');
   });
 });
 

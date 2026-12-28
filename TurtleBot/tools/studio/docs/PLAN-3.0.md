@@ -8,7 +8,7 @@ Design: [DESIGN-3.0.md](DESIGN-3.0.md). Nothing here has been tried on the real 
 |---|---|
 | 1. Foundation: shell, look, connect and status, map view, E-stop | Built 2026-12-28, tested with the simulated robot |
 | 2. Plan: maps, draw, check, rehearse, upload | Built 2026-12-28, tested with the simulated robot |
-| 3. Trip: live view, stop, start | Built 2026-12-28, tested with the simulated robot; the route and current leg are not yet drawn on the map |
+| 3. Trip: live view, stop, start | Built 2026-12-28, tested with the simulated robot |
 | 4. Record: checklist, history, go / no-go | Not started |
 | 5. Learn: lessons, beginner mode, forms, plain errors | Not started |
 | 6. Move over the other screens | Not started |
@@ -47,7 +47,8 @@ Not tried on the robot: planning time and memory on the robot's computer, starti
 
 ## Left to do
 
-- Stage 3: draw the route and the current leg on the Deliver map; the robot's position from the mission log.
+- Stage 3, live position: the mission reports its position only at the start of a home trip, so a full trip shows the
+  route and leg but no robot. A regular position event needs a change in `delivery/`.
 - Stage 3: stop the navigation stack after a Studio trip that ends on the dock, as the front-panel menu does. Until then
   it keeps running: changing the route is refused and the next trip uses the same navigation.
 - Stage 4: past trips and what went wrong (the go / no-go list is already on the Deliver screen).

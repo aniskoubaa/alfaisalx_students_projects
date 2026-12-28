@@ -216,22 +216,32 @@ async function loadPicture(entry: MapEntry): Promise<void> {
   picturing = key;
   set({ pictureError: null });
   const gen = generation;
+  const r = await fetchPicture(entry);
+  if (gen !== generation || picturing !== key) {
+    if ('picture' in r) closePicture({ key, picture: r.picture });
+    return;
+  }
+  picturing = '';
+  if (!('picture' in r)) {
+    set({ pictureError: r.error });
+    return;
+  }
+  closePicture(get().saved);
+  set({ saved: { key, picture: r.picture } });
+}
+
+/** The picture of a saved map, placed in map metres. It touches no store. */
+export async function fetchPicture(
+  entry: MapEntry,
+): Promise<{ picture: Picture } | { error: string }> {
   const r = await api().getBlob(
     `/api/maps/preview.png?name=${encodeURIComponent(entry.name)}&max=${PREVIEW_PX}`,
     { timeoutMs: 40_000 },
   );
-  const stale = () => gen !== generation || picturing !== key;
-  if (stale()) return;
   const bitmap = r.ok ? await decodePicture(r.blob) : null;
-  if (stale()) {
-    bitmap?.close();
-    return;
-  }
-  picturing = '';
   if (!bitmap) {
     const why = r.ok ? 'This window could not read the picture.' : r.error;
-    set({ pictureError: `Could not load the picture of ${entry.name}. ${why}` });
-    return;
+    return { error: `Could not load the picture of ${entry.name}. ${why}` };
   }
   /* The robot keeps every stride-th cell, counted from the top left of the map. */
   const stride = Math.max(1, Math.ceil(Math.max(entry.width, entry.height) / PREVIEW_PX));
@@ -239,19 +249,15 @@ async function loadPicture(entry: MapEntry): Promise<void> {
   const height = Math.ceil(entry.height / stride);
   const top = entry.origin[1] + entry.height * entry.resolution;
   const resolution = entry.resolution * stride;
-  closePicture(get().saved);
-  set({
-    saved: {
-      key,
-      picture: {
-        source: bitmap.source,
-        width,
-        height,
-        resolution,
-        origin: { x: entry.origin[0], y: top - height * resolution },
-      },
+  return {
+    picture: {
+      source: bitmap.source,
+      width,
+      height,
+      resolution,
+      origin: { x: entry.origin[0], y: top - height * resolution },
     },
-  });
+  };
 }
 
 export async function loadRoutes(): Promise<void> {

@@ -42,6 +42,41 @@ export const CHECK_WORDS: Record<TripCheck['state'], string> = {
   unknown: 'Unknown',
 };
 
+/** A reported position older than this is not drawn: the robot has driven on. */
+export const POSITION_FRESH_S = 10;
+
+export interface Reported {
+  x: number;
+  y: number;
+  ageS: number;
+}
+
+/** Where the running trip last reported the robot, with its age now; null when it has not. */
+export function reportedPosition(t: TripKnowledge, now: number): Reported | null {
+  const a = freshAnswer(t, now);
+  if (!a?.position || tripPhase(a) !== 'running') return null;
+  const ageS = a.position.age_s + Math.max(0, now - t.askedAt) / 1000;
+  return { x: a.position.x, y: a.position.y, ageS };
+}
+
+export const LEG_WORDS: Record<string, string> = {
+  outbound: 'Highlighted on the map: the way out.',
+  inbound: 'Highlighted on the map: the way back.',
+  dock_retry: 'The robot is driving closer to the dock.',
+};
+
+export const legWords = (leg: string | null | undefined): string =>
+  (leg && LEG_WORDS[leg]) || 'Studio has no current leg from the mission.';
+
+export function positionWords(p: Reported | null): string {
+  if (!p) return 'Studio has no reported position for this trip, so the robot is not drawn.';
+  const s = Math.round(p.ageS);
+  const ago = s < 120 ? `${s} s` : `${Math.round(s / 60)} min`;
+  return p.ageS <= POSITION_FRESH_S
+    ? `The ring marks where the mission last reported the robot, ${ago} ago. It is not a live position.`
+    : `The mission last reported the robot's position ${ago} ago. That is too old to draw.`;
+}
+
 /** A go only with a fresh, idle answer whose list is there and every line of it is ok. */
 export function canStart(a: TripStateAnswer | null, kind: TripKind): boolean {
   const checks = a?.checks?.[kind];

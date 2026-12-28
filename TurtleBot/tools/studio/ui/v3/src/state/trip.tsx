@@ -19,6 +19,8 @@ interface Data {
   kind: TripKind;
   answer: TripStateAnswer | null;
   askedAt: number;
+  /** The selected route as last told. It stays through a start or stop, so the map does not jump. */
+  route: string | null;
   starting: boolean;
   stopping: boolean;
   startError: string | null;
@@ -38,6 +40,7 @@ const data = (): Data => ({
   kind: 'full',
   answer: null,
   askedAt: 0,
+  route: null,
   starting: false,
   stopping: false,
   startError: null,
@@ -55,7 +58,7 @@ export const useTripStore = create<State>()((set) => ({
   setKind: (kind) => set({ kind, startError: null }),
   forget: () => {
     epoch++;
-    set({ answer: null, askedAt: 0 });
+    set({ answer: null, askedAt: 0, route: null });
   },
   reset: () => {
     epoch++;
@@ -80,7 +83,12 @@ export async function pollTrip(): Promise<void> {
     if (!r.ok) set({ answer: null, askedAt: 0 });
     else {
       // The words of an old stop do not belong beside a trip that runs or starts.
-      set({ answer: r, askedAt, ...(tripPhase(r) === 'idle' ? {} : { stopNote: null }) });
+      set({
+        answer: r,
+        askedAt,
+        route: r.route,
+        ...(tripPhase(r) === 'idle' ? {} : { stopNote: null }),
+      });
     }
   } finally {
     polling = false;
@@ -142,9 +150,7 @@ export async function startTrip(): Promise<void> {
   // Only the robot's own refusal says nothing started; a time limit or a lost connection does not.
   const error = r.ok ? null : startFailure(r.error);
   set({ starting: false, answer: null, askedAt: 0, startError: error });
-  useStore
-    .getState()
-    .note(r.ok ? 'info' : 'bad', error ?? 'The robot accepted the start.');
+  useStore.getState().note(r.ok ? 'info' : 'bad', error ?? 'The robot accepted the start.');
 }
 
 export async function stopTrip(): Promise<void> {

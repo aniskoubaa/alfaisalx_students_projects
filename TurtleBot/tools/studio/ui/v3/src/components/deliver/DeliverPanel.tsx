@@ -3,6 +3,8 @@ import { useEffect } from 'react';
 import type { TripKind } from '../../../../src/api';
 import { CHECK_WORDS, freshAnswer, KIND_WORDS, PHASE_WORDS } from '../../logic/tripWords';
 import { tripLines, tripPhase } from '../../logic/tripWords';
+import { legWords, positionWords, reportedPosition } from '../../logic/tripWords';
+import { useTripMapStore } from '../../map/tripOverlays';
 import { useNow } from '../../logic/useNow';
 import { useStore } from '../../state/store';
 import { pollTrip, readyToStart, startTrip, stopTrip } from '../../state/trip';
@@ -41,6 +43,7 @@ export function DeliverPanel() {
   const at = Math.max(now, trip.askedAt);
   const answer = connected ? freshAnswer(trip, at) : null;
   const phase = tripPhase(answer);
+  const drawn = useTripMapStore();
   const busy = trip.starting || trip.stopping;
   const checks = answer?.checks?.[trip.kind] ?? [];
   const lines = tripLines(answer?.events ?? []);
@@ -81,6 +84,22 @@ export function DeliverPanel() {
         <p className="stale" role="alert">
           {trip.startError}
         </p>
+      ) : null}
+
+      {drawn.why ? <p className="stale">{drawn.why}</p> : null}
+      {drawn.drawing && connected ? (
+        <div className="muted trip-map-words">
+          <p>
+            The map shows the route {drawn.route}. Its lines join the route&apos;s points; they are
+            not the exact path the robot drives.
+          </p>
+          {phase === 'running' ? (
+            <>
+              <p>{legWords(answer?.leg)}</p>
+              <p>{positionWords(reportedPosition(trip, at))}</p>
+            </>
+          ) : null}
+        </div>
       ) : null}
 
       {offerStart ? (

@@ -242,6 +242,55 @@ def count_waypoints(text):
     return counts
 
 
+def route_points(text):
+    """{dock:[x,y]|None, outbound:[[x,y]..], inbound:[[x,y]..]} of a route.yaml, by the same line scan."""
+    out = {"dock": None, "outbound": [], "inbound": []}
+    section = None
+    for raw in str(text or "").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if not raw[0].isspace() and not raw.startswith("-"):
+            m = re.match(r"([A-Za-z_][A-Za-z0-9_]*)\s*:", raw)
+            section = m.group(1) if m and m.group(1) in ("outbound", "inbound") else None
+            if not (m and m.group(1) == "dock_pose"):
+                continue
+        xy = re.search(r"\{\s*x:\s*(-?[0-9.]+)\s*,\s*y:\s*(-?[0-9.]+)", line)
+        if not xy:
+            continue
+        try:
+            point = [float(xy.group(1)), float(xy.group(2))]
+        except ValueError:
+            continue
+        if line.startswith("dock_pose"):
+            out["dock"] = point
+        elif section and line.startswith("- {") and len(out[section]) < 200:
+            out[section].append(point)
+    return out
+
+
+def route_map_source(plan_text, map_text):
+    """{map, resolution, origin} of a route folder: the saved map it was made on (from Studio's plan file, else the
+    "copy of" line of its map.yaml; None when neither says) and the grid of the folder's own copy."""
+    name = None
+    try:
+        name = json.loads(plan_text or "").get("map")
+    except (ValueError, AttributeError):
+        pass
+    if not name:
+        m = re.search(r"^# copy of (\S+)\.yaml\b", map_text or "", re.M)
+        name = m.group(1) if m else None
+    res = re.search(r"^resolution:\s*([0-9.]+)", map_text or "", re.M)
+    org = re.search(r"^origin:\s*\[\s*(-?[0-9.]+)\s*,\s*(-?[0-9.]+)", map_text or "", re.M)
+    try:
+        resolution = float(res.group(1)) if res else None
+        origin = [float(org.group(1)), float(org.group(2))] if org else None
+    except ValueError:
+        resolution = origin = None
+    return {"map": name if isinstance(name, str) and valid_map_name(name) else None,
+            "resolution": resolution, "origin": origin}
+
+
 def _is_real_dir(path):
     return os.path.isdir(path) and not os.path.islink(path)
 

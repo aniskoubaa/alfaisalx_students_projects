@@ -134,6 +134,11 @@ def part_b():
         check('a confirmed full trip starts', r.get('ok') and r['started'] is True, str(r))
         s = b.send('trip_state')
         check('while it runs the state says so, with the events', s['mission'] == 'running' and s['events'][0]['event'] == 'start')
+        check('fake: the way out is the current leg, with no position', s['leg'] == 'outbound' and s['position'] is None,
+              str((s['leg'], s['position'])))
+        route = [r for r in b.send('routes_list')['routes'] if r['name'] == 'home'][0]['drawing']
+        check('fake: the route has points and names its saved map',
+              route['map'] == 'demo_room' and len(route['outbound']) == 2 and route['dock'], str(route))
         r = b.send('trip_start', trip='full', confirm=True)
         check('a second start is refused while one runs', not r['ok'] and 'running' in r['error'], str(r)[:200])
         r = b.send('trip_stop')
@@ -152,6 +157,66 @@ def part_b():
         check('a low battery refuses the start', not r['ok'] and 'battery' in r['error'].lower(), str(r)[:300])
     finally:
         b.close()
+
+
+def part_progress():
+    """Current leg, reported position and the route's points."""
+    now = time.mktime(time.strptime('2026-12-28T10:00:30', '%Y-%m-%dT%H:%M:%S'))
+
+    def line(event, detail='', run='r1', at='10:00:00'):
+        return json.dumps({'run': run, 'time': '2026-12-28T' + at, 'event': event, 'detail': detail})
+
+    def progress(*lines):
+        return mod.trip_progress(mod.trip_log_events(lines), now)
+
+    leg_start = line('leg_start', 'inbound: 2 of 2 poses, failures 0, holds 0')
+    here = line('position', '1.25 -0.50')
+    leg, pos = progress(here, leg_start, '{"run": "r1", "ti', '[1]', '')
+    check('leg and position from the log, broken lines left out',
+          leg == 'inbound' and pos == {'x': 1.25, 'y': -0.5, 'age_s': 30.0}, str((leg, pos)))
+    check('an ended leg is not current', progress(leg_start, line('leg_end', 'inbound: succeeded'))[0] is None)
+    check('an alarm ends the leg without leg_end', progress(leg_start, line('alarm', 'Blocked'))[0] is None)
+    check('a finished run has neither', progress(here, leg_start, line('end', 'x')) == (None, None))
+    check('another run gives nothing', progress(here, leg_start, line('start', run='r2')) == (None, None))
+    check('a position that cannot be read is not shown',
+          progress(here, line('position', 'nan nan'))[1] is None
+          and progress(line('position', '1 2', at='later'))[1] is None
+          and progress(line('position', '1 2', at='10:05:00'))[1] is None)
+
+    w = World()
+    svc, _, home = real_service(w)
+    logs = os.path.join(home, 'robot_code', 'logs')       # where the mission writes by default
+    os.makedirs(logs)
+    stamp = time.strftime('%Y-%m-%dT%H:%M:%S')
+    path = os.path.join(logs, 'delivery_20261228_100000.jsonl')
+    with open(path, 'w', encoding='utf-8') as f:
+        for event, detail in [('leg_start', 'outbound: 1 of 1 poses'), ('position', '1.00 2.00')] + [('chime', 'x' * 200)] * 300:
+            f.write(json.dumps({'run': 'r1', 'time': stamp, 'event': event, 'detail': detail}) + '\n')
+    s = svc.state()
+    check('the log is found where the mission writes it', len(s['events']) == 40, str(len(s['events'])))
+    check('no mission: no leg and no position', s['leg'] is None and s['position'] is None)
+    w.procs = {101: 'python3 /d/delivery_mission.py --route r --yes'}
+    svc.mission_started = lambda: time.time() - 60
+    s = svc.state()
+    check('leg and position are found behind the last events',
+          s['leg'] == 'outbound' and s['position'] and s['position']['x'] == 1.0, str((s['leg'], s['position'])))
+    svc.mission_started = lambda: time.time() + 60
+    s = svc.state()
+    check('a log older than the running mission is not this trip',
+          s['leg'] is None and s['position'] is None and s['events'] == [])
+    svc.mission_started = lambda: None
+    check('a start time that cannot be told shows nothing', svc.state()['leg'] is None)
+
+    text = ('map: "map.yaml"\ndock_pose: {x: 0.05, y: -1.5, yaw: 0}\noutbound:   # last is pickup\n'
+            '  - {x: 1, y: 2, yaw: 0}\n  - {x: broken}\ninbound:\n  - {x: -3.5, y: 4, yaw: 0}\nsettings:\n  a: 1\n')
+    check('route points', mod.route_points(text) == {'dock': [0.05, -1.5], 'outbound': [[1.0, 2.0]],
+                                                     'inbound': [[-3.5, 4.0]]}, str(mod.route_points(text)))
+    grid = 'resolution: 0.05\norigin: [-1.000, -2.000, 0.0]\n'
+    got = mod.route_map_source('', '# copy of hall.yaml made by plan_route.py\n' + grid)
+    check('the saved map is told by the copy line', got == {'map': 'hall', 'resolution': 0.05, 'origin': [-1.0, -2.0]}, str(got))
+    check('the plan file of Studio comes first', mod.route_map_source('{"map": "lab"}', '# copy of hall.yaml')['map'] == 'lab')
+    check('an unknown or bad map name is not guessed',
+          mod.route_map_source('[', grid)['map'] is None and mod.route_map_source('{"map": "../x"}', '')['map'] is None)
 
 
 # ---------------------------------------------------------------- C. the real start and stop code, processes made up
@@ -363,6 +428,7 @@ def part_d():
 
 try:
     part_b()
+    part_progress()
     part_c()
     part_d()
 finally:
