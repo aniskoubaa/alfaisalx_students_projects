@@ -1,31 +1,30 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useRef } from 'react';
 import { Banners } from './components/Banners';
 import { Dialogs } from './components/Dialogs';
 import { EStopKeys } from './components/EStop';
+import { useCloseGuard, useGuardedHash } from './components/LeaveGuard';
 import { Rail } from './components/Rail';
 import { TaskPanel } from './components/TaskPanel';
 import { Timeline } from './components/Timeline';
 import { TopBar } from './components/TopBar';
-import { taskFromHash } from './logic/tasks';
+import { taskFromHash, viewFromHash } from './logic/tasks';
 import { MapStage } from './map/MapStage';
 import { useStreams } from './map/useStreams';
 import { useDialogs } from './state/dialogs';
 import { startRuntime } from './state/runtime';
 import { useStore } from './state/store';
 
-function subscribeHash(cb: () => void): () => void {
-  window.addEventListener('hashchange', cb);
-  return () => window.removeEventListener('hashchange', cb);
-}
-
 export function App({ runtime = true }: { runtime?: boolean }) {
   const stopped = useStore((s) => s.stopped);
-  const task = taskFromHash(useSyncExternalStore(subscribeHash, () => window.location.hash));
+  const hash = useGuardedHash();
+  const task = taskFromHash(hash);
+  const view = viewFromHash(hash);
   const asking = useDialogs((s) => s.stack.length > 0);
   const content = useRef<HTMLDivElement>(null);
 
   useEffect(() => (runtime ? startRuntime() : undefined), [runtime]);
   useStreams();
+  useCloseGuard();
 
   // While a question is open, only it and the top bar can be used.
   useEffect(() => {
@@ -52,9 +51,10 @@ export function App({ runtime = true }: { runtime?: boolean }) {
           <Banners />
           <div className="workspace">
             <Rail current={task} />
-            <main>
+            {/* Code, files and the menu need more room than the other screens. */}
+            <main className={view ? 'wide' : undefined}>
               <MapStage task={task} />
-              <TaskPanel task={task} />
+              <TaskPanel task={task} view={view} />
             </main>
             <Timeline />
           </div>

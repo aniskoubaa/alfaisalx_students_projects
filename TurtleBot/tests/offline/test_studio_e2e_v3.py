@@ -5,7 +5,8 @@ It starts `studio.py --fake --no-browser --stay-open` with a NEW temporary STUDI
 (STUDIO_BRIDGE_HOME), then: connects, stops by Space, Escape and the button (also with a dialog open), releases with a
 confirmation, draws a route on the fake robot's saved map, plans, rehearses and saves it, makes it the current route, starts and stops
 a simulated delivery trip, takes the lessons, drives by keys and stick, docks and undocks, and runs programs (small stand-ins in the fake robot home: one that works, one
-that fails, one that "moves" and writes a heartbeat file until it is stopped), and checks a narrow window. Planning runs the
+that fails, one that "moves" and writes a heartbeat file until it is stopped), edits, saves and runs a file in the code
+editor, copies files between a temporary folder and the fake robot, changes the robot menu, and checks a narrow window. Planning runs the
 repository's delivery tools (PyYAML needed). No robot, no ROS, nothing outside
 the temporary folder is touched.
 
@@ -952,6 +953,214 @@ def steps(page):
         stop_with_question_open('Escape', lambda: button('Use the route home').click(), 'Use the route home?', 'route_set_current')
         release()
         clean('narrow')
+
+
+    # ---------------------------------------------------------------- code, files and the robot menu
+    code_dir = os.path.join(ROBOT, 'robot_code')
+    local_dir = os.path.join(TMP, 'local')
+    demo = os.path.join(code_dir, 'my_demo.py')
+
+    def disk(path):
+        try:
+            with open(path, encoding='utf-8') as f:
+                return f.read()
+        except OSError:
+            return None
+
+    def write(path, text):
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(text)
+
+    def tasks():
+        return page.get_by_role('navigation', name='Tasks')
+
+    def tab(name):
+        return page.locator('.panel .step-tabs').get_by_role('link', name=name, exact=True)
+
+    def editor(name):
+        return page.get_by_role('textbox', name='Code of ' + name)
+
+    def type_code(name, text):
+        editor(name).click()
+        page.keyboard.press('Control+a')
+        page.keyboard.insert_text(text)
+
+    write(demo, "print('first', flush=True)\n")
+    with section('Code: open, edit, save and the overwrite question'):
+        page.set_viewport_size({'width': 1366, 'height': 860})
+        check('beginner mode off for the editor', api('POST', '/api/settings', {'beginner': False}).get('ok') is True)
+        tasks().get_by_role('link', name='Programs and code').click()
+        tab('Code').click()
+        page.locator('.file-list').get_by_role('button', name='my_demo.py', exact=True).click()
+        expect(editor('my_demo.py')).to_contain_text('first')
+        type_code('my_demo.py', "print('second', flush=True)\n")
+        expect(page.locator('.editor-head')).to_contain_text('Unsaved changes')
+        check('an edit is not on the robot until saved', 'first' in disk(demo))
+        page.keyboard.press('Control+s')
+        expect(page.locator('.editor-head')).to_contain_text('Saved to the robot at')
+        check('Ctrl+S saves to the robot and keeps the old file', 'second' in disk(demo) and 'first' in (disk(demo + '.bak') or ''))
+        write(demo, "print('changed by someone else', flush=True)\n")
+        type_code('my_demo.py', "print('third', flush=True)\n")
+        button('Save to robot').click()
+        d = dialog('This file changed on the robot')
+        expect(d).to_be_visible()
+        uncovered('overwrite question')
+        axe('overwrite question')
+        d.get_by_role('button', name='Cancel').click()
+        expect(page.locator('.editor-head')).to_contain_text('Not saved')
+        check('Cancel writes nothing over the other change', 'someone else' in disk(demo))
+        button('Save to robot').click()
+        dialog('This file changed on the robot').get_by_role('button', name='Save anyway').click()
+        expect(page.locator('.editor-head')).to_contain_text('Saved to the robot at')
+        check('Save anyway writes it and keeps the newer copy as .bak',
+              'third' in disk(demo) and 'someone else' in (disk(demo + '.bak') or ''))
+        shot('code')
+        axe('code editor')
+        uncovered('code editor')
+        clean('code save')
+
+    with section('Code: keys in the editor and leaving with unsaved changes'):
+        editor('my_demo.py').click()
+        page.keyboard.press('Control+End')
+        before = stops()
+        page.keyboard.press('Space')
+        page.keyboard.press('Escape')
+        page.wait_for_timeout(300)
+        check('Space and Escape in the editor do not stop', stops() == before)
+        stops_by('Ctrl+Shift+E inside the editor', lambda: page.keyboard.press('Control+Shift+E'))
+        close_estop_result()
+        release()
+        tasks().get_by_role('link', name='Drive').click()
+        d = dialog('Leave without saving?')
+        expect(d).to_contain_text('my_demo.py')
+        uncovered('leave question')
+        d.get_by_role('button', name='Cancel').click()
+        expect(editor('my_demo.py')).to_be_visible()
+        expect(page).to_have_url(re.compile('#/code/edit$'))
+        check('Cancel stays in the editor', True)
+        stop_with_question_open('button', lambda: tab('Files').click(), 'Leave without saving?', 'write_file')
+        release()
+        expect(editor('my_demo.py')).to_be_visible()
+        check('after the e-stop the editor is still there with the text', 'third' in editor('my_demo.py').inner_text())
+        button('Revert').click()
+        dialog('Throw away your changes?').get_by_role('button', name='Revert').click()
+        expect(page.locator('.editor-head')).not_to_contain_text('Unsaved changes')
+        clean('code keys')
+
+    with section('Code: run from the editor'):
+        type_code('my_demo.py', "print('run from the editor', flush=True)\n")
+        button('Save and run').click()
+        out = page.get_by_role('region', name='Output')
+        expect(out.locator('pre')).to_contain_text('run from the editor')
+        expect(out).to_contain_text('Finished.')
+        check('Save and run saves first, then runs', 'run from the editor' in disk(demo))
+        if os.path.exists(BEAT):
+            os.remove(BEAT)
+        page.locator('.file-list').get_by_role('button', name='shape_spin.py', exact=True).click()
+        expect(editor('shape_spin.py')).to_be_visible()
+        done = len(runs_of('shape_spin.py'))
+        button('Save and run').click()
+        answer_question(spin_title, 'Run')
+        check('the moving program starts after the question', wait_beat() and len(runs_of('shape_spin.py')) == done + 1)
+        focused = page.evaluate('document.activeElement && document.activeElement.className')
+        check('the focus is on the output, where Space stops', focused == 'run-panel', str(focused))
+        stops_by('Space after a start from the editor', lambda: page.keyboard.press('Space'))
+        check('and the program stopped', not beating())
+        close_estop_result()
+        release()
+        clean('code run')
+
+    with section('Files: compare, upload and the delete question'):
+        os.makedirs(local_dir, exist_ok=True)
+        write(os.path.join(local_dir, 'up_me.py'), "print('uploaded')\n")
+        tab('Files').click()
+        field('Folder on this computer').fill(local_dir)
+        button('Use these folders').click()
+        table = page.get_by_role('table', name='Files on this computer and on the robot')
+
+        def compared(name):
+            return table.locator('tbody tr').filter(
+                has=page.get_by_role('radio', name='Select %s for Sync and run' % name, exact=True))
+        expect(compared('up_me.py')).to_contain_text('New (only here)')
+        expect(compared('my_demo.py')).to_contain_text('Robot only')
+        button('Preview upload (dry run)').click()
+        last = page.get_by_role('region', name='Last transfer')
+        expect(last).to_contain_text('Preview, nothing changed')
+        check('a preview copies nothing', not os.path.exists(os.path.join(code_dir, 'up_me.py')))
+        box = page.get_by_role('checkbox', name=re.compile('also delete files'))
+        box.check()
+        button('Upload changes').click()
+        d = dialog(re.compile(r'Delete \d+ files on the robot\?'))
+        expect(d).to_contain_text('my_demo.py')
+        uncovered('delete question')
+        axe('delete question')
+        d.get_by_role('button', name='Cancel').click()
+        check('Cancel copies and deletes nothing', os.path.exists(demo) and not os.path.exists(os.path.join(code_dir, 'up_me.py')))
+        box.uncheck()
+        button('Upload changes').click()
+        expect(last).to_contain_text('Done')
+        check('the file is on the robot and nothing was deleted',
+              'uploaded' in (disk(os.path.join(code_dir, 'up_me.py')) or '') and os.path.exists(demo))
+        expect(compared('up_me.py')).to_contain_text('Same')
+        shot('files')
+        axe('files')
+        clean('files')
+
+    menu_file = os.path.join(code_dir, 'menu', 'menu.yaml')
+    with section('Robot menu: change, save and leave'):
+        tasks().get_by_role('link', name='Robot', exact=True).click()
+        tab('Robot menu').click()
+        expect(page.locator('.panel')).to_contain_text('The robot shows the standard menu.')
+        page.get_by_role('switch', name='Show Help on the robot').uncheck()
+        expect(page.locator('.panel')).to_contain_text('Not saved yet')
+        tasks().get_by_role('link', name='Deliver').click()
+        dialog('Leave without saving?').get_by_role('button', name='Cancel').click()
+        expect(page).to_have_url(re.compile('#/robot/menu$'))
+        button('Save to the robot').click()
+        d = dialog('Save the menu to the robot?')
+        expect(d).to_contain_text('menu.yaml.bak')
+        uncovered('menu save question')
+        check('nothing is written before the yes', not os.path.exists(menu_file))
+        d.get_by_role('button', name='Save to the robot').click()
+        expect(page.locator('.banners')).to_contain_text('The menu is saved on the robot.')
+        check('the robot has the changed menu', 'hide: [help]' in (disk(menu_file) or ''))
+        check('the save sent confirm:true', [b.get('confirm') for b in sent('menu_put')] == [True])
+        shot('menu')
+        axe('robot menu')
+        uncovered('robot menu')
+        clean('robot menu')
+
+    with section('Code, files and menu: narrow window'):
+        page.set_viewport_size({'width': 390, 'height': 780})
+        page.wait_for_timeout(300)
+        no_overflow('menu')
+        uncovered('menu, narrow')
+        page.get_by_role('button', name='Add entry').click()
+        no_overflow('menu entry form')
+        page.get_by_role('button', name='Cancel', exact=True).click()
+        tasks().get_by_role('link', name='Programs and code').click()
+        tab('Code').click()
+        page.locator('.file-list').get_by_role('button', name='my_demo.py', exact=True).click()
+        expect(editor('my_demo.py')).to_be_visible()
+        no_overflow('code')
+        button('Save to robot').scroll_into_view_if_needed()
+        uncovered('code, narrow')
+        shot('code-narrow')
+        write(demo, "print('newer', flush=True)\n")
+        type_code('my_demo.py', "print('mine', flush=True)\n")
+        button('Save to robot').click()
+        expect(dialog('This file changed on the robot')).to_be_visible()
+        uncovered('code, narrow, overwrite question')
+        no_overflow('code, narrow, overwrite question')
+        dialog('This file changed on the robot').get_by_role('button', name='Save anyway').click()
+        expect(page.locator('.editor-head')).to_contain_text('Saved to the robot at')
+        tab('Files').click()
+        expect(page.get_by_role('table', name='Files on this computer and on the robot')).to_be_visible()
+        no_overflow('files')
+        uncovered('files, narrow')
+        shot('files-narrow')
+        page.set_viewport_size({'width': 1366, 'height': 860})
+        clean('new screens, narrow')
 
 
 try:

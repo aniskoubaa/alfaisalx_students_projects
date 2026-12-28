@@ -12,7 +12,7 @@ Design: [DESIGN-3.0.md](DESIGN-3.0.md). Nothing here has been tried on the real 
 | 4. Record: checklist, history, go / no-go | Built 2026-12-28, tested with the simulated robot |
 | 5. Learn: lessons, beginner mode, forms, plain errors | Built 2026-12-28, tested with the simulated robot |
 | 6a. Move over: Drive | Built 2026-12-28, tested with the simulated robot |
-| 6b. Move over: code, files, robot menu | Not started |
+| 6b. Move over: code, files, robot menu | Built 2026-12-28, tested with the simulated robot |
 | 6c. Move over: logs, topics, charts, Wi-Fi, settings, setup | Not started |
 | 7. Extras: phone page, ghost drive, practice, relocate | Not started |
 | 8. Release 3.0.0 | Not started |
@@ -72,4 +72,16 @@ Not tried on the robot: planning time and memory on the robot's computer, starti
 - Stage 6a: the 0.15 m/s beginner limit is enforced by the 3.0 interface only; Studio and the bridge allow the saved
   limit. Outside beginner mode the limits are those of the current interface (up to 0.30 m/s and 1.2 rad/s).
 - Stage 6a: the readouts and charts stay in the current interface.
-- Stages 6b to 8 as above.
+- Stage 6b: nothing on the Code, Files and Robot menu screens has been tried on the real robot. First try, with a
+  person next to the robot: open a file in **Code**, change a comment, **Save to robot**; in **Files**, **Preview upload**
+  before **Upload changes**; in **Robot menu**, hide Help, save, look at the robot's screen, then show it again.
+- Stage 6b: **Open in VS Code** has only been tested with pretend answers (no VS Code, no real ssh config). The folder
+  window behind **Browse** has not been tried from the 3.0 screen.
+- Stage 6b: menu entries with the robot's real checker over Wi-Fi, and copying a large folder, have not been tried.
+- Stage 6b: the menu is not compared with the robot's file again just before saving, only after a new connection (as in
+  the current interface; the robot keeps `menu.yaml.bak`).
+- Stage 6b: with **delete** ticked, a file that appears in the robot's folder between the list shown and the upload is
+  deleted without having been listed (as in the current interface; needs a change in `desktop/file_sync.py`). A real
+  delete has not been run end to end: the browser test only cancels it.
+- Stage 6b: the programs list has no **Edit** button that opens a file in the editor.
+- Stages 6c to 8 as above.

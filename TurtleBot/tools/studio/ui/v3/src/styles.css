@@ -152,6 +152,12 @@ input {
   color: var(--ink);
   font: inherit;
 }
+input[type='checkbox'],
+input[type='radio'] {
+  width: auto;
+  min-height: 0;
+  margin: 0;
+}
 
 /* ---------- shell ---------- */
 .app {
@@ -566,6 +572,7 @@ h4 {
   font-size: 13px;
 }
 .step-tabs [aria-current='step'],
+.step-tabs [aria-current='page'],
 .pick [aria-pressed='true'] {
   border-color: var(--accent);
   box-shadow: inset 0 -3px 0 var(--accent);
@@ -936,4 +943,161 @@ textarea {
   border: 0;
   background: transparent;
   accent-color: var(--accent);
+}
+
+/* ---------- code, files and the robot menu ---------- */
+@media (min-width: 901px) {
+  main.wide {
+    grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr);
+  }
+}
+.check,
+.pick-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+summary {
+  cursor: pointer;
+}
+.notes {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+  list-style: disc;
+  overflow-wrap: anywhere;
+}
+ol.notes {
+  list-style: decimal;
+}
+code {
+  font-family: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+}
+.code-view,
+.code-cols,
+.file-col,
+.editor-col,
+.files-view,
+.folders,
+.menu-view,
+.sheet,
+.run-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+.sheet {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+@media (min-width: 1200px) {
+  .code-cols {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+}
+.file-list {
+  display: grid;
+  gap: 4px;
+  max-height: 40vh;
+  overflow: auto;
+  padding: 3px;
+}
+.file-list li,
+.menu-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.file-list .program {
+  flex: 1;
+  min-width: 0;
+}
+.file-list [aria-current='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+.editor-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  overflow-wrap: anywhere;
+}
+/* The editor is the current interface's; these are the names of its colours. */
+.editor-box {
+  --surface-2: var(--raised);
+  --signal: var(--accent);
+  --font-mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+  --code-keyword: #c3a6ff;
+  --code-string: #8fd694;
+  --code-number: #f2b56b;
+  --code-comment: #9aa5b3;
+  --code-function: #86bbff;
+  --code-type: #6fd3d3;
+  --code-invalid: var(--danger);
+  height: clamp(260px, 46vh, 720px);
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+}
+:root[data-theme='light'] .editor-box {
+  --code-keyword: #6b2fb3;
+  --code-string: #146b2e;
+  --code-number: #8a4500;
+  --code-comment: #55606e;
+  --code-function: #1a4fb8;
+  --code-type: #0b6470;
+}
+.code-editor {
+  height: 100%;
+  min-width: 0;
+}
+.code-editor .cm-panels input[type='text'],
+.code-editor .cm-panels input:not([type]) {
+  width: auto;
+  min-height: 30px;
+}
+.menu-list {
+  display: grid;
+  gap: 4px;
+}
+.menu-entry {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.menu-screen {
+  padding: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--bg);
+  white-space: pre;
+  overflow: auto;
+}
+.table-box {
+  max-height: 360px;
+}
+.files-view .scenarios :is(th, td):last-child {
+  white-space: normal;
+}
+.folders .row {
+  flex-wrap: nowrap;
+}
+.folders .row input {
+  flex: 1;
+  min-width: 0;
 }

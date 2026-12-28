@@ -23,10 +23,7 @@ export const TASKS: readonly Task[] = [
     id: 'deliver',
     label: 'Deliver',
     blurb: 'Delivery routes and the state of a trip.',
-    links: [
-      { route: '/routes', label: 'Open Routes' },
-      { route: '/menu', label: 'Robot menu' },
-    ],
+    links: [{ route: '/routes', label: 'Open Routes' }],
   },
   {
     id: 'drive',
@@ -59,10 +56,7 @@ export const TASKS: readonly Task[] = [
     id: 'code',
     label: 'Programs and code',
     blurb: 'Run programs, edit code and copy files.',
-    links: [
-      { route: '/code', label: 'Code' },
-      { route: '/files', label: 'Files' },
-    ],
+    links: [],
   },
   {
     id: 'robot',
@@ -75,16 +69,39 @@ export const TASKS: readonly Task[] = [
       { route: '/logs', label: 'Logs' },
       { route: '/topics', label: 'Topics' },
       { route: '/charts', label: 'Charts' },
-      { route: '/menu', label: 'Robot menu' },
     ],
   },
 ];
 
 export const DEFAULT_TASK: TaskId = 'robot';
 
+/** The screens inside a task, shown as tabs. The first one is at the task's own address. */
+export const VIEWS: Partial<Record<TaskId, readonly { id: string; label: string }[]>> = {
+  code: [
+    { id: '', label: 'Programs' },
+    { id: 'edit', label: 'Code' },
+    { id: 'files', label: 'Files' },
+  ],
+  robot: [
+    { id: '', label: 'Connection' },
+    { id: 'menu', label: 'Robot menu' },
+  ],
+};
+
+export const viewHref = (task: TaskId, view: string): string =>
+  '#/' + task + (view ? '/' + view : '');
+
+const parts = (hash: string): string[] => hash.replace(/^#\/?/, '').split('/');
+
 export function taskFromHash(hash: string): TaskId {
-  const id = hash.replace(/^#\/?/, '');
+  const [id] = parts(hash);
   return TASKS.find((t) => t.id === id)?.id ?? DEFAULT_TASK;
+}
+
+/** '' for the task's first screen, also for an address that names none. */
+export function viewFromHash(hash: string): string {
+  const [, view] = parts(hash);
+  return VIEWS[taskFromHash(hash)]?.find((v) => v.id === view)?.id ?? '';
 }
 
 /** The token goes before the #, so the 2.x page reads it the way it always does. */

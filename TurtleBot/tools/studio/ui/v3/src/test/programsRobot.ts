@@ -75,11 +75,15 @@ export interface Robot {
   files?: string[];
   /** Answers by bridge command; a function may hold the answer back. */
   answers?: Record<string, (c: Call) => unknown>;
+  /** Answers by path, before anything else: the calls that do not go to the robot's bridge. */
+  paths?: Record<string, (c: Call) => unknown>;
 }
 
 export function robot(r: Robot = {}) {
   let beginner = r.beginner ?? false;
   return installApi((c: Call) => {
+    const at = Object.keys(r.paths ?? {}).find((p) => c.path.startsWith(p));
+    if (at) return r.paths?.[at]?.(c);
     if (c.path.startsWith('/api/settings')) {
       if (c.method === 'POST' && 'beginner' in c.body) beginner = c.body.beginner === true;
       return { ok: true, beginner, remote_dir: '/home/u/robot_code', motion_files: [] };

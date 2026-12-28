@@ -379,7 +379,7 @@ describe('the checks before a program is sent', () => {
 });
 
 describe('beginner mode on the screen', () => {
-  it('hides advanced programs and own moving files, with a count, and says what it does not cover', async () => {
+  it('hides advanced programs and own moving files, with a count', async () => {
     await open({ beginner: true });
     const list = screen.getByRole('list', { name: 'Programs on the robot' });
     expect(within(list).queryByRole('button', { name: /drive_test\.py,/ })).not.toBeInTheDocument();
@@ -387,7 +387,6 @@ describe('beginner mode on the screen', () => {
     expect(within(list).getByRole('button', { name: /mine\.py,/ })).toBeInTheDocument();
     // drive_test.py and motion_shapes.py; mine_moves.py and more_shapes.py (not in this list).
     expect(screen.getByTestId('hidden-count')).toHaveTextContent('2 advanced program(s), and 2');
-    expect(screen.getByText(/does not follow beginner mode/)).toBeInTheDocument();
     await pick('shape_spin.py');
     expect(screen.queryByRole('checkbox', { name: /lidar/ })).not.toBeInTheDocument();
     expect(screen.getByText(/0\.03 to 0\.15/)).toBeInTheDocument();

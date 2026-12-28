@@ -123,7 +123,7 @@ The owner left the open points to the builder. Each can be changed.
 | Point | Choice | Why |
 |---|---|---|
 | Where the new interface lives | `ui/v3/`, built to `web/v3/`, served at `/v3/` (section 5 said `ui3/`) | One dependency install and one set of tools for both interfaces |
-| Code shared with 2.x | The connection code in `ui/src/api/` and the driving rules in `ui/src/features/teleop/controller.ts`. Every screen is new | That code has no interface in it and is already tested |
+| Code shared with 2.x | The connection code in `ui/src/api/`, the driving rules in `ui/src/features/teleop/controller.ts`, the editor component `ui/src/components/CodeEditor.tsx`, the helpers in `ui/src/lib/` and the menu's model and calls in `ui/src/features/menu/`. Every screen is new | That code is already tested, and apart from the editor has no interface in it |
 | Where route tools run | On the robot, over Studio's connection | The installed Studio has no Python on the computer |
 | Campus test (assumed, not confirmed) | The lab TurtleBot 4. The computer may not reach it over the campus network, so the front-panel menu stays able to run trips alone | On 2026-11-26 the laptop on the student network could not reach the robot |
 | Connecting and mapping problems (not recorded) | The connection panel names the step that failed and the next thing to try | What went wrong was not written down |
@@ -157,3 +157,21 @@ Choices made while building stage 6a (Drive):
 | Robot side | Arming is refused while a trip runs, starts or cannot be told, and while the robot docks or undocks; a dock or undock that starts later disarms | One thing drives at a time |
 
 The current interface stays the one Studio opens until 3.0 is complete.
+
+Choices made while building stage 6b (code, files and the robot menu):
+
+| Point | Choice | Why |
+|---|---|---|
+| Addresses | `#/code` (Programs), `#/code/edit`, `#/code/files`, `#/robot/menu`, shown as tabs in the panel | One place for each job; the rail stays as it was |
+| Room for code | On these three the panel takes two thirds and the map one third, in wide windows | The map stays on screen; 360 px is too narrow for code |
+| Editor | The current interface's editor component, loaded when the Code screen opens, with a new editor for each file | Undo in one file can no longer bring back another file's text |
+| Arguments in the editor | Typed in one box, as in the current interface, with **Save and dry run** where the program has one | A form cannot follow a program that is being changed |
+| Starting from the editor or Files | The same checks as every run. An E-stop or a lost connection while saving or copying means nothing starts | One way to start a program |
+| A save with no answer | The file (or menu) is read back; it counts as saved only if it is the same | Never shown as done when not known |
+| A copy that failed | Said as possibly partly done, and the folders are compared again | The robot side is not all or nothing |
+| Comparison with a side unknown | Every row says "Not compared" | "New" would claim the robot does not have it |
+| Delete on upload | If the preview lists nothing to delete, deleting is left off for that upload. When files are listed, the robot's folder is listed again at the upload, as in the current interface | An empty list never deletes. A file that appears after the preview can still be deleted without having been shown |
+| Beginner mode on the Code screen | Every file is listed and can be edited; Run refuses what beginner mode does not allow | Editing moves nothing |
+| Unsaved changes | Leaving the Code or Robot menu screen asks, and so does closing the window; the text is kept either way | Asked for; nothing is lost by moving around |
+| After a new connection | A file with no changes is read again. Unsaved text and menu changes are kept and marked; the robot's menu is read again beside them | Nothing from before is shown as current |
+| New program and menu entry | Forms in the panel, not dialogs | A dialog is only used for a yes or no |

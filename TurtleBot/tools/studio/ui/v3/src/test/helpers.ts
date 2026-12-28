@@ -2,11 +2,14 @@ import { StudioClient, setApi } from '../../../src/api';
 import { useMap } from '../map/store';
 import { useDialogs } from '../state/dialogs';
 import { resetDrive } from '../state/drive';
+import { resetEditor } from '../state/editor';
+import { resetMenu } from '../state/menu';
 import { resetPrefs } from '../state/prefs';
 import { resetPrograms } from '../state/programs';
 import { useRuns } from '../state/runs';
 import { useRouteStore } from '../state/routes';
 import { useStore } from '../state/store';
+import { resetSync } from '../state/sync';
 import { useTripStore } from '../state/trip';
 
 export interface Call {
@@ -47,6 +50,9 @@ export function resetStores(): void {
   resetPrefs();
   resetPrograms();
   resetDrive();
+  resetEditor();
+  resetSync();
+  resetMenu();
   useMap.getState().clear();
   useMap.setState({ bridgePid: null, mapping: null });
 }
