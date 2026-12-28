@@ -8,6 +8,7 @@ import { Timeline } from './components/Timeline';
 import { TopBar } from './components/TopBar';
 import { taskFromHash } from './logic/tasks';
 import { MapView } from './map/MapView';
+import { useRouteMap } from './map/routeOverlays';
 import { useStreams } from './map/useStreams';
 import { useDialogs } from './state/dialogs';
 import { startRuntime } from './state/runtime';
@@ -26,6 +27,7 @@ export function App({ runtime = true }: { runtime?: boolean }) {
 
   useEffect(() => (runtime ? startRuntime() : undefined), [runtime]);
   useStreams();
+  const routeMap = useRouteMap(task === 'maps');
 
   // While a question is open, only it and the top bar can be used.
   useEffect(() => {
@@ -53,7 +55,7 @@ export function App({ runtime = true }: { runtime?: boolean }) {
           <div className="workspace">
             <Rail current={task} />
             <main>
-              <MapView />
+              <MapView {...routeMap} />
               <TaskPanel task={task} />
             </main>
             <Timeline />

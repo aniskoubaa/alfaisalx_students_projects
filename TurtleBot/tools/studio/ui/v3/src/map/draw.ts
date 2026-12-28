@@ -12,6 +12,10 @@ export interface Scene {
   lidar: { points: Point[]; from: Pose; old: boolean } | null;
   path: readonly Point[];
   points: ReadonlyArray<Point & { label?: string }>;
+  back?: readonly Point[];
+  lines?: ReadonlyArray<{ a: Point; b: Point }>;
+  circles?: ReadonlyArray<Point & { r: number }>;
+  arrows?: ReadonlyArray<Point & { yaw: number }>;
 }
 
 export function drawScene(ctx: CanvasRenderingContext2D, view: View, scene: Scene): void {
@@ -41,15 +45,56 @@ export function drawScene(ctx: CanvasRenderingContext2D, view: View, scene: Scen
     ctx.globalAlpha = 1;
   }
 
-  if (scene.path.length > 1) {
+  for (const c of scene.circles ?? []) {
+    const [x, y] = worldToScreen(view, c);
+    ctx.beginPath();
+    ctx.arc(x, y, c.r * view.scale, 0, Math.PI * 2);
+    ctx.fillStyle = colour('--warn');
+    ctx.globalAlpha = 0.25;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = colour('--warn');
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = colour('--danger');
+  ctx.lineWidth = 4;
+  for (const l of scene.lines ?? []) {
+    ctx.beginPath();
+    ctx.moveTo(...worldToScreen(view, l.a));
+    ctx.lineTo(...worldToScreen(view, l.b));
+    ctx.stroke();
+  }
+
+  const line = (path: readonly Point[], dash: number[]) => {
+    if (path.length < 2) return;
+    ctx.setLineDash(dash);
     ctx.strokeStyle = accent;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    scene.path.forEach((p, i) => {
+    path.forEach((p, i) => {
       const [x, y] = worldToScreen(view, p);
       if (i) ctx.lineTo(x, y);
       else ctx.moveTo(x, y);
     });
+    ctx.stroke();
+    ctx.setLineDash([]);
+  };
+  line(scene.path, []);
+  line(scene.back ?? [], [8, 6]);
+
+  for (const a of scene.arrows ?? []) {
+    const [x, y] = worldToScreen(view, a);
+    const [dx, dy] = [Math.cos(a.yaw), -Math.sin(a.yaw)]; // screen y points down
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + dx * 28, y + dy * 28);
+    ctx.lineTo(x + dx * 20 - dy * 6, y + dy * 20 + dx * 6);
+    ctx.moveTo(x + dx * 28, y + dy * 28);
+    ctx.lineTo(x + dx * 20 + dy * 6, y + dy * 20 - dx * 6);
     ctx.stroke();
   }
 

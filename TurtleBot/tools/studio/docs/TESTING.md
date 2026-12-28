@@ -43,6 +43,7 @@ Python test files are in `TurtleBot/tests/offline/`. Each prints `PASS` or `FAIL
 | `test_studio_e2e_maps.py` | 5 | Playwright: the Maps screen (start, the grid grows, save, overwrite prompt, rename, delete, stop with unsaved map) |
 | `test_studio_e2e_routes.py` | 5 | Playwright: the Routes screen |
 | `test_studio_e2e_menu.py` | 5 | Playwright: the Robot menu screen |
+| `test_studio_e2e_v3.py` | 5 | Playwright: the 3.0 interface at `/v3/` (connect, emergency stop with dialogs open, draw, plan, rehearse, save and use a route on the saved map, narrow window, axe scan; needs PyYAML) |
 
 The end to end files skip with exit 0 when Playwright is not installed.
 

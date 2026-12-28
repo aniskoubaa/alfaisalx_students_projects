@@ -431,7 +431,9 @@ main {
   overflow-wrap: anywhere;
 }
 .timeline time {
+  flex: none;
   color: var(--muted);
+  white-space: nowrap;
 }
 
 /* ---------- dialogs: inside .below, so never over the top bar ---------- */
@@ -543,4 +545,180 @@ main {
   .timeline ol {
     max-height: 240px;
   }
+}
+
+/* ---------- maps and routes ---------- */
+h4 {
+  margin: 0;
+  font-size: 13px;
+}
+.panel > * {
+  flex: none;
+}
+.step-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.step-tabs .btn {
+  min-height: 30px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+.step-tabs [aria-current='step'],
+.pick [aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 -3px 0 var(--accent);
+  font-weight: 600;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fields,
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px;
+}
+.rows {
+  display: grid;
+  gap: 6px;
+}
+.row-name {
+  flex: none;
+  width: 52px;
+  padding-bottom: 8px;
+  font-size: 13px;
+}
+.rows-wide .row-name {
+  width: 100%;
+  padding-bottom: 0;
+}
+.num {
+  display: grid;
+  flex: 1 1 56px;
+  min-width: 56px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.num input {
+  color: var(--ink);
+  font-size: 14px;
+}
+input[aria-invalid='true'] {
+  border-color: var(--warn);
+}
+.field {
+  display: grid;
+  gap: 4px;
+}
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.choice label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+}
+.choice input {
+  width: auto;
+  min-height: 0;
+}
+.pick,
+.routes {
+  display: grid;
+  gap: 6px;
+}
+.pick li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.routes li,
+.list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.routes li div {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.route-list {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.result,
+.busy {
+  display: grid;
+  gap: 8px;
+}
+.busy progress {
+  width: 100%;
+}
+.done-note,
+.stale {
+  padding: 8px 10px;
+  border: 1px solid var(--ok);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.stale {
+  border-color: var(--warn);
+}
+.problems {
+  display: grid;
+  gap: 2px;
+  color: var(--warn);
+}
+.findings {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.findings li {
+  padding-left: 8px;
+  border-left: 3px solid var(--warn);
+}
+.findings .finding-error {
+  border-left-color: var(--danger);
+}
+.scroll {
+  max-height: 300px;
+  overflow: auto;
+}
+.scenarios {
+  width: 100%;
+  border-collapse: collapse;
+}
+.scenarios th,
+.scenarios td {
+  padding: 4px 6px 4px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.scenarios :is(th, td):last-child {
+  white-space: nowrap;
+}
+.why {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
 }

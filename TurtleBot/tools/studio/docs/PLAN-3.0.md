@@ -6,9 +6,9 @@ Design: [DESIGN-3.0.md](DESIGN-3.0.md). Nothing here has been tried on the real 
 
 | Stage | State |
 |---|---|
-| 1. Foundation: shell, look, connect and status, map view, E-stop | In progress (2026-12-28) |
-| 2. Plan: maps, draw, check, rehearse, upload | In progress (2026-12-28) |
-| 3. Trip: live view, stop, start | Not started |
+| 1. Foundation: shell, look, connect and status, map view, E-stop | Built 2026-12-28, tested with the simulated robot |
+| 2. Plan: maps, draw, check, rehearse, upload | Built 2026-12-28, tested with the simulated robot |
+| 3. Trip: live view, stop, start | Robot side built 2026-12-28; screen not yet |
 | 4. Record: checklist, history, go / no-go | Not started |
 | 5. Learn: lessons, beginner mode, forms, plain errors | Not started |
 | 6. Move over the other screens | Not started |

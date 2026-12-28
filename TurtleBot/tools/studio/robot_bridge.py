@@ -3515,6 +3515,312 @@ class RoutePlanner:
         return {"name": name, "planned": planned, "rehearsal": dict(summary, scenarios=rows)}
 
 # ================================================================================================
+# bridge/trip_service.py
+# TripService: start, stop and watch one delivery trip from Studio.
+#
+# Safety rules (design section 8): a start needs confirm:true and every check must pass; a check whose answer is not
+# known refuses the start. The navigation stack is only started with the robot on the dock. Stop sends the running mission
+# one SIGINT, waits for it to end and then cancels navigation goals; it never claims a stop it did not see. The e-stop
+# also cancels a start that is still waiting for the navigation stack.
+# ================================================================================================
+
+
+TRIP_KINDS = ("full", "home")
+TRIP_LAUNCHER = "studio-trip-launcher"      # $0 of the shell that waits for the navigation stack, so it can be found
+TRIP_STOP_WAIT = 15.0                       # s for the mission to end after SIGINT
+TRIP_CANCEL_WAIT = 5.0                      # s for a waiting launcher to end after SIGTERM
+TRIP_EVENTS = 40
+TRIP_MIN_BATTERY = 0.3                      # fraction, when the route file does not say
+# $1 start_stack.sh, $2 route folder, $3 delivery_mission.py, $4 "stack" or "nostack", the rest: mission options.
+# The STOP file and other missions are checked again after the stack start: it may have taken a minute, and the
+# front-panel menu does not count a start that is still waiting. The ^ keeps this shell from matching itself.
+TRIP_SCRIPT = ('set -e; if [ "$4" = stack ]; then bash "$1" nav --route-dir "$2"; fi; test ! -e "$HOME/STOP"; '
+               'if pgrep -f "^[^ ]*python[0-9.]* .*[d]elivery_mission[.]py" >/dev/null; then '
+               'echo "another trip is already running"; exit 1; fi; '
+               'exec python3 "$3" --route "$2/route.yaml" --yes "${@:5}"')
+
+
+# ---------------------------------------------------------------- pure
+def trip_is_mission(cmdline):
+    """True for a mission that can drive: python running delivery_mission.py without --dry-run (the same rule as the
+    front-panel menu), not an editor or a waiting shell that only names the file."""
+    args = cmdline.split()
+    return (bool(args) and os.path.basename(args[0]).startswith("python") and "--dry-run" not in args
+            and any(os.path.basename(a) == ROUTE_MISSION_PATTERN for a in args[1:]))
+
+
+def trip_min_battery(text):
+    """settings.min_battery_start of a route file, as a fraction."""
+    m = re.search(r"\bmin_battery_start\s*:\s*([0-9.]+)", text or "")
+    try:
+        value = float(m.group(1)) if m else TRIP_MIN_BATTERY
+    except ValueError:
+        return TRIP_MIN_BATTERY
+    return value if 0.0 <= value <= 1.0 else TRIP_MIN_BATTERY
+
+
+def trip_check(ident, label, state, detail=""):
+    return {"id": ident, "label": label, "state": state, "detail": detail}
+
+
+def trip_checks(kind, facts):
+    """The go / no-go list for one kind of trip. Every entry is "ok", "no" or "unknown"; only all "ok" is a go."""
+    def known(value, good, bad_detail, good_detail=""):
+        if value is None:
+            return "unknown", "Studio does not know"
+        return ("ok", good_detail) if value == good else ("no", bad_detail)
+
+    out = [
+        trip_check("mission", "No trip is running", *known(facts["mission"], False, "A trip is running")),
+        trip_check("pending", "No start is waiting", *known(facts["pending"], False, "A trip is being started")),
+        trip_check("mapping", "Mapping is not running", *known(facts["mapping"], False, "Stop mapping first")),
+        trip_check("stopfile", "No STOP file", *known(facts["stop_file"], False, "Release the e-stop first")),
+        trip_check("estop", "E-stop is released", *known(facts["wheels"], True, "The drive motors are off")),
+        trip_check("route", "A complete route is selected",
+                   *known(facts["route_ok"], True, "Choose a route under Maps and routes", facts["route"] or "")),
+    ]
+    if kind == "full":
+        out.append(trip_check("dock", "Robot is on the dock",
+                              *known(facts["docked"], True, "Put the robot on the dock")))
+    else:
+        out.append(trip_check("dock", "Robot is away from the dock",
+                              *known(facts["docked"], False, "The robot is already on the dock")))
+        out.append(trip_check("stack", "Navigation is running",
+                              *known(facts["stack"], True, "It can only be started on the dock")))
+    pct, need = facts["battery"], facts["min_battery"] * 100.0
+    if pct is None:
+        out.append(trip_check("battery", "Battery is charged enough", "unknown", "Studio does not know"))
+    else:
+        out.append(trip_check("battery", "Battery is charged enough", "ok" if pct >= need else "no",
+                              "%.0f %%, at least %.0f %% needed" % (pct, need)))
+    return out
+
+
+# ---------------------------------------------------------------- the service
+class TripService:
+    def __init__(self, ros, home, fake, routes, probe, stop_file):
+        self.ros, self.home, self.fake, self.routes, self.probe = ros, home, fake, routes, probe
+        self.stop_file = stop_file
+        self.log_dir = os.path.join(home, "robot_code", "logs", "delivery")
+        self.delivery = os.path.join(home, "robot_code", "delivery")
+        self.lock = threading.Lock()        # one start or stop at a time
+        self.fake_events = []
+
+    # ---- what is running (None = cannot tell)
+    def processes(self, pattern):
+        """[(pid, command line)] of the processes that match, or None when that cannot be found out."""
+        try:
+            r = subprocess.run(["pgrep", "-af", "[" + pattern[0] + "]" + pattern[1:]], stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=4)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        if r.returncode not in (0, 1):
+            return None
+        out = []
+        for line in r.stdout.decode("utf-8", "replace").splitlines():
+            pid, _, cmdline = line.partition(" ")
+            if pid.isdigit():
+                out.append((int(pid), cmdline))
+        return out
+
+    def missions(self):
+        if self.fake:
+            return [(0, "fake mission")] if self.routes.probe.mission else []
+        found = self.processes(ROUTE_MISSION_PATTERN)
+        return None if found is None else [(p, c) for p, c in found if trip_is_mission(c)]
+
+    def launchers(self):
+        return [] if self.fake else self.processes(TRIP_LAUNCHER)
+
+    def stack_running(self):
+        if self.fake:
+            return True
+        results = []
+        for pattern in ROUTE_STACK_PATTERNS:
+            found = self.processes(pattern)
+            if found is None:
+                return None
+            results.append(any("ros2 launch" in c for _, c in found))
+        return any(results)
+
+    def facts(self):
+        snap = {}
+        if self.ros.available:
+            try:
+                snap = self.ros.snapshot()
+            except Exception as e:      # a reading that fails is "unknown", never "ok"
+                log("trip: no snapshot:", e)
+        missions, launchers = self.missions(), self.launchers()
+        try:
+            name, ok = read_current(self.routes.dir)
+        except OSError:
+            name, ok = None, False
+        route_ok, need = False, TRIP_MIN_BATTERY
+        if ok and name:
+            folder = os.path.join(self.routes.dir, name)
+            try:
+                route_ok = not route_missing(os.listdir(folder), folder)
+                with open(os.path.join(folder, "route.yaml"), encoding="utf-8", errors="replace") as f:
+                    need = trip_min_battery(f.read(64 * 1024))
+            except OSError:
+                route_ok = False
+        return {"mission": None if missions is None else bool(missions),
+                "pending": None if launchers is None else bool(launchers) and not missions,
+                "stack": self.stack_running(),
+                "mapping": self.mapping_running(),
+                "docked": (snap.get("dock") or {}).get("is_docked"),
+                "wheels": snap.get("wheels_enabled"),
+                "battery": (snap.get("battery") or {}).get("percent"),
+                "stop_file": os.path.exists(self.stop_file),
+                "route": name if ok else None, "route_ok": route_ok, "min_battery": need}
+
+    def mapping_running(self):
+        if self.fake:
+            return bool(self.probe.running(SLAM_PATTERN))
+        found = self.processes(SLAM_PATTERN)
+        return None if found is None else any("ros2 launch" in c for _, c in found)
+
+    # ---- the log of the newest trip
+    def events(self):
+        """The last events of the newest trip log (delivery_<date>_<time>.jsonl)."""
+        if self.fake:
+            return list(self.fake_events[-TRIP_EVENTS:])
+        try:
+            names = sorted(n for n in os.listdir(self.log_dir)
+                           if n.startswith("delivery_") and n.endswith(".jsonl"))
+        except OSError:
+            return []
+        if not names:
+            return []
+        out = []
+        for line in tail_text_lines(os.path.join(self.log_dir, names[-1]), TRIP_EVENTS):
+            try:
+                d = json.loads(line)
+                out.append({k: str(d.get(k, ""))[:300] for k in ("run", "time", "event", "detail")})
+            except (ValueError, AttributeError):
+                continue
+        return out
+
+    def state(self):
+        facts = self.facts()
+        words = {True: "running", False: "stopped", None: "unknown"}
+        return {"mission": words[facts["mission"]], "stack": words[facts["stack"]], "pending": facts["pending"],
+                "docked": facts["docked"], "battery": facts["battery"], "stop_file": facts["stop_file"],
+                "route": facts["route"],
+                "checks": {kind: trip_checks(kind, facts) for kind in TRIP_KINDS},
+                "events": self.events()}
+
+    # ---- start
+    def start(self, kind, confirm):
+        if confirm is not True:
+            raise ServiceError("Starting a trip needs confirm:true: a person must be next to the robot.")
+        if kind not in TRIP_KINDS:
+            raise ServiceError("trip must be full or home.")
+        if not self.lock.acquire(blocking=False):
+            raise ServiceError("Another start or stop is in progress.")
+        try:
+            facts = self.facts()
+            checks = trip_checks(kind, facts)
+            bad = [c for c in checks if c["state"] != "ok"]
+            if bad:
+                raise ServiceError("The trip was not started: %s." % "; ".join(
+                    "%s (%s)" % (c["label"].lower(), c["detail"]) for c in bad), checks=checks)
+            if self.fake:
+                self.routes.probe.mission = True
+                self.fake_events = [{"run": "fake", "time": time.strftime("%Y-%m-%dT%H:%M:%S"), "event": "start",
+                                     "detail": "simulated %s trip" % kind}]
+                return {"started": True, "trip": kind, "stack_started": False}
+            return self._spawn(kind, facts)
+        finally:
+            self.lock.release()
+
+    def _spawn(self, kind, facts):
+        mission = os.path.join(self.delivery, "delivery_mission.py")
+        stack = os.path.join(self.delivery, "robot", "start_stack.sh")
+        if not os.path.isfile(mission) or not os.path.isfile(stack):
+            raise ServiceError("The delivery package is not on the robot; deploy it (delivery/tools/deploy.py).")
+        need_stack = not facts["stack"]
+        if need_stack and facts["docked"] is not True:
+            raise ServiceError("Navigation can only be started with the robot on the dock.")
+        folder = os.path.join(self.routes.dir, facts["route"])
+        extra = ["--trip", "home", "--allow-undocked"] if kind == "home" else []
+        argv = ["bash", "-c", TRIP_SCRIPT, TRIP_LAUNCHER, stack, folder, mission,
+                "stack" if need_stack else "nostack"] + extra
+        env = dict(os.environ)
+        env.pop("DELIVERY_PAUSE", None)     # it shortens the pauses that protect the base (TB-25)
+        try:
+            os.makedirs(self.log_dir, exist_ok=True)
+            out_path = os.path.join(self.log_dir, "studio_trip_%s.out" % time.strftime("%Y%m%d_%H%M%S"))
+            with open(out_path, "ab") as out:   # its own session: the trip goes on if the connection to Studio drops
+                subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, env=env,
+                                 cwd=self.delivery, start_new_session=True)
+        except OSError as e:
+            raise ServiceError("Cannot start the trip: %s" % e)
+        return {"started": True, "trip": kind, "stack_started": need_stack, "out": out_path}
+
+    # ---- stop
+    def abort_pending(self):
+        """Cancel a start that is still waiting for the navigation stack (the e-stop calls this). The launcher is its
+        own session, so its pid is its process group; a mission it has already become gets the signal too."""
+        ended = True
+        found = self.launchers()
+        for pid, _ in found or []:
+            try:
+                os.killpg(pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            except OSError as e:
+                log("trip: cannot cancel the start:", e)
+                ended = False
+        return ended and found is not None
+
+    def _wait_gone(self, getter, seconds):
+        end = time.monotonic() + seconds
+        while True:
+            left = getter()
+            if left == []:
+                return True
+            if time.monotonic() >= end:
+                return False
+            time.sleep(0.25)
+
+    def stop(self):
+        """Stop the trip. confirmed is True only when nothing that could drive the trip is left running."""
+        with self.lock:
+            missions, launchers = self.missions(), self.launchers()
+            if missions is None or launchers is None:
+                return {"confirmed": False, "message": "Studio cannot tell whether a trip is running. Press E-stop."}
+            if not missions and not launchers:
+                return {"confirmed": True, "message": "No trip was running."}
+            if self.fake:
+                self.routes.probe.mission = False
+                self.fake_events.append({"run": "fake", "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                                         "event": "summary", "detail": "simulated trip stopped"})
+                return {"confirmed": True, "message": "The trip was stopped."}
+            if not missions:
+                self.abort_pending()
+                if self._wait_gone(self.launchers, TRIP_CANCEL_WAIT) and self.missions() == []:
+                    return {"confirmed": True, "message": "The start was cancelled before the robot moved."}
+                return {"confirmed": False, "message": "The start was not cancelled. Press E-stop."}
+            for pid, _ in missions:     # one SIGINT: the mission stops the robot and ends by itself
+                try:
+                    os.kill(pid, signal.SIGINT)
+                except ProcessLookupError:
+                    pass
+                except OSError as e:
+                    log("trip: cannot signal the mission:", e)
+            if not self._wait_gone(self.missions, TRIP_STOP_WAIT):
+                return {"confirmed": False, "message": "The trip did not end. Press E-stop."}
+            try:
+                if self.ros.available:
+                    self.ros.cancel_all_actions()
+            except Exception as e:
+                log("trip: cannot cancel navigation goals:", e)
+                return {"confirmed": False, "message": "The trip ended, but a navigation goal may still be active. "
+                                                       "Press E-stop."}
+            return {"confirmed": True, "message": "The trip was stopped."}
+
+# ================================================================================================
 # bridge/menu_service.py
 # The front-panel menu: reading and writing the menu file and checking it with the menu checker.
 # It does not draw the screen on the robot.
@@ -4279,6 +4585,8 @@ class EstopMixin:
 
     def h_estop(self, c):
         self.teleop_disarm("e-stop")        # manual driving ends first; the zero burst below follows at once
+        # a trip start that still waits for the navigation stack must never drive later; not waited for
+        threading.Thread(target=self.trips.abort_pending, daemon=True, name="estop-trip").start()
         # step 1 starts first and immediately; the other steps never wait for it or for each other
         res = self._parallel({"zero_cmd_vel": self._estop_zero, "stop_file": self._estop_stopfile,
                               "programs": self._estop_programs, "e_stop_service": lambda: self._estop_service(True),
@@ -4293,6 +4601,7 @@ class EstopMixin:
         return out
 
     def h_estop_release(self, c):
+        self.trips.abort_pending()      # releasing the stop must not let an old start through
         svc = self._estop_service(False)
         rm = {"ok": True}
         try:
@@ -4654,6 +4963,16 @@ class ServiceHandlersMixin:
             raise BridgeError("lines must be a number")
         return self.routes.trip_status(n)
 
+    def h_trip_state(self, c):
+        return self.trips.state()
+
+    def h_trip_start(self, c):
+        self.teleop_disarm("a trip is starting")      # one thing drives at a time
+        return self._svc(self.trips.start, c.get("trip"), c.get("confirm"))
+
+    def h_trip_stop(self, c):
+        return self.trips.stop()
+
     def h_menu_get(self, c):
         return self._svc(self.menu.get)
 
@@ -4935,6 +5254,7 @@ class Bridge(BasicCommandsMixin, FilesMixin, WifiMixin, ProgramsMixin, EstopMixi
             self.trip_probe = None
             self.routes = RouteLibrary(home, False, self.probe)
         self.planner = RoutePlanner(home, fake, self.routes, self.maps)
+        self.trips = TripService(ros, home, fake, self.routes, self.probe, self.stop_file)
         self.menu = MenuService(home, MenuChecker(home))
         if fake:
             try:

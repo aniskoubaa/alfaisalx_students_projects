@@ -16,6 +16,14 @@ export interface MapOverlays {
   points?: ReadonlyArray<Point & { label?: string }>;
   /** A line through these points. */
   path?: readonly Point[];
+  /** A second line, drawn dashed, for example the way back. */
+  back?: readonly Point[];
+  /** Straight barriers, for example keepout lines. */
+  lines?: ReadonlyArray<{ a: Point; b: Point }>;
+  /** Areas with a radius in metres, for example slow zones. */
+  circles?: ReadonlyArray<Point & { r: number }>;
+  /** Directions: yaw in radians, counter-clockwise from +x. */
+  arrows?: ReadonlyArray<Point & { yaw: number }>;
   /** A click or tap on the map, in map metres. Never called for a drag. */
   onMapClick?: (p: Point) => void;
 }
@@ -131,6 +139,10 @@ export function MapView({ overlays, picture: given }: MapViewProps) {
       lidar,
       path: overlays?.path ?? [],
       points: overlays?.points ?? [],
+      back: overlays?.back,
+      lines: overlays?.lines,
+      circles: overlays?.circles,
+      arrows: overlays?.arrows,
     });
   });
 

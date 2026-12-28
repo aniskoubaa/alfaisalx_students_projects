@@ -108,3 +108,14 @@ export function clock(at: number): string {
     .map((n) => String(n).padStart(2, '0'))
     .join(':');
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** The time alone for today; with the date for any other day, so old entries are not misread. */
+export function stamp(at: number, now: number): string {
+  const d = new Date(at);
+  const n = new Date(now);
+  if (d.toDateString() === n.toDateString()) return clock(at);
+  const year = d.getFullYear() === n.getFullYear() ? '' : ` ${d.getFullYear()}`;
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}${year}, ${clock(at)}`;
+}

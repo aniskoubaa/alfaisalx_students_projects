@@ -1,6 +1,7 @@
 import { StudioClient, setApi } from '../../../src/api';
 import { useMap } from '../map/store';
 import { useDialogs } from '../state/dialogs';
+import { useRouteStore } from '../state/routes';
 import { useStore } from '../state/store';
 
 export interface Call {
@@ -35,6 +36,7 @@ export function installApi(handler: Handler = () => ({ ok: true })) {
 export function resetStores(): void {
   useStore.getState().reset();
   useDialogs.setState({ stack: [] });
+  useRouteStore.getState().reset();
   useMap.getState().clear();
   useMap.setState({ bridgePid: null, mapping: null });
 }

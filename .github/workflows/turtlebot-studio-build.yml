@@ -74,10 +74,13 @@ jobs:
           python TurtleBot/tests/offline/test_studio_menu.py
           python TurtleBot/tests/offline/test_studio_menu_unit.py
           python TurtleBot/tests/offline/test_studio_v2_backend.py
+          python TurtleBot/tests/offline/test_studio_plan.py
+          python TurtleBot/tests/offline/test_studio_trip.py
           python TurtleBot/tests/offline/test_studio_e2e.py
           python TurtleBot/tests/offline/test_studio_e2e_maps.py
           python TurtleBot/tests/offline/test_studio_e2e_routes.py
           python TurtleBot/tests/offline/test_studio_e2e_menu.py
+          python TurtleBot/tests/offline/test_studio_e2e_v3.py
       - name: Install NSIS (Windows installer)
         if: runner.os == 'Windows'
         run: choco install nsis -y

@@ -31,6 +31,9 @@ export function setDecoder(d: Decoder | null): void {
   decode = d ?? browserDecoder;
 }
 
+/** Decode a picture the way the live map does (also used for saved maps). */
+export const decodePicture: Decoder = (blob) => decode(blob);
+
 /** slam: placed on the map. odom: only counted from the wheels. */
 export type PoseSource = 'slam' | 'odom';
 

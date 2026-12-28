@@ -10,6 +10,7 @@ from .mapping_service import *  # bundle: skip
 from .map_library import *  # bundle: skip
 from .route_library import *  # bundle: skip
 from .route_plan import *  # bundle: skip
+from .trip_service import *  # bundle: skip
 from .menu_service import *  # bundle: skip
 from .commands_basic import *  # bundle: skip
 from .files_commands import *  # bundle: skip
@@ -76,6 +77,7 @@ class Bridge(BasicCommandsMixin, FilesMixin, WifiMixin, ProgramsMixin, EstopMixi
             self.trip_probe = None
             self.routes = RouteLibrary(home, False, self.probe)
         self.planner = RoutePlanner(home, fake, self.routes, self.maps)
+        self.trips = TripService(ros, home, fake, self.routes, self.probe, self.stop_file)
         self.menu = MenuService(home, MenuChecker(home))
         if fake:
             try:

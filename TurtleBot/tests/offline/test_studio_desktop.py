@@ -777,7 +777,9 @@ class FakeApp:
 fa = FakeApp()
 br = st.Bridge(fa)
 br.start([sys.executable, '-c', 'import sys; sys.stderr.write("Permission denied (publickey).\\n"); sys.exit(255)'], 'h', 'custom')
-time.sleep(1.0)
+end = time.monotonic() + 20      # starting Python took more than a fixed 1 s on a busy laptop
+while time.monotonic() < end and not any(e.get('state') == 'error' for e in fa.events):
+    time.sleep(0.05)
 err = [e for e in fa.events if e.get('ev') == 'conn' and e.get('state') == 'error']
 check('ssh exit with publickey error -> conn error "key not set up"', err and err[-1]['error'] == 'key not set up' and err[-1]['kind'] == 'key_not_set_up', str(fa.events[-2:]))
 try:

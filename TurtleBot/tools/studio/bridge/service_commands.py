@@ -82,6 +82,16 @@ class ServiceHandlersMixin:
             raise BridgeError("lines must be a number")
         return self.routes.trip_status(n)
 
+    def h_trip_state(self, c):
+        return self.trips.state()
+
+    def h_trip_start(self, c):
+        self.teleop_disarm("a trip is starting")      # one thing drives at a time
+        return self._svc(self.trips.start, c.get("trip"), c.get("confirm"))
+
+    def h_trip_stop(self, c):
+        return self.trips.stop()
+
     def h_menu_get(self, c):
         return self._svc(self.menu.get)
 

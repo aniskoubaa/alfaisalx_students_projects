@@ -339,6 +339,68 @@ export interface RouteUploadAnswer {
   name: string;
   route?: RouteEntry;
 }
+/* ---------- route planning on the robot (3.0) ---------- */
+
+/** Map metres. yaw is in degrees, counter-clockwise from the map's +x. */
+export interface RoutePoint {
+  x: number;
+  y: number;
+  yaw?: number;
+}
+export interface RoutePlanArgs {
+  name: string;
+  /** A saved map of the robot. */
+  map: string;
+  /** On the dock the robot faces the dock, so yaw points at it. */
+  dock_pose: Required<RoutePoint>;
+  /** The last point is the pickup. */
+  outbound: RoutePoint[];
+  /** Left out: the way back is the way out reversed. */
+  inbound?: RoutePoint[];
+  keepout_lines?: Array<{ name?: string; from: RoutePoint; to: RoutePoint; width_m?: number }>;
+  keepout_polygons?: Array<{ name?: string; points: RoutePoint[] }>;
+  slow_zones?: Array<
+    { name?: string; speed_percent: number } & (
+      { points: RoutePoint[] } | { center: RoutePoint; radius_m: number }
+    )
+  >;
+}
+export interface RoutePlanAnswer {
+  name: string;
+  map: string;
+  check: RouteCheckAnswer['check'];
+  /** [x, y] in map metres. */
+  path: { outbound: Array<[number, number]>; inbound: Array<[number, number]> };
+  waypoints: { outbound: Array<Required<RoutePoint>>; inbound: Array<Required<RoutePoint>> };
+  length_m: { outbound: number; inbound: number };
+  notes: string[];
+}
+export interface RehearsalScenario {
+  name: string;
+  description: string;
+  ok: boolean;
+  code: string | number | null;
+  outcome: string;
+  duration_s: number;
+  reason: string;
+  problems: string[];
+}
+export interface RouteRehearseAnswer {
+  name: string;
+  /** True for a plan that is not saved yet. */
+  planned: boolean;
+  rehearsal: {
+    ok: boolean;
+    passed: number;
+    failed: number;
+    outbound_m: number;
+    inbound_m: number;
+    check_errors: number;
+    check_warnings: number;
+    short_route: boolean;
+    scenarios: RehearsalScenario[];
+  };
+}
 /** The robot's menu checker output (delivery/menu_config.py --json). */
 export interface MenuCheckEntry {
   id: string;
@@ -669,6 +731,10 @@ export interface BridgeArgs {
   route_set_current: { name: string; confirm: true };
   route_check: { name: string };
   trip_status: { lines?: number };
+  route_plan: RoutePlanArgs;
+  route_plan_save: { name: string; confirm: true };
+  route_rehearse: { name: string };
+  route_upload_cleanup: { name: string };
   menu_get: Record<string, never>;
   menu_check: { text: string };
   menu_put: { text: string; confirm: true };
@@ -720,6 +786,11 @@ export interface BridgeAnswers {
   route_set_current: { current: string };
   route_check: RouteCheckAnswer;
   trip_status: TripStatusAnswer;
+  route_plan: RoutePlanAnswer;
+  route_plan_save: { route: RouteEntry };
+  route_rehearse: RouteRehearseAnswer;
+  /** exists: a route of that name is saved. */
+  route_upload_cleanup: { exists: boolean };
   menu_get: MenuGetAnswer;
   menu_check: MenuCheckAnswer;
   menu_put: MenuPutAnswer;

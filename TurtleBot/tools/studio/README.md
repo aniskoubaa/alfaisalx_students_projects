@@ -181,6 +181,7 @@ Events: `mapping` (on every state change, with a `result` after an operation) an
 | `tests/offline/test_studio_e2e_maps.py` | Playwright against `studio.py --fake`: the Maps screen | `python TurtleBot/tests/offline/test_studio_e2e_maps.py` |
 | `tests/offline/test_studio_e2e_routes.py` | Playwright: the Routes screen | `python TurtleBot/tests/offline/test_studio_e2e_routes.py` |
 | `tests/offline/test_studio_e2e_menu.py` | Playwright: the Robot menu screen | `python TurtleBot/tests/offline/test_studio_e2e_menu.py` |
+| `tests/offline/test_studio_e2e_v3.py` | Playwright: the 3.0 interface at `/v3/` (emergency stop, and drawing, planning, rehearsing and saving a route) | `python TurtleBot/tests/offline/test_studio_e2e_v3.py` |
 | Vitest | Interface: model functions, stores, components of mapping, routes and menu | `npm test` in `ui/` |
 
 The end-to-end tests skip with exit 0 when Playwright is not installed. All of these ran only offline and in the simulated robot.

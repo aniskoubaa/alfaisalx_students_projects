@@ -93,6 +93,8 @@ class EstopMixin:
 
     def h_estop(self, c):
         self.teleop_disarm("e-stop")        # manual driving ends first; the zero burst below follows at once
+        # a trip start that still waits for the navigation stack must never drive later; not waited for
+        threading.Thread(target=self.trips.abort_pending, daemon=True, name="estop-trip").start()
         # step 1 starts first and immediately; the other steps never wait for it or for each other
         res = self._parallel({"zero_cmd_vel": self._estop_zero, "stop_file": self._estop_stopfile,
                               "programs": self._estop_programs, "e_stop_service": lambda: self._estop_service(True),
@@ -107,6 +109,7 @@ class EstopMixin:
         return out
 
     def h_estop_release(self, c):
+        self.trips.abort_pending()      # releasing the stop must not let an old start through
         svc = self._estop_service(False)
         rm = {"ok": True}
         try:
