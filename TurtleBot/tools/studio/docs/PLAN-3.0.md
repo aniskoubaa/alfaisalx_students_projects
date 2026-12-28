@@ -8,7 +8,7 @@ Design: [DESIGN-3.0.md](DESIGN-3.0.md). Nothing here has been tried on the real 
 |---|---|
 | 1. Foundation: shell, look, connect and status, map view, E-stop | Built 2026-12-28, tested with the simulated robot |
 | 2. Plan: maps, draw, check, rehearse, upload | Built 2026-12-28, tested with the simulated robot |
-| 3. Trip: live view, stop, start | Robot side built 2026-12-28; screen not yet |
+| 3. Trip: live view, stop, start | Built 2026-12-28, tested with the simulated robot; the route and current leg are not yet drawn on the map |
 | 4. Record: checklist, history, go / no-go | Not started |
 | 5. Learn: lessons, beginner mode, forms, plain errors | Not started |
 | 6. Move over the other screens | Not started |
@@ -30,3 +30,22 @@ Design: [DESIGN-3.0.md](DESIGN-3.0.md). Nothing here has been tried on the real 
 - A command that moves the robot needs a confirmation in the interface and `confirm: true` at the bridge.
 - A state Studio does not know is shown as unknown, never as ready or stopped.
 - Each stage ends with its tests passing.
+
+## Trying what is built
+
+Start Studio with the simulated robot (`python studio.py --fake`), then open `/v3/?token=<token>` in place of `/?token=<token>`. Studio itself still opens the 2.x interface.
+
+## Before the first trip started from Studio on the real robot
+
+Not tried on the robot: planning time and memory on the robot's computer, starting a trip, the wait for navigation, stopping a trip, and the log events. Order for the first try, with a person next to the robot:
+
+1. Deploy the delivery package: `python TurtleBot/delivery/tools/deploy.py deploy`.
+2. On the robot, a run that does not move: `python3 ~/robot_code/delivery/delivery_mission.py --route ~/robot_code/routes/current/route.yaml --dry-run`.
+3. In Studio, Deliver: read the go / no-go list, start, then press Stop trip early, while the stop is easy to watch.
+4. Try the E-stop during the wait for navigation: no trip may start after it.
+
+## Left to do
+
+- Stage 3: draw the route and the current leg on the Deliver map; the robot's position from the mission log.
+- Stage 4: past trips and what went wrong (the go / no-go list is already on the Deliver screen).
+- Stages 5 to 8 as above.

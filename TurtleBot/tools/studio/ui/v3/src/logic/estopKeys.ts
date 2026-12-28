@@ -26,6 +26,9 @@ export function isEstopKey(e: KeyLike): boolean {
   const t = e.target instanceof Element ? e.target : null;
   if (t?.closest(TYPING)) return false;
   if (e.key === 'Escape') return true;
-  if (e.key === ' ' && !t?.closest(ACTIVATES_ON_SPACE)) return true;
+  const control = t?.closest(ACTIVATES_ON_SPACE);
+  // A greyed-out control does nothing with Space, and a button that greys out when clicked keeps the focus for a
+  // moment: Space must still stop then.
+  if (e.key === ' ' && (!control || control.matches(':disabled,[aria-disabled="true"]'))) return true;
   return false;
 }

@@ -3,6 +3,7 @@ import { useMap } from '../map/store';
 import { useDialogs } from '../state/dialogs';
 import { useRouteStore } from '../state/routes';
 import { useStore } from '../state/store';
+import { useTripStore } from '../state/trip';
 
 export interface Call {
   method: string;
@@ -37,6 +38,7 @@ export function resetStores(): void {
   useStore.getState().reset();
   useDialogs.setState({ stack: [] });
   useRouteStore.getState().reset();
+  useTripStore.getState().reset();
   useMap.getState().clear();
   useMap.setState({ bridgePid: null, mapping: null });
 }

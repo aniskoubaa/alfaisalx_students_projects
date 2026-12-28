@@ -1,6 +1,42 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
+import { useState } from 'react';
 import { useDialogs } from '../state/dialogs';
+import type { DialogRequest } from '../state/dialogs';
+
+/** The buttons of a question. It is keyed by the question, so a tick never carries over. */
+function ConfirmFoot({
+  question,
+  finish,
+}: {
+  question: Extract<DialogRequest, { kind: 'confirm' }>;
+  finish: (ok: boolean) => void;
+}) {
+  const [ticked, setTicked] = useState(false);
+  return (
+    <>
+      {question.check ? (
+        <label className="dialog-check">
+          <input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} />
+          {question.check}
+        </label>
+      ) : null}
+      <footer className="dialog-foot">
+        <button type="button" className="btn" onClick={() => finish(false)}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className={'btn ' + (question.danger ? 'danger' : 'primary')}
+          disabled={!!question.check && !ticked}
+          onClick={() => finish(true)}
+        >
+          {question.confirmLabel}
+        </button>
+      </footer>
+    </>
+  );
+}
 
 /**
  * Shows the newest question or message. It is placed inside the area under the top bar (no
@@ -43,26 +79,15 @@ export function Dialogs() {
             </button>
           </header>
           <div className="dialog-body">{top.body}</div>
-          <footer className="dialog-foot">
-            {top.kind === 'confirm' ? (
-              <>
-                <button type="button" className="btn" onClick={() => finish(false)}>
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className={'btn ' + (top.danger ? 'danger' : 'primary')}
-                  onClick={() => finish(true)}
-                >
-                  {top.confirmLabel}
-                </button>
-              </>
-            ) : (
+          {top.kind === 'confirm' ? (
+            <ConfirmFoot key={top.uid} question={top} finish={finish} />
+          ) : (
+            <footer className="dialog-foot">
               <button type="button" className="btn primary" onClick={() => finish(false)}>
                 Close
               </button>
-            )}
-          </footer>
+            </footer>
+          )}
         </Dialog.Content>
       </Dialog.Root>
     </div>

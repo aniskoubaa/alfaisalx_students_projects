@@ -7,6 +7,7 @@ import { useNow } from '../logic/useNow';
 import { releaseEstop, stopReconnecting } from '../state/actions';
 import { retryEventStream } from '../state/runtime';
 import { useStore } from '../state/store';
+import { dismissStopAlert, useTripStore } from '../state/trip';
 
 function Banner({
   tone,
@@ -52,6 +53,7 @@ const secondsTo = (at: number, now: number) => Math.max(0, Math.ceil((at - now) 
 
 export function Banners() {
   const s = useStore();
+  const stopAlert = useTripStore((t) => t.stopAlert);
   const now = useNow(500);
   const stop = stopView(s, now);
   const retryIn = s.sse.retryAt ? secondsTo(s.sse.retryAt, now) : 0;
@@ -105,6 +107,19 @@ export function Banners() {
           }
         >
           <strong>{stopWords(stop)[0]}</strong> {stopWords(stop)[1]}
+        </Banner>
+      ) : null}
+      {stopAlert ? (
+        <Banner
+          tone="bad"
+          icon={<OctagonAlert size={18} />}
+          actions={
+            <button type="button" className="btn" onClick={dismissStopAlert}>
+              Dismiss
+            </button>
+          }
+        >
+          <strong>The trip stop is not confirmed. Press E-stop.</strong> {stopAlert}
         </Banner>
       ) : null}
       {s.conn?.state === 'reconnecting' ? (

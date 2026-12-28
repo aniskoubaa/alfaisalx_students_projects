@@ -3,6 +3,7 @@ import { api } from '../../../src/api';
 import { EstopSteps } from '../components/EstopSteps';
 import { cancelPendingConfirms, confirm, inform } from './dialogs';
 import { useStore } from './store';
+import { useTripStore } from './trip';
 
 const st = () => useStore.getState();
 const set = useStore.setState;
@@ -18,6 +19,8 @@ export async function triggerEstop(): Promise<void> {
   estopBusy = true;
   presses++;
   cancelPendingConfirms();
+  // A go / no-go list from before the press says nothing any more.
+  useTripStore.getState().forget();
   set({ stop: { phase: 'sending' } });
   st().note('warn', 'You pressed E-stop.');
   try {
@@ -67,8 +70,8 @@ export async function releaseEstop(): Promise<void> {
     return;
   }
   if (presses !== before) return;
-  set({ stop: null, reportedStop: null });
-  st().notify('info', 'E-stop released.');
+  // No timeline line from here: Studio's own alert writes it when the robot reports the release.
+  set({ stop: null, reportedStop: null, notice: { tone: 'info', text: 'E-stop released.' } });
 }
 
 /* ---------- connection ---------- */

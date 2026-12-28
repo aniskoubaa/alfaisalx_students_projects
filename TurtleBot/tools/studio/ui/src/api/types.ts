@@ -335,6 +335,47 @@ export interface TripStatusAnswer {
   log_path?: string;
   lines: string[];
 }
+/* ---------- delivery trips (3.0) ---------- */
+
+/** full: to the food court and back. home: back to the lab. */
+export type TripKind = 'full' | 'home';
+export type TripRunState = 'running' | 'stopped' | 'unknown';
+export interface TripCheck {
+  id: string;
+  label: string;
+  state: 'ok' | 'no' | 'unknown';
+  detail: string;
+}
+export interface TripEvent {
+  run: string;
+  /** The robot's own clock, 'YYYY-MM-DDTHH:MM:SS'. */
+  time: string;
+  event: string;
+  detail: string;
+}
+export interface TripStateAnswer {
+  mission: TripRunState;
+  stack: TripRunState;
+  /** A start is waiting for navigation. null: the robot cannot tell. */
+  pending: boolean | null;
+  docked: boolean | null;
+  battery: number | null;
+  stop_file: boolean;
+  route: string | null;
+  checks: Record<TripKind, TripCheck[]>;
+  events: TripEvent[];
+}
+export interface TripStartAnswer {
+  started: boolean;
+  trip: TripKind;
+  stack_started: boolean;
+}
+export interface TripStopAnswer {
+  /** True only when the robot saw that nothing which could drive the trip is left running. */
+  confirmed: boolean;
+  message: string;
+}
+
 export interface RouteUploadAnswer {
   name: string;
   route?: RouteEntry;
@@ -731,6 +772,9 @@ export interface BridgeArgs {
   route_set_current: { name: string; confirm: true };
   route_check: { name: string };
   trip_status: { lines?: number };
+  trip_state: Record<string, never>;
+  trip_start: { trip: TripKind; confirm: true };
+  trip_stop: Record<string, never>;
   route_plan: RoutePlanArgs;
   route_plan_save: { name: string; confirm: true };
   route_rehearse: { name: string };
@@ -786,6 +830,9 @@ export interface BridgeAnswers {
   route_set_current: { current: string };
   route_check: RouteCheckAnswer;
   trip_status: TripStatusAnswer;
+  trip_state: TripStateAnswer;
+  trip_start: TripStartAnswer;
+  trip_stop: TripStopAnswer;
   route_plan: RoutePlanAnswer;
   route_plan_save: { route: RouteEntry };
   route_rehearse: RouteRehearseAnswer;

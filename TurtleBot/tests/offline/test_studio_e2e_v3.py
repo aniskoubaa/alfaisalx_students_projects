@@ -3,8 +3,8 @@ else Chromium).
 
 It starts `studio.py --fake --no-browser --stay-open` with a NEW temporary STUDIO_CONFIG_DIR, HOME and fake robot home
 (STUDIO_BRIDGE_HOME), then: connects, stops by Space, Escape and the button (also with a dialog open), releases with a
-confirmation, draws a route on the fake robot's saved map, plans, rehearses and saves it, makes it the current route, and
-checks a narrow window. Planning runs the repository's delivery tools (PyYAML needed). No robot, no ROS, nothing outside
+confirmation, draws a route on the fake robot's saved map, plans, rehearses and saves it, makes it the current route, starts and stops
+a simulated delivery trip, and checks a narrow window. Planning runs the repository's delivery tools (PyYAML needed). No robot, no ROS, nothing outside
 the temporary folder is touched.
 
 Usage: python test_studio_e2e_v3.py        (prints PASS/FAIL/SKIP, exit code = number of failures)
@@ -505,6 +505,84 @@ def steps(page):
         expect(page.get_by_test_id('route-current')).to_have_text('lab_run')
         check('after the confirmation the robot uses the new route', bridge('routes_list').get('current') == 'lab_run')
         clean('save and use')
+
+    # ---------------------------------------------------------------- deliver: start, watch and stop a trip
+    with section('Deliver: start and stop a trip'):
+        page.get_by_role('link', name='Deliver').click()
+        panel = page.locator('.panel')
+        start = panel.get_by_role('button', name='Start trip', exact=True)
+        stop = panel.get_by_role('button', name='Stop trip', exact=True)
+        state = panel.locator('.trip-state')
+        title = 'Start the trip to the food court and back?'
+        expect(state).to_have_text('No trip is running.')
+        expect(start).to_be_enabled()
+        expect(stop).to_have_count(0)
+        expect(panel).to_contain_text('not yet been tried on a real robot')
+        check('the go / no-go list is all OK on the dock', panel.locator('.checks li').count() >= 7
+              and panel.locator('.checks .tone-ok').count() == panel.locator('.checks li').count())
+        page.get_by_role('radio', name='Back to the lab').check()
+        expect(start).to_be_disabled()
+        check('the way home is not offered on the dock', True)
+        page.get_by_role('radio', name='To the food court and back').check()
+        axe('Deliver, ready')
+
+        for how in ('Space', 'Escape', 'button'):
+            expect(start).to_be_enabled()
+            stop_with_question_open(how, lambda: start.click(), title, 'trip_start')
+            release()
+
+        expect(start).to_be_enabled()
+        start.click()
+        d = dialog(title)
+        yes = d.get_by_role('button', name='Start trip', exact=True)
+        expect(yes).to_be_disabled()
+        check('the start needs the box ticked', sent('trip_start') == [])
+        uncovered('start question')
+        axe('start question')
+        shot('start-question')
+        d.get_by_role('checkbox', name='I am next to the robot').check()
+        yes.click()
+        expect(state).to_have_text('A trip is running.')
+        check('one start was sent, with confirm:true', [b.get('confirm') for b in sent('trip_start')] == [True])
+        expect(panel.locator('.events')).to_contain_text('The trip started.')
+        expect(start).to_have_count(0)
+        uncovered('trip running')
+        axe('Deliver, running')
+        shot('running')
+        stop.click()
+        expect(state).to_have_text('No trip is running.')
+        expect(panel).to_contain_text('The trip was stopped.')
+        check('Stop trip ends the trip, with no question', len(sent('trip_stop')) == 1
+              and bridge('trip_state').get('mission') == 'stopped')
+
+        stops_by('the button before a start', lambda: estop_button().click())
+        close_estop_result()
+        expect(panel.locator('.checks')).to_contain_text('The drive motors are off')
+        expect(start).to_be_disabled()
+        r = bridge('trip_start', trip='full', confirm=True)
+        check('after the e-stop the screen offers no start and the robot refuses one', r.get('ok') is False
+              and ('e-stop' in r.get('error', '') or 'STOP' in r.get('error', '')), str(r)[:200])
+        release()
+        expect(start).to_be_enabled()
+
+        page.set_viewport_size({'width': 390, 'height': 780})
+        page.wait_for_timeout(300)
+        no_overflow('Deliver')
+        uncovered('Deliver, narrow')
+        start.click()
+        expect(dialog(title)).to_be_visible()
+        uncovered('Deliver, narrow, start question')
+        no_overflow('Deliver, narrow, start question')
+        dialog(title).get_by_role('button', name='Cancel').click()
+        page.set_viewport_size({'width': 1366, 'height': 860})
+
+        page.get_by_role('link', name='Maps and routes').click()
+        page.wait_for_timeout(500)
+        asked = len(sent('trip_state'))
+        page.wait_for_timeout(7000)
+        check('the trip is not asked about once the screen is left', len(sent('trip_state')) == asked,
+              '%d more' % (len(sent('trip_state')) - asked))
+        clean('deliver')
 
     # ---------------------------------------------------------------- narrow window
     with section('narrow window'):

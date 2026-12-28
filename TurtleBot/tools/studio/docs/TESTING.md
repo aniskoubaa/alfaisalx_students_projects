@@ -36,6 +36,8 @@ Python test files are in `TurtleBot/tests/offline/`. Each prints `PASS` or `FAIL
 | `test_studio_mapping_desktop.py` | 1, 2 | PNG encoder, `map` event to PNG, `MapStore`, `/api/map/live.png`, preview, download, `/api/mapping` |
 | `test_studio_routes.py` | 2, 3, 4 | Routes: list, current, refusals, upload checks, trip status |
 | `test_studio_routes_unit.py` | 1, 2 | Pure route helpers and `RouteLibrary` with a scripted probe |
+| `test_studio_plan.py` | 2, 3 | Planning and rehearsing a drawn route: every input check, blocked path, cut-off plan |
+| `test_studio_trip.py` | 1, 2, 3 | Starting and stopping a trip: go / no-go, unknown answers, stop not confirmed, the waiting shell (Linux) |
 | `test_studio_menu.py` | 3 | Menu commands against the real checker (`delivery/menu_config.py`, needs PyYAML, else a SKIP line) |
 | `test_studio_menu_unit.py` | 1, 2 | Pure menu helpers, `MenuService` and `MenuChecker` with a scripted checker |
 | `test_studio_gaps.py` | 1, 2 | Failure scenarios found by coverage (see the next section): the current-route link, upload finish and clean up, a map rename that fails halfway, menu save and checker failures, route upload validation and the failed-upload paths of `Studio.route_upload`, the map zip and preview errors, why manual driving is refused, writing files on the robot, the emergency stop escalation, which programs count as moving |

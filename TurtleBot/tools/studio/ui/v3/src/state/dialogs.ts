@@ -9,7 +9,14 @@ export type DialogRequest = {
   title: string;
   body: ReactNode;
 } & (
-  | { kind: 'confirm'; confirmLabel: string; danger?: boolean; resolve: (ok: boolean) => void }
+  | {
+      kind: 'confirm';
+      confirmLabel: string;
+      danger?: boolean;
+      /** A box that must be ticked before the answer can be yes. */
+      check?: string;
+      resolve: (ok: boolean) => void;
+    }
   | { kind: 'info'; key?: string; danger?: boolean; resolve: () => void }
 );
 
@@ -38,6 +45,7 @@ export function confirm(opts: {
   body: ReactNode;
   confirmLabel: string;
   danger?: boolean;
+  check?: string;
 }): Promise<boolean> {
   return new Promise((resolve) => {
     useDialogs.getState().open({ kind: 'confirm', ...opts, resolve });

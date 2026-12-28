@@ -163,6 +163,25 @@ describe('connView and connHint', () => {
   });
 });
 
+describe('isEstopKey on a greyed-out control', () => {
+  it('stops on Space: the button just clicked keeps the focus while it is disabled', () => {
+    const button = document.createElement('button');
+    const press = () =>
+      isEstopKey({
+        key: ' ',
+        ctrlKey: false,
+        shiftKey: false,
+        metaKey: false,
+        altKey: false,
+        repeat: false,
+        target: button,
+      });
+    expect(press()).toBe(false);
+    button.disabled = true;
+    expect(press()).toBe(true);
+  });
+});
+
 describe('isEstopKey', () => {
   const key = (
     k: string,

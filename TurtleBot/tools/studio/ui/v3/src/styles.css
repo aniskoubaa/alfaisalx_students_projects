@@ -722,3 +722,46 @@ input[aria-invalid='true'] {
   color: var(--muted);
   font-size: 12px;
 }
+
+/* ---------- deliver ---------- */
+.dialog-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+.dialog-check input {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+}
+.btn.big {
+  width: 100%;
+  min-height: 56px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.trip-state {
+  font-size: 16px;
+  font-weight: 600;
+}
+.checks,
+.events {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.checks li {
+  display: flex;
+  gap: 8px;
+}
+.checks .check-word {
+  flex: none;
+  width: 64px;
+  font-weight: 600;
+}
+.events time {
+  margin-right: 8px;
+  color: var(--muted);
+}
