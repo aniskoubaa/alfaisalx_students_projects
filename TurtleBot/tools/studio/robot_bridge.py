@@ -5030,14 +5030,31 @@ class TeleopMixin:
             return None
         return float(p) if isinstance(p, (int, float)) and not isinstance(p, bool) and math.isfinite(p) else None
 
+    def trip_refusal(self):
+        """Why a delivery trip keeps manual driving off (text), or None. It reads the process list, so only arming asks."""
+        if self.trips.lock.locked():
+            return "A delivery trip is starting or stopping. Wait for it to finish."
+        missions, launchers = self.trips.missions(), self.trips.launchers()
+        if missions or launchers:
+            return "A delivery trip is running or starting. Stop the trip first."
+        if missions is None or launchers is None:
+            return "Studio cannot tell whether a delivery trip is running."
+        return None
+
     def teleop_refusal(self, deep=False):
-        """Why manual driving is not allowed right now (text), or None. deep=True also looks for motion programs that were
-        not started by this bridge (pgrep; only when arming)."""
+        """Why manual driving is not allowed right now (text), or None. deep=True also looks for a delivery trip and for
+        motion programs that were not started by this bridge (process list; only when arming)."""
         if self.estop_active():
             return "The e-stop is on. Release it first."
         if not self.ros.available:
             return "ROS is not ready: %s" % (self.ros.error or "not started")
         why = MAPPING_BUSY_TEXT.get(getattr(getattr(self, "mapping", None), "state", None))
+        if why:
+            return why
+        busy = self.ros.active_actions()
+        if busy:
+            return "The robot is busy with %s. Wait for it to finish." % busy[0]
+        why = self.trip_refusal() if deep else None
         if why:
             return why
         d = self.ros.is_docked()
@@ -5272,7 +5289,9 @@ class ServiceHandlersMixin:
         if other:
             raise BridgeError("Not started. %s is still moving the robot: stop it or let it finish first." % other)
         self.teleop_disarm("a trip is starting")      # one thing drives at a time
-        return self._svc(self.trips.start, c.get("trip"), c.get("confirm"))
+        res = self._svc(self.trips.start, c.get("trip"), c.get("confirm"))
+        self.teleop_disarm("a trip has started")      # one armed while the start was on its way
+        return res
 
     def h_trip_stop(self, c):
         return self.trips.stop()

@@ -1,6 +1,7 @@
 /**
  * Running programs. runProgram is the only way this interface starts one, from a form or from a
- * lesson, and undock goes through the same checks. A check that says no sends nothing.
+ * lesson, and dock and undock go through the same checks. A check that says no sends nothing. The
+ * Drive screen arms through the same checks.
  */
 import { create } from 'zustand';
 import { api } from '../../../src/api';
@@ -85,7 +86,7 @@ export async function refreshRuns(): Promise<boolean> {
 
 /* ---------- the checks ---------- */
 
-const connected = (): boolean => {
+export const connected = (): boolean => {
   const s = useStore.getState();
   return s.sse.state === 'open' && s.conn?.state === 'connected';
 };
@@ -98,7 +99,7 @@ export function dockedNow(now = Date.now()): boolean | undefined {
 }
 
 /** Remembers how things stood, so that nothing is sent after an E-stop or a lost connection. */
-function watch(): () => string | null {
+export function watch(): () => string | null {
   const presses = estopPresses();
   const link = useRuns.getState().epoch;
   return () => {
@@ -111,7 +112,7 @@ function watch(): () => string | null {
 }
 
 /** Why nothing that moves may start right now. */
-function motionBlocker(): string | null {
+export function motionBlocker(): string | null {
   const s = useStore.getState();
   if (s.stop !== null || s.reportedStop === true || s.status?.estop?.on === true) {
     return 'The E-stop is on or being sent. Release it first.';
@@ -124,7 +125,7 @@ function motionBlocker(): string | null {
 }
 
 /** Ask the robot what is running now; the screens may not have heard. */
-async function robotBusy(): Promise<string | null> {
+export async function robotBusy(): Promise<string | null> {
   const [runs, trip] = await Promise.all([
     refreshRuns(),
     api().bridge('trip_state', {}, { timeoutMs: TRIP_STATE_TIMEOUT_MS }),
@@ -151,7 +152,7 @@ export type Outcome =
   /** error is null when the person said no. */
   | { ok: false; error: string | null };
 
-const refuse = (error: string | null): Outcome => ({ ok: false, error });
+export const refuse = (error: string | null): Outcome => ({ ok: false, error });
 
 /* ---------- run ---------- */
 
@@ -307,7 +308,7 @@ async function checkedRun(req: RunRequest): Promise<Outcome> {
   return { ok: true, runId: r.run_id };
 }
 
-async function alone(name: string, job: () => Promise<Outcome>): Promise<Outcome> {
+export async function alone(name: string, job: () => Promise<Outcome>): Promise<Outcome> {
   if (busy) return refuse('Studio is still starting something else.');
   busy = true;
   useRuns.setState({ starting: name });
@@ -337,31 +338,48 @@ async function sendStop(ids: string[] | 'all', what: string): Promise<void> {
 export const stopRun = (id: string): Promise<void> => sendStop([id], 'Stop');
 export const stopAllRuns = (): Promise<void> => sendStop('all', 'Stop all');
 
-/* ---------- undock ---------- */
+/* ---------- dock and undock ---------- */
 
-const UNDOCK = 'undock';
+interface Move {
+  name: 'dock' | 'undock';
+  title: string;
+  confirmLabel: string;
+  words: string;
+  /** Why the dock state does not allow it, or null. */
+  docked: (docked: boolean | undefined) => string | null;
+}
 
-async function checkedUndock(panel: () => HTMLElement | null): Promise<Outcome> {
+const UNKNOWN_DOCK = 'Studio does not know whether the robot is on the dock.';
+
+const UNDOCK: Move = {
+  name: 'undock',
+  title: 'Undock? The robot will move',
+  confirmLabel: 'Undock',
+  words: 'The robot backs off the dock and turns. Keep about half a metre clear around it.',
+  docked: (d) =>
+    d === false ? 'The robot is already off the dock.' : d === undefined ? UNKNOWN_DOCK : null,
+};
+
+const DOCK: Move = {
+  name: 'dock',
+  title: 'Dock? The robot will move',
+  confirmLabel: 'Dock',
+  words: 'The robot drives onto its dock by itself. Keep the way to the dock clear.',
+  docked: (d) =>
+    d === true ? 'The robot is already on the dock.' : d === undefined ? UNKNOWN_DOCK : null,
+};
+
+async function checkedMove(move: Move, panel: () => HTMLElement | null): Promise<Outcome> {
   if (!connected()) return refuse('Connect to the robot first.');
   const changed = watch();
-  const blocked = (): string | null => {
-    const docked = dockedNow();
-    if (docked === false) return 'The robot is already off the dock.';
-    if (docked === undefined) return 'Studio does not know whether the robot is on the dock.';
-    return motionBlocker();
-  };
+  const blocked = (): string | null => move.docked(dockedNow()) ?? motionBlocker();
   let why = blocked();
   if (why) return refuse(why);
   const yes = await confirm({
-    title: 'Undock? The robot will move',
-    body: (
-      <p>
-        The robot backs off the dock and turns. Keep about half a metre clear around it. Space,
-        Escape or the E-stop button stops it.
-      </p>
-    ),
+    title: move.title,
+    body: <p>{move.words} Space, Escape or the E-stop button stops it.</p>,
     check: 'I am next to the robot and the way is clear',
-    confirmLabel: 'Undock',
+    confirmLabel: move.confirmLabel,
     after: panel,
   });
   if (!yes) return refuse(changed());
@@ -370,16 +388,19 @@ async function checkedUndock(panel: () => HTMLElement | null): Promise<Outcome> 
   why = changed() ?? other ?? blocked();
   if (why) return refuse(why);
   const presses = estopPresses();
-  const r = await api().bridge(UNDOCK, { confirmed: true });
+  const r = await api().bridge(move.name, { confirmed: true });
   if (!r.ok) {
     return refuse(
-      `Undock may not have started (${r.error}). Watch the robot; if it moves, press E-stop.`,
+      `${move.confirmLabel} may not have started (${r.error}). Watch the robot; if it moves, press E-stop.`,
     );
   }
-  useStore.getState().note('warn', 'You asked the robot to undock.');
-  if (estopPresses() !== presses) void api().bridge('cancel_action', { name: UNDOCK });
-  return { ok: true, runId: UNDOCK };
+  useStore.getState().note('warn', `You asked the robot to ${move.name}.`);
+  if (estopPresses() !== presses) void api().bridge('cancel_action', { name: move.name });
+  return { ok: true, runId: move.name };
 }
 
 export const undock = (panel: () => HTMLElement | null): Promise<Outcome> =>
-  alone(UNDOCK, () => checkedUndock(panel));
+  alone(UNDOCK.name, () => checkedMove(UNDOCK, panel));
+
+export const dock = (panel: () => HTMLElement | null): Promise<Outcome> =>
+  alone(DOCK.name, () => checkedMove(DOCK, panel));

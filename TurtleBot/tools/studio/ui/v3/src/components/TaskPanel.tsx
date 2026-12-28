@@ -2,6 +2,7 @@ import { TASKS } from '../logic/tasks';
 import type { Task, TaskId } from '../logic/tasks';
 import { ConnectPanel } from './ConnectPanel';
 import { DeliverPanel } from './deliver/DeliverPanel';
+import { DrivePanel } from './drive/DrivePanel';
 import { LearnPanel } from './LearnPanel';
 import { OldLinks } from './OldLinks';
 import { ProgramsPanel } from './programs/ProgramsPanel';
@@ -26,19 +27,18 @@ export function TaskPanel({ task: id }: { task: TaskId }) {
           <h3>In the current interface</h3>
           <OldLinks task={task} primary={false} />
         </>
-      ) : id === 'robot' ? (
+      ) : id === 'drive' ? (
         <>
-          <ConnectPanel />
+          <DrivePanel />
           <h3>In the current interface</h3>
+          <p className="muted">Readouts and charts of the robot.</p>
           <OldLinks task={task} primary={false} />
         </>
       ) : (
         <>
-          <p>{task.blurb}</p>
-          <p className="muted">
-            This screen is not built in the new interface yet. Do this job in the current interface.
-          </p>
-          <OldLinks task={task} primary />
+          <ConnectPanel />
+          <h3>In the current interface</h3>
+          <OldLinks task={task} primary={false} />
         </>
       )}
     </section>

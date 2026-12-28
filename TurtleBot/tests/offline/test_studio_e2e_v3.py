@@ -4,7 +4,7 @@ else Chromium).
 It starts `studio.py --fake --no-browser --stay-open` with a NEW temporary STUDIO_CONFIG_DIR, HOME and fake robot home
 (STUDIO_BRIDGE_HOME), then: connects, stops by Space, Escape and the button (also with a dialog open), releases with a
 confirmation, draws a route on the fake robot's saved map, plans, rehearses and saves it, makes it the current route, starts and stops
-a simulated delivery trip, takes the lessons and runs programs (small stand-ins in the fake robot home: one that works, one
+a simulated delivery trip, takes the lessons, drives by keys and stick, docks and undocks, and runs programs (small stand-ins in the fake robot home: one that works, one
 that fails, one that "moves" and writes a heartbeat file until it is stopped), and checks a narrow window. Planning runs the
 repository's delivery tools (PyYAML needed). No robot, no ROS, nothing outside
 the temporary folder is touched.
@@ -801,6 +801,129 @@ def steps(page):
         check('Stop all ends it', not beating())
         page.set_viewport_size({'width': 1366, 'height': 860})
         clean('programs')
+
+    arm_title = 'Arm driving? The robot will move when you use the keys or the stick'
+
+    def moves():
+        return sent('teleop')
+
+    def offs():
+        return [b for b in sent('teleop_arm') if b.get('on') is False]
+
+    def wait_for(label, cond):
+        end = time.time() + WAIT_S
+        while not cond() and time.time() < end:
+            page.wait_for_timeout(50)
+        check(label, cond())
+
+    def arm():
+        button('Arm driving').click()
+        answer_question(arm_title, 'Arm driving')
+        expect(page.locator('.drive-state')).to_contain_text('Driving is armed')
+
+    def speed(b):
+        return (b.get('vx'), b.get('wz'))
+
+    with section('Drive: arm, keys, E-stop, leaving the screen'):
+        page.get_by_role('navigation', name='Tasks').get_by_role('link', name='Drive').click()
+        expect(button('Arm driving')).to_be_enabled()
+        page.keyboard.down('ArrowUp')
+        page.wait_for_timeout(300)
+        page.keyboard.up('ArrowUp')
+        check('nothing is sent before driving is armed', moves() == [] and sent('teleop_arm') == [])
+        arm()
+        focused = page.evaluate('document.activeElement && document.activeElement.className')
+        check('the focus is on the drive pad, where Space stops', focused == 'drive-pad', str(focused))
+        uncovered('Drive, armed')
+        axe('Drive, armed')
+        shot('drive-armed')
+
+        page.keyboard.down('ArrowUp')
+        wait_for('a held key sends the speed again and again', lambda: len(moves()) >= 3)
+        check('at the saved speed, forward only', speed(moves()[0]) == (0.15, 0), str(moves()[0]))
+        expect(page.get_by_test_id('drive-echo')).to_contain_text('0.15 m/s')
+        page.keyboard.up('ArrowUp')
+        wait_for('letting go sends zero at once', lambda: speed(moves()[-1]) == (0, 0))
+        n = len(moves())
+        page.wait_for_timeout(500)
+        check('and nothing after it', len(moves()) == n, '%d more' % (len(moves()) - n))
+
+        page.keyboard.down('ArrowLeft')
+        wait_for('turning', lambda: speed(moves()[-1]) == (0, 0.6))
+        done = len(offs())
+        stops_by('Space while an arrow key is held', lambda: page.keyboard.press('Space'))
+        expect(page.locator('.drive-state')).to_have_text('Driving is off.')
+        wait_for('the E-stop disarms', lambda: len(offs()) > done)
+        n = len(moves())
+        page.wait_for_timeout(500)
+        check('a key still held sends nothing after the stop', len(moves()) == n)
+        page.keyboard.up('ArrowLeft')
+        check('the bridge is disarmed', 'not armed' in str(bridge('teleop', vx=0.1, wz=0.0).get('error', '')))
+        close_estop_result()
+        release()
+
+        arm()
+        theme = button(re.compile('theme'), exact=False)
+        before = theme.get_attribute('aria-label')
+        theme.focus()
+        stops_by('Space with the focus on a button while armed', lambda: page.keyboard.press('Space'))
+        check('and the button was not pressed', theme.get_attribute('aria-label') == before)
+        close_estop_result()
+        release()
+
+        arm()
+        done = len(offs())
+        page.keyboard.down('w')
+        wait_for('driving by W', lambda: speed(moves()[-1]) == (0.15, 0))
+        page.get_by_role('navigation', name='Tasks').get_by_role('link', name='Maps and routes').click()
+        wait_for('leaving the screen disarms', lambda: len(offs()) > done)
+        n = len(moves())
+        page.wait_for_timeout(500)
+        page.keyboard.up('w')
+        check('nothing is sent after leaving', len(moves()) == n)
+        check('the bridge is disarmed after leaving', 'not armed' in str(bridge('teleop', vx=0.1, wz=0.0).get('error', '')))
+        clean('drive')
+
+    with section('Drive: dock and undock, narrow window, the stick'):
+        page.get_by_role('navigation', name='Tasks').get_by_role('link', name='Drive').click()
+        arm()
+        done = len(offs())
+        button('Dock').click()
+        check('dock asks first and switches driving off', sent('dock') == [] and len(offs()) > done)
+        answer_question('Dock? The robot will move', 'Dock')
+        expect(page.locator('.drive')).to_contain_text('The robot is on the dock.')
+        check('one confirmed dock was sent', [b.get('confirmed') for b in sent('dock')] == [True])
+        expect(button('Arm driving')).to_be_disabled()
+        button('Undock').click()
+        answer_question('Undock? The robot will move', 'Undock')
+        expect(button('Arm driving')).to_be_enabled()
+
+        page.set_viewport_size({'width': 390, 'height': 780})
+        page.wait_for_timeout(300)
+        no_overflow('Drive, narrow')
+        uncovered('Drive, narrow')
+        arm()
+        stick = page.get_by_role('group', name='Drive stick')
+        page.wait_for_timeout(300)
+        box = stick.bounding_box()
+        check('after arming the whole stick is in view, at least 180 px wide',
+              box is not None and box['y'] >= 0 and box['y'] + box['height'] <= 780 and box['width'] >= 180, str(box))
+        uncovered('Drive, narrow, armed')
+        no_overflow('Drive, narrow, armed')
+        n = len(moves())
+        page.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+        page.mouse.down()
+        page.mouse.move(box['x'] + box['width'] / 2, box['y'] - 20, steps=5)
+        wait_for('the stick drives forward', lambda: len(moves()) > n and speed(moves()[-1]) == (0.15, 0))
+        shot('drive-narrow')
+        page.mouse.up()
+        wait_for('letting the stick go sends zero', lambda: speed(moves()[-1]) == (0, 0))
+        n = len(moves())
+        page.wait_for_timeout(500)
+        check('and nothing after it (stick)', len(moves()) == n)
+        button('Disarm driving').click()
+        page.set_viewport_size({'width': 1366, 'height': 860})
+        clean('drive narrow')
 
     # ---------------------------------------------------------------- narrow window
     with section('narrow window'):

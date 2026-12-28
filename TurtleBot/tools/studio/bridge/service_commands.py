@@ -103,7 +103,9 @@ class ServiceHandlersMixin:
         if other:
             raise BridgeError("Not started. %s is still moving the robot: stop it or let it finish first." % other)
         self.teleop_disarm("a trip is starting")      # one thing drives at a time
-        return self._svc(self.trips.start, c.get("trip"), c.get("confirm"))
+        res = self._svc(self.trips.start, c.get("trip"), c.get("confirm"))
+        self.teleop_disarm("a trip has started")      # one armed while the start was on its way
+        return res
 
     def h_trip_stop(self, c):
         return self.trips.stop()

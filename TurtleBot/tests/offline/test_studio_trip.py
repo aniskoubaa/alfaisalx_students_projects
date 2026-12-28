@@ -181,6 +181,53 @@ def part_b():
         b.close()
 
 
+def part_drive():
+    """Manual driving is refused, and switched off, while a trip, a dock or an undock can move the robot."""
+    b = Proc()
+
+    def arm():
+        return b.send('teleop_arm', on=True, client='w1')
+
+    try:
+        r = b.send('undock', confirmed=True)
+        t = arm()
+        check('manual driving is refused while the robot undocks', r.get('ok') and not t['ok'] and 'undock' in t['error'], str((r, t)))
+        time.sleep(2.0)
+        r = arm()
+        check('manual driving arms once the robot is off the dock and nothing runs', r.get('ok') and r['armed'] is True, str(r))
+        r = b.send('dock', confirmed=True)
+        time.sleep(0.6)
+        t = b.send('teleop', vx=0.1, wz=0.0, seq=1, client='w1')
+        check('a dock that starts while armed switches driving off', r.get('ok') and not t['ok'] and t.get('armed') is False,
+              str((r, t)))
+        t = arm()
+        check('manual driving is refused while the robot docks', not t['ok'] and 'dock' in t['error'], str(t))
+        b.send('cancel_action', name='dock')
+        check('it arms again after the dock was cancelled', arm().get('ok'))
+        b.send('teleop_arm', on=False)
+        # On the dock a full trip can start; the refusal must name the trip, not the dock.
+        b.send('dock', confirmed=True)
+        time.sleep(2.0)
+        r = b.send('trip_start', trip='full', confirm=True)
+        t = arm()
+        check('manual driving is refused while a trip runs', r.get('ok') and not t['ok'] and 'delivery trip' in t['error'],
+              str((r, t)))
+        b.send('trip_stop')
+        t = arm()
+        check('after the trip the dock is what refuses it', not t['ok'] and 'docked' in t['error'], str(t))
+    finally:
+        b.close()
+    # A start still waiting for navigation, and a process list that cannot be read (the simulated robot has neither).
+    br = mod.Bridge(mod.FakeRos(), None, tempfile.mkdtemp(prefix='drive_', dir=OUT), True)
+    br.trips.launchers = lambda: [(1, 'waiting start')]
+    check('a trip that is still starting refuses manual driving', 'starting' in (br.teleop_refusal(deep=True) or ''))
+    br.trips.launchers = lambda: None
+    check('a trip state that cannot be told refuses manual driving', 'cannot tell' in (br.teleop_refusal(deep=True) or ''))
+    br.trips.launchers = lambda: []
+    with br.trips.lock:
+        check('a start or stop in progress refuses manual driving', 'starting or stopping' in (br.teleop_refusal(deep=True) or ''))
+
+
 def part_progress():
     """Current leg, reported position and the route's points."""
     now = time.mktime(time.strptime('2026-12-28T10:00:30', '%Y-%m-%dT%H:%M:%S'))
@@ -492,6 +539,7 @@ def part_d():
 
 try:
     part_b()
+    part_drive()
     part_progress()
     part_history()
     part_c()

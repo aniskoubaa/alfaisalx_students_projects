@@ -38,7 +38,7 @@ Python test files are in `TurtleBot/tests/offline/`. Each prints `PASS` or `FAIL
 | `test_studio_routes.py` | 2, 3, 4 | Routes: list, current, refusals, upload checks, trip status |
 | `test_studio_routes_unit.py` | 1, 2 | Pure route helpers and `RouteLibrary` with a scripted probe |
 | `test_studio_plan.py` | 2, 3 | Planning and rehearsing a drawn route: every input check, blocked path, cut-off plan |
-| `test_studio_trip.py` | 1, 2, 3 | Starting and stopping a trip: go / no-go, unknown answers, stop not confirmed, the waiting shell (Linux) |
+| `test_studio_trip.py` | 1, 2, 3 | Starting and stopping a trip: go / no-go, unknown answers, stop not confirmed, the waiting shell (Linux); manual driving refused while a trip, dock or undock runs |
 | `test_studio_menu.py` | 3 | Menu commands against the real checker (`delivery/menu_config.py`, needs PyYAML, else a SKIP line) |
 | `test_studio_menu_unit.py` | 1, 2 | Pure menu helpers, `MenuService` and `MenuChecker` with a scripted checker |
 | `test_studio_gaps.py` | 1, 2 | Failure scenarios found by coverage (see the next section): the current-route link, upload finish and clean up, a map rename that fails halfway, menu save and checker failures, route upload validation and the failed-upload paths of `Studio.route_upload`, the map zip and preview errors, why manual driving is refused, writing files on the robot, the emergency stop escalation, which programs count as moving |
@@ -46,7 +46,7 @@ Python test files are in `TurtleBot/tests/offline/`. Each prints `PASS` or `FAIL
 | `test_studio_e2e_maps.py` | 5 | Playwright: the Maps screen (start, the grid grows, save, overwrite prompt, rename, delete, stop with unsaved map) |
 | `test_studio_e2e_routes.py` | 5 | Playwright: the Routes screen |
 | `test_studio_e2e_menu.py` | 5 | Playwright: the Robot menu screen |
-| `test_studio_e2e_v3.py` | 5 | Playwright: the 3.0 interface at `/v3/` (connect, emergency stop with dialogs open, draw, plan, rehearse, save and use a route on the saved map, start and stop a trip, lessons, running and stopping programs, narrow window, axe scan; needs PyYAML) |
+| `test_studio_e2e_v3.py` | 5 | Playwright: the 3.0 interface at `/v3/` (connect, emergency stop with dialogs open, draw, plan, rehearse, save and use a route on the saved map, start and stop a trip, lessons, running and stopping programs, driving by keys and stick, dock and undock, narrow window, axe scan; needs PyYAML) |
 
 The end to end files skip with exit 0 when Playwright is not installed.
 
@@ -62,7 +62,7 @@ The interface tests are vitest files next to the code in `TurtleBot/tools/studio
 | `api/client.test.ts`, `api/sse.test.ts` | The typed client and the event stream |
 | `state/*.test.ts(x)`, `App.test.tsx`, `screens/*.test.ts(x)`, `lib/*.test.ts`, `features/palette/commands.test.ts` | Stores, screens, helpers, the command list |
 
-The tests of the 3.0 interface are in `TurtleBot/tools/studio/ui/v3/src/` and run with the same `npm test`. For the Programs and code and Learn screens: `programs.test.tsx` (the checks before a program is sent, beginner mode, lessons, the screens) and `programsLogic.test.ts` (argument list, run results, the runs store, lesson ticks).
+The tests of the 3.0 interface are in `TurtleBot/tools/studio/ui/v3/src/` and run with the same `npm test`. For the Programs and code and Learn screens: `programs.test.tsx` (the checks before a program is sent, beginner mode, lessons, the screens) and `programsLogic.test.ts` (argument list, run results, the runs store, lesson ticks). For the Drive screen: `drive.test.tsx` (arming, what is sent, every way driving is switched off, speed limits and beginner mode, dock).
 
 Other checks that belong to the whole repository (link check, `py_compile` of every script) are in the repository README, not here.
 

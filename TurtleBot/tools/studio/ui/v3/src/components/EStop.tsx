@@ -2,6 +2,8 @@ import { OctagonX } from 'lucide-react';
 import { useEffect } from 'react';
 import { isEstopKey } from '../logic/estopKeys';
 import { triggerEstop } from '../state/actions';
+import { useDrive } from '../state/drive';
+import { useRuns } from '../state/runs';
 
 /** Always in the top right corner. Escape, Space and Ctrl+Shift+E do the same. */
 export function EStopButton() {
@@ -25,13 +27,26 @@ export function EStopButton() {
 /** Listens for the E-stop keys on the whole page. Mounted once. */
 export function EStopKeys() {
   useEffect(() => {
+    // A Space that stopped must not also press the button that has the focus when it is let go.
+    let swallow = false;
     const onKey = (e: KeyboardEvent) => {
-      if (!isEstopKey(e)) return;
+      const moving = useDrive.getState().phase !== 'off' || useRuns.getState().action !== null;
+      if (!isEstopKey(e, moving)) return;
       e.preventDefault();
+      swallow = e.key === ' ';
       void triggerEstop();
     };
+    const onUp = (e: KeyboardEvent) => {
+      if (e.key !== ' ' || !swallow) return;
+      swallow = false;
+      e.preventDefault();
+    };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    document.addEventListener('keyup', onUp);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keyup', onUp);
+    };
   }, []);
   return null;
 }

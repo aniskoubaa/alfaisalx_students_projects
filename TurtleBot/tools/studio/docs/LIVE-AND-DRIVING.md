@@ -100,6 +100,8 @@ Studio shows the reason in plain words.
 | The robot is docked. Undock first. | Undock it from **Home** |
 | The e-stop is on. Release it first. | Press **Release e-stop** (top banner) only when it is safe |
 | A motion program is running. Stop it first. | Stop it in **Programs**, or press **Stop all** |
+| A delivery trip is running or starting. Stop the trip first. | Stop the trip, then arm again |
+| The robot is busy with dock (or undock). Wait for it to finish. | Wait for it to finish |
 | Battery below 10 %. Charge the robot before driving. | Dock and charge the robot |
 | The robot state is not known yet. Wait a few seconds and try again. | Wait, then press **Arm driving** again |
 | ROS is not ready ... | Wait a few seconds. If it stays, see [Troubleshooting](TROUBLESHOOTING.md) |
@@ -120,6 +122,7 @@ Driving disarms by itself, and the robot is told to stop, in each of these cases
 | You press E-STOP |
 | The battery falls below 8 % ("Battery below 8 %. Manual driving was stopped.") |
 | The robot docks, or a motion program or STOP file appears |
+| A dock or undock starts, or a delivery trip is started from Studio |
 | Three drive commands in a row fail |
 | You quit Studio |
 

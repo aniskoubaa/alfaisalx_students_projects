@@ -851,3 +851,89 @@ textarea {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* ---------- drive ---------- */
+.drive {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.drive-state {
+  font-size: 15px;
+  font-weight: 600;
+}
+.drive-pad {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+}
+.stick {
+  position: relative;
+  width: min(220px, 100%);
+  aspect-ratio: 1;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--raised);
+  cursor: grab;
+  /* A drag must move the knob, not scroll the page or select its words. */
+  touch-action: none;
+  user-select: none;
+}
+.stick.off {
+  opacity: 0.45;
+  cursor: default;
+}
+.stick-knob {
+  position: absolute;
+  top: calc(50% - 28px);
+  left: calc(50% - 28px);
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--accent);
+  pointer-events: none;
+}
+.stick-mark {
+  position: absolute;
+  font-size: 12px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.stick-mark.forward,
+.stick-mark.back {
+  left: 50%;
+  translate: -50% 0;
+}
+.stick-mark.forward {
+  top: 8px;
+}
+.stick-mark.back {
+  bottom: 8px;
+}
+.stick-mark.left,
+.stick-mark.right {
+  top: 50%;
+  translate: 0 -50%;
+}
+.stick-mark.left {
+  left: 10px;
+}
+.stick-mark.right {
+  right: 10px;
+}
+.speed {
+  display: grid;
+  gap: 2px;
+}
+.speed-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.speed input {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  accent-color: var(--accent);
+}

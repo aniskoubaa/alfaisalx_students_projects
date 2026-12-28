@@ -11,7 +11,9 @@ Design: [DESIGN-3.0.md](DESIGN-3.0.md). Nothing here has been tried on the real 
 | 3. Trip: live view, stop, start | Built 2026-12-28, tested with the simulated robot |
 | 4. Record: checklist, history, go / no-go | Built 2026-12-28, tested with the simulated robot |
 | 5. Learn: lessons, beginner mode, forms, plain errors | Built 2026-12-28, tested with the simulated robot |
-| 6. Move over the other screens | Not started |
+| 6a. Move over: Drive | Built 2026-12-28, tested with the simulated robot |
+| 6b. Move over: code, files, robot menu | Not started |
+| 6c. Move over: logs, topics, charts, Wi-Fi, settings, setup | Not started |
 | 7. Extras: phone page, ghost drive, practice, relocate | Not started |
 | 8. Release 3.0.0 | Not started |
 
@@ -60,4 +62,14 @@ Not tried on the robot: planning time and memory on the robot's computer, starti
 - Stage 5: `health_check.py` mentions undocking in its code, so Studio treats it as moving: beginner mode refuses it on
   the dock, where it is most useful. Telling it apart needs a change in how moving programs are detected.
 - Stage 5: programs run without a shell, so `~` in a typed value such as `--json ~/result.json` is not expanded.
-- Stages 6 to 8 as above.
+- Stage 6a: driving, docking and undocking from the Drive screen have not been tried on the real robot. First try, with
+  a person next to the robot and about 1 m clear: set **Top speed** low, arm, tap a key, let go; then hold a key and
+  press Space; then arm again and switch to another window while driving.
+- Stage 6a: manual driving has no stop for obstacles, hazards or old odometry, as in the current interface.
+- Stage 6a: a trip started from the front panel while driving is already armed does not switch driving off; trips are
+  looked for only when arming.
+- Stage 6a: if the robot never reports the end of a dock or undock, arming stays refused until Studio reconnects.
+- Stage 6a: the 0.15 m/s beginner limit is enforced by the 3.0 interface only; Studio and the bridge allow the saved
+  limit. Outside beginner mode the limits are those of the current interface (up to 0.30 m/s and 1.2 rad/s).
+- Stage 6a: the readouts and charts stay in the current interface.
+- Stages 6b to 8 as above.

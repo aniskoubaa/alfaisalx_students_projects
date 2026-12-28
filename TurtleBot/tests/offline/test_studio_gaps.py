@@ -466,6 +466,9 @@ class StubRos:
     def is_docked(self):
         return self.docked
 
+    def active_actions(self):
+        return []
+
     def snapshot(self):
         return {'battery': {'percent': self.percent}}
 

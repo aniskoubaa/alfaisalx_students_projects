@@ -85,7 +85,8 @@ Dark by default, with a light theme for bright rooms. Keyboard use and a narrow 
 
 - **Stop trip** interrupts the running mission once, waits for it to end, cancels any navigation goal left, and leaves the navigation stack running. It is separate from the E-stop, which stays as it is.
 - **Start trip** uses the same checks as the front-panel menu. The navigation stack is only started with the robot on the dock.
-- **One thing drives at a time:** the bridge refuses a trip while a program, dock or undock is moving the robot, and a
+- **One thing drives at a time:** manual driving is refused while a trip runs or starts and while the robot docks or
+  undocks. The bridge refuses a trip while a program, dock or undock is moving the robot, and a
   moving program while a trip runs or waits for navigation. This holds for both interfaces.
 - **Click to relocate** only sets the position estimate; it never starts motion.
 - The phone page can never send anything to the robot.
@@ -122,7 +123,7 @@ The owner left the open points to the builder. Each can be changed.
 | Point | Choice | Why |
 |---|---|---|
 | Where the new interface lives | `ui/v3/`, built to `web/v3/`, served at `/v3/` (section 5 said `ui3/`) | One dependency install and one set of tools for both interfaces |
-| Code shared with 2.x | Only the connection code in `ui/src/api/`. Every screen is new | That code has no interface in it and is already tested |
+| Code shared with 2.x | The connection code in `ui/src/api/` and the driving rules in `ui/src/features/teleop/controller.ts`. Every screen is new | That code has no interface in it and is already tested |
 | Where route tools run | On the robot, over Studio's connection | The installed Studio has no Python on the computer |
 | Campus test (assumed, not confirmed) | The lab TurtleBot 4. The computer may not reach it over the campus network, so the front-panel menu stays able to run trips alone | On 2026-11-26 the laptop on the student network could not reach the robot |
 | Connecting and mapping problems (not recorded) | The connection panel names the step that failed and the next thing to try | What went wrong was not written down |
@@ -142,5 +143,17 @@ Choices made while building stage 5 (lessons and programs):
 | Trip state not known | A program that moves is not started | It could be running |
 | Lesson ticks | Steps 2 and 4 tick only for a run started from this page that ended with code 0 and was not stopped; step 4 never for a dry run. After a reload they tick again only after a new run | A run's kind cannot be told from the robot's list |
 | Focus after a confirmed start | On the run's panel, not a button | Space then stops the robot |
+
+Choices made while building stage 6a (Drive):
+
+| Point | Choice | Why |
+|---|---|---|
+| Arming | A question with a box to tick, then the robot is asked again what is running | One click or a held Enter cannot arm |
+| Space while driving, docking or undocking | Stops even when a button has the focus | A driver does not look where the focus is |
+| A held key | A key that was held before arming, or through a stop, does nothing until it is pressed again | No key repeat starts the robot |
+| Beginner mode | Forward and back at most 0.15 m/s, also while armed; the same while the setting is not known. The saved speed is not changed | Unknown is not "off" |
+| Turn rate in beginner mode | Not capped further | Only forward speed was asked for |
+| Another window takes over | This window stops sending and does not send "off" | "Off" would disarm the other window |
+| Robot side | Arming is refused while a trip runs, starts or cannot be told, and while the robot docks or undocks; a dock or undock that starts later disarms | One thing drives at a time |
 
 The current interface stays the one Studio opens until 3.0 is complete.

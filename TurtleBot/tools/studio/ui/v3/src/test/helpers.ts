@@ -1,6 +1,7 @@
 import { StudioClient, setApi } from '../../../src/api';
 import { useMap } from '../map/store';
 import { useDialogs } from '../state/dialogs';
+import { resetDrive } from '../state/drive';
 import { resetPrefs } from '../state/prefs';
 import { resetPrograms } from '../state/programs';
 import { useRuns } from '../state/runs';
@@ -45,6 +46,7 @@ export function resetStores(): void {
   useRuns.getState().reset();
   resetPrefs();
   resetPrograms();
+  resetDrive();
   useMap.getState().clear();
   useMap.setState({ bridgePid: null, mapping: null });
 }

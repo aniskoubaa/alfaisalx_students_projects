@@ -3,6 +3,7 @@ import { BAD_TOKEN, api, createSseClient } from '../../../src/api';
 import type { SseClient, StudioEvent } from '../../../src/api';
 import { useMap } from '../map/store';
 import { loadAlerts, loadSettings } from './actions';
+import { onDriveEvent } from './drive';
 import { forgetFiles, refreshRuns } from './programs';
 import { useRuns } from './runs';
 import { useStore } from './store';
@@ -14,6 +15,7 @@ export function handleEvent(ev: StudioEvent): void {
   // A status the main store did not take (a replay, or no connection) says nothing about runs.
   useRuns.getState().onEvent(ev, useStore.getState().status === ev);
   useMap.getState().onEvent(ev);
+  onDriveEvent(ev);
   if (ev.ev === 'quit') sse?.stop();
 }
 

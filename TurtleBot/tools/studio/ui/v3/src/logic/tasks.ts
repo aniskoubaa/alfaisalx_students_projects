@@ -12,7 +12,7 @@ export interface OldLink {
 export interface Task {
   id: TaskId;
   label: string;
-  /** What the task is for, shown while its screen is not built. */
+  /** What the task is for. */
   blurb: string;
   /** The first link is the primary one. */
   links: OldLink[];
@@ -32,7 +32,10 @@ export const TASKS: readonly Task[] = [
     id: 'drive',
     label: 'Drive',
     blurb: 'Joystick and keyboard driving.',
-    links: [{ route: '/live', label: 'Open Drive' }],
+    links: [
+      { route: '/live', label: 'Open Drive' },
+      { route: '/charts', label: 'Charts' },
+    ],
   },
   {
     id: 'maps',
