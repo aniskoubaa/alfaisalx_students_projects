@@ -15,7 +15,9 @@ ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.getcwd())   # re
 # /src and /v2 paths that only exist when the app is served).
 SKIP_DIRS = {'node_modules'}
 SKIP_FILES = {os.path.join('TurtleBot', 'tools', 'studio', 'ui', 'index.html'),
-              os.path.join('TurtleBot', 'tools', 'studio', 'web', 'v2', 'index.html')}
+              os.path.join('TurtleBot', 'tools', 'studio', 'web', 'v2', 'index.html'),
+              os.path.join('TurtleBot', 'tools', 'studio', 'ui', 'v3', 'index.html'),
+              os.path.join('TurtleBot', 'tools', 'studio', 'web', 'v3', 'index.html')}
 
 
 def _walk(top):
