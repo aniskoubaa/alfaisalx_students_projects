@@ -85,6 +85,9 @@ class ServiceHandlersMixin:
     def h_trip_state(self, c):
         return self.trips.state()
 
+    def h_trip_history(self, c):
+        return self.trips.history()
+
     def h_trip_start(self, c):
         self.teleop_disarm("a trip is starting")      # one thing drives at a time
         return self._svc(self.trips.start, c.get("trip"), c.get("confirm"))

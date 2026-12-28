@@ -362,6 +362,20 @@ export interface TripEvent {
   event: string;
   detail: string;
 }
+/** One past run. outcome is 'unknown' unless its log says how it ended. */
+export interface TripRun {
+  id: string;
+  /** The robot's own clock. */
+  time: string;
+  kind: TripKind | null;
+  route: string | null;
+  outcome:
+    'delivered' | 'returned' | 'no_food' | 'refused' | 'stopped' | 'alarm' | 'running' | 'unknown';
+  reason: string;
+  /** What went wrong, oldest first; `more` older ones are left out. */
+  problems: TripEvent[];
+  more: number;
+}
 export interface TripStateAnswer {
   /** The leg the running mission is driving ('outbound', 'inbound', ...). */
   leg?: string | null;
@@ -786,6 +800,7 @@ export interface BridgeArgs {
   route_check: { name: string };
   trip_status: { lines?: number };
   trip_state: Record<string, never>;
+  trip_history: Record<string, never>;
   trip_start: { trip: TripKind; confirm: true };
   trip_stop: Record<string, never>;
   route_plan: RoutePlanArgs;
@@ -844,6 +859,7 @@ export interface BridgeAnswers {
   route_check: RouteCheckAnswer;
   trip_status: TripStatusAnswer;
   trip_state: TripStateAnswer;
+  trip_history: { runs: TripRun[] };
   trip_start: TripStartAnswer;
   trip_stop: TripStopAnswer;
   route_plan: RoutePlanAnswer;

@@ -1,5 +1,5 @@
 /** What the Deliver screen may say about a trip, and the trip log in plain sentences. */
-import type { TripCheck, TripEvent, TripKind, TripStateAnswer } from '../../../src/api';
+import type { TripCheck, TripEvent, TripKind, TripRun, TripStateAnswer } from '../../../src/api';
 
 /** An answer older than this says nothing about the robot now. It counts from when it was asked. */
 export const TRIP_STALE_MS = 10_000;
@@ -41,6 +41,24 @@ export const CHECK_WORDS: Record<TripCheck['state'], string> = {
   no: 'No',
   unknown: 'Unknown',
 };
+
+export const OUTCOME_WORDS: Record<TripRun['outcome'], string> = {
+  delivered: 'Food delivered',
+  returned: 'Back at the lab',
+  no_food: 'No food was handed over',
+  refused: 'Refused to start',
+  stopped: 'Stopped',
+  alarm: 'Failed, asked for help',
+  running: 'Still running',
+  unknown: 'How it ended is unknown',
+};
+
+/** One past trip in one line. */
+export function runLine(r: TripRun): string {
+  const when = r.time.replace('T', ' ').slice(0, 16) || 'Time unknown';
+  const what = r.kind ? KIND_WORDS[r.kind] : 'Trip';
+  return `${when}, ${what.toLowerCase()}: ${OUTCOME_WORDS[r.outcome] ?? OUTCOME_WORDS.unknown}`;
+}
 
 /** A reported position older than this is not drawn: the robot has driven on. */
 export const POSITION_FRESH_S = 10;

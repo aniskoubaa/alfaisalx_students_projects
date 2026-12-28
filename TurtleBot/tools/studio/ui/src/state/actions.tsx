@@ -139,9 +139,10 @@ export async function onConnected(wasReconnecting: boolean): Promise<void> {
 let estopBusy = false;
 
 export async function triggerEstop(): Promise<void> {
+  // Every press answers an open question "no", also one made while an answer is still awaited.
+  cancelPendingConfirms();
   if (estopBusy) return;
   estopBusy = true;
-  cancelPendingConfirms();
   st().setEstopLocal(true);
   try {
     const r = await api().estop();
@@ -177,6 +178,11 @@ export async function releaseEstop(): Promise<void> {
     tone: 'danger',
   });
   if (!ok) return;
+  // Sent now, the release could overtake the stop.
+  if (estopBusy) {
+    notify('error', 'The E-stop is still being sent. Try again when it has answered.');
+    return;
+  }
   const r = report(await api().bridge('estop_release'), 'Release e-stop');
   if (r.ok) {
     st().setEstopLocal(false);

@@ -64,6 +64,8 @@ Dark by default, with a light theme for bright rooms. Keyboard use and a narrow 
   *Built:* the Deliver map shows the selected route on the saved map it was made on (straight lines between its points,
   not the driven path) and a band on the current leg. The robot is drawn only where the mission last reported it, for
   10 s; today the mission reports a position once, at the start of a trip home, so a full trip shows no robot.
+  Past trips (the newest 20 logs) are listed below, read when the screen opens and after a trip ends; a log with no
+  end is "unknown", never a success.
 - *Start a trip:* only after confirming that a person is next to the robot; refused when the dock, battery or route check says no.
 - *History and go / no-go:* pre-flight checklist and past trips with what went wrong.
 

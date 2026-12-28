@@ -20,6 +20,12 @@ TRIP_EVENTS = 40
 TRIP_TAIL_LINES = 4000                      # how far back the current leg and position are looked for
 TRIP_TAIL_BYTES = 512 * 1024
 TRIP_LEG_OVER = ("leg_end", "alarm", "stopped", "refused")
+TRIP_HISTORY_RUNS = 20
+TRIP_HISTORY_BYTES = 128 * 1024             # of each log, from its end
+TRIP_HISTORY_PROBLEMS = 10                  # per run, the newest
+TRIP_PROBLEMS = ("hold", "blocked", "retry", "dock_retry", "button_timeout", "handoff_timeout", "no_food", "error",
+                 "alarm", "stopped", "refused")
+TRIP_OUTCOMES = ("delivered", "returned", "no_food", "refused", "stopped", "alarm")
 TRIP_MIN_BATTERY = 0.3                      # fraction, when the route file does not say
 # $1 start_stack.sh, $2 route folder, $3 delivery_mission.py, $4 "stack" or "nostack", the rest: mission options.
 # The STOP file and other missions are checked again after the stack start: it may have taken a minute, and the
@@ -126,6 +132,69 @@ def trip_progress(events, now):
     return leg, position
 
 
+def trip_log_tail(path):
+    """The events in the last TRIP_HISTORY_BYTES of one log. Lines are not cut short here: a summary with a long route
+    name must stay whole."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(max(0, f.seek(0, os.SEEK_END) - TRIP_HISTORY_BYTES))
+            data = f.read(TRIP_HISTORY_BYTES)
+    except OSError:
+        return []
+    return trip_log_events(ln for ln in data.decode("utf-8", "replace").splitlines() if len(ln) <= 4096)
+
+
+def trip_run(name, events):
+    """One past run from its log. outcome is "unknown" unless the log itself says how it ended."""
+    events = [e for e in events if e["run"] == events[-1]["run"]] if events else []
+    kind = route = outcome = None
+    reason, started, problems = "", "", []
+    for e in events:
+        what, detail = e["event"], e["detail"]
+        if what == "start":
+            started = e["time"]
+        elif what == "home":
+            kind = "home"
+        elif what == "undock_start" or (what == "leg_start" and detail.startswith("outbound")):
+            kind = kind or "full"
+        elif what == "end":
+            outcome = detail.partition(" ")[0]
+        elif what == "summary":
+            said = re.search(r"\boutcome=(\S+)", detail)
+            named = re.search(r"\broute=(\S+)", detail)
+            outcome = outcome or (said.group(1) if said else None)
+            route = named.group(1) if named else None
+        if what in ("alarm", "stopped", "refused"):
+            reason = detail
+        if what in TRIP_PROBLEMS:
+            problems.append({"run": e["run"], "time": e["time"], "event": what, "detail": detail})
+    if not started:         # the start of a long log is not read: its name carries the time
+        m = re.match(r"delivery_(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d)", name)
+        started = "%s-%s-%sT%s:%s:%s" % m.groups() if m else ""
+    return {"id": name, "time": started, "kind": kind, "route": route,
+            "outcome": outcome if outcome in TRIP_OUTCOMES else "unknown", "reason": reason,
+            "problems": problems[-TRIP_HISTORY_PROBLEMS:],
+            "more": max(0, len(problems) - TRIP_HISTORY_PROBLEMS)}
+
+
+def trip_fake_history():
+    """(file name, events) of a few past runs of the fake robot, oldest first."""
+    def log_of(day, clock, *steps):
+        stamp = "2026-12-%sT%s:" % (day, clock)
+        return ("delivery_202612%s_%s00.jsonl" % (day, clock.replace(":", "")),
+                [{"run": day + clock, "time": stamp + "%02d" % n, "event": e, "detail": d}
+                 for n, (e, d) in enumerate((("start", "run"),) + steps)])
+
+    return [
+        log_of("21", "09:15", ("undock_start", ""), ("leg_start", "outbound: 2 of 2 poses"),
+               ("hold", "odom stale, waiting up to 60 s")),       # the log just stops
+        log_of("22", "11:40", ("undock_start", ""), ("blocked", "10 s, asking people to step aside"),
+               ("alarm", "Blocked"), ("end", "alarm code 3")),
+        log_of("23", "13:05", ("undock_start", ""), ("retry", "outbound: clearing costmaps"),
+               ("end", "delivered code 0")),
+    ]
+
+
 # ---------------------------------------------------------------- the service
 class TripService:
     def __init__(self, ros, home, fake, routes, probe, stop_file):
@@ -211,11 +280,8 @@ class TripService:
         return None if found is None else any("ros2 launch" in c for _, c in found)
 
     # ---- the log of the newest trip
-    def trip_log(self):
-        """(events, time of the last write) of the newest trip log (delivery_<date>_<time>.jsonl). The mission writes
-        to robot_code/logs unless told otherwise; logs/delivery is looked at too."""
-        if self.fake:
-            return list(self.fake_events), None
+    def trip_logs(self):
+        """(file name, path) of the trip logs in both folders, oldest first."""
         found = []
         for folder in (os.path.dirname(self.log_dir), self.log_dir):
             try:
@@ -223,9 +289,43 @@ class TripService:
                           if n.startswith("delivery_") and n.endswith(".jsonl")]
             except OSError:
                 continue
+        return sorted(found)
+
+    def history(self):
+        """The newest runs, newest first. Only reads files; a run that is still going says "running"."""
+        missions = self.missions()
+        running = None      # the file name of the running trip's log
+        if self.fake:
+            logs = trip_fake_history()
+            if self.fake_events:
+                logs.append(("delivery_" + re.sub(r"\D", "", self.fake_events[0]["time"])[:8] + "_"
+                             + re.sub(r"\D", "", self.fake_events[0]["time"])[8:] + ".jsonl", list(self.fake_events)))
+                running = logs[-1][0] if missions else None
+            runs = [trip_run(n, events) for n, events in logs[-TRIP_HISTORY_RUNS:]]
+        else:
+            logs = self.trip_logs()[-TRIP_HISTORY_RUNS:]
+            if missions and logs:
+                started = self.mission_started()
+                try:
+                    if started is not None and os.path.getmtime(logs[-1][1]) >= started - 2.0:
+                        running = logs[-1][0]
+                except OSError:
+                    pass
+            runs = [trip_run(n, trip_log_tail(path)) for n, path in logs]
+        for run in runs:
+            if run["id"] == running and run["outcome"] == "unknown":
+                run["outcome"] = "running"
+        return {"runs": runs[::-1]}
+
+    def trip_log(self):
+        """(events, time of the last write) of the newest trip log (delivery_<date>_<time>.jsonl). The mission writes
+        to robot_code/logs unless told otherwise; logs/delivery is looked at too."""
+        if self.fake:
+            return list(self.fake_events), None
+        found = self.trip_logs()
         if not found:
             return [], None
-        path = max(found)[1]
+        path = found[-1][1]
         try:
             written = os.path.getmtime(path)
         except OSError:
@@ -362,8 +462,9 @@ class TripService:
                 return {"confirmed": True, "message": "No trip was running."}
             if self.fake:
                 self.routes.probe.mission = False
-                self.fake_events.append({"run": "fake", "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
-                                         "event": "summary", "detail": "simulated trip stopped"})
+                for event, detail in (("end", "stopped code 130"), ("summary", "simulated trip stopped")):
+                    self.fake_events.append({"run": "fake", "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                                             "event": event, "detail": detail})
                 return {"confirmed": True, "message": "The trip was stopped."}
             self.abort_pending()        # first: the front-panel menu may have a trip running while a start still waits
             for pid, _ in missions:     # one SIGINT: the mission stops the robot and ends by itself

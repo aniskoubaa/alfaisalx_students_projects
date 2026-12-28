@@ -747,7 +747,8 @@ input[aria-invalid='true'] {
   font-weight: 600;
 }
 .checks,
-.events {
+.events,
+.problems {
   display: grid;
   gap: 4px;
   overflow-wrap: anywhere;
@@ -761,7 +762,18 @@ input[aria-invalid='true'] {
   width: 64px;
   font-weight: 600;
 }
-.events time {
+.events time,
+.problems time {
   margin-right: 8px;
   color: var(--muted);
+}
+
+.history {
+  list-style: none;
+  padding: 0;
+}
+
+.history summary {
+  cursor: pointer;
+  padding: 0.25rem 0;
 }

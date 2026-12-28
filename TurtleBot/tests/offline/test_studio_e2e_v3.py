@@ -273,10 +273,11 @@ def steps(page):
 
     def stops_by(label, action):
         before = stops()
-        # Wait for the answer: a result dialog from an earlier press may still be open.
-        with page.expect_response('**/api/estop'):
-            action()
-        expect(dialog('E-stop sent')).to_be_visible()
+        # A result of an earlier press may still be open. It is replaced only when this answer has been read, which
+        # is later than the answer's arrival, so wait for a dialog that was not there before.
+        page.evaluate("document.querySelectorAll('.dialog').forEach(d => d.dataset.earlier = '1')")
+        action()
+        expect(page.locator('.dialog:not([data-earlier]) .dialog-title')).to_have_text('E-stop sent')
         check('E-stop by ' + label, stops() == before + 1, '%d requests' % (stops() - before))
 
     def stop_with_question_open(how, open_question, title, forbidden):
@@ -326,7 +327,11 @@ def steps(page):
         close_estop_result()
 
         def ask_release():
-            page.locator('.banners').get_by_role('button', name='Release e-stop').click()
+            try:
+                page.locator('.banners').get_by_role('button', name='Release e-stop').click()
+            except Exception:
+                check('nothing was open over Release e-stop', False, str(page.locator('.dialog-title').all_inner_texts()))
+                raise
 
         for how in ('Space', 'Escape', 'button'):
             stop_with_question_open(how, ask_release, 'Release the e-stop?', 'estop_release')
@@ -559,6 +564,9 @@ def steps(page):
         expect(panel).to_contain_text('The trip was stopped.')
         check('Stop trip ends the trip, with no question', len(sent('trip_stop')) == 1
               and bridge('trip_state').get('mission') == 'stopped')
+        past = panel.locator('.history > li')
+        expect(past.first).to_contain_text('Stopped')
+        check('the ended trip heads the list of past trips', past.count() >= 4)
 
         stops_by('the button before a start', lambda: estop_button().click())
         close_estop_result()

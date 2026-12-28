@@ -84,6 +84,26 @@ describe('E-STOP', () => {
 });
 
 describe('release e-stop', () => {
+  it('sends no release while the e-stop is unanswered, and a second press closes the question', async () => {
+    let finish = () => {};
+    const { calls } = installApi((c) =>
+      c.path === '/api/estop' ? new Promise((r) => (finish = () => r(answer(c)))) : answer(c),
+    );
+    render(<Harness />);
+    const stop = screen.getByRole('button', { name: /emergency stop/i });
+    await userEvent.click(stop);
+    act(() => void releaseEstop());
+    await screen.findByRole('dialog', { name: 'Release the e-stop?' });
+    await userEvent.keyboard('{Escape}'); // the second press: a modal question blocks the mouse in jsdom
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Release the e-stop?' })).not.toBeInTheDocument(),
+    );
+    act(() => void releaseEstop());
+    await userEvent.click(await screen.findByRole('button', { name: 'Release e-stop' }));
+    expect(calls.filter((c) => c.body.cmd === 'estop_release')).toHaveLength(0);
+    await act(async () => finish());
+  });
+
   it('asks first and sends nothing when cancelled', async () => {
     const { calls } = installApi(answer);
     render(<Harness />);

@@ -144,6 +144,9 @@ def part_b():
         r = b.send('trip_stop')
         check('stop ends it and says so', r.get('ok') and r['confirmed'] is True, str(r))
         check('after the stop nothing runs', b.send('trip_state')['mission'] == 'stopped')
+        runs = b.send('trip_history')['runs']
+        check('fake: past runs, the stopped one first', len(runs) == 4 and runs[0]['outcome'] == 'stopped'
+              and [r['outcome'] for r in runs[1:]] == ['delivered', 'alarm', 'unknown'], str(runs)[:300])
         r = b.send('trip_stop')
         check('stop with no trip is not an error', r.get('ok') and r['confirmed'] is True and 'No trip' in r['message'])
         b.send('estop', timeout=30)
@@ -217,6 +220,48 @@ def part_progress():
     check('the plan file of Studio comes first', mod.route_map_source('{"map": "lab"}', '# copy of hall.yaml')['map'] == 'lab')
     check('an unknown or bad map name is not guessed',
           mod.route_map_source('[', grid)['map'] is None and mod.route_map_source('{"map": "../x"}', '')['map'] is None)
+
+
+def part_history():
+    """Past runs read from the logs."""
+    w = World()
+    svc, _, home = real_service(w)
+    logs = os.path.join(home, 'robot_code', 'logs')
+    os.makedirs(os.path.join(logs, 'delivery'))
+
+    def write(folder, name, *steps, tail=''):
+        path = os.path.join(folder, 'delivery_%s.jsonl' % name)
+        with open(path, 'w', encoding='utf-8') as f:
+            for event, detail in steps:
+                f.write(json.dumps({'run': name, 'time': '2026-12-28T10:00:00', 'event': event, 'detail': detail}) + '\n')
+            f.write(tail)
+        return path
+
+    check('no logs, no runs', svc.history() == {'runs': []})
+    write(logs, '20261220_100000', ('start', ''), ('undock_start', ''), ('retry', 'outbound: again'),
+          ('end', 'delivered code 0'),
+          ('summary', 'SUMMARY outcome=delivered route=' + 'r' * 48 + ' pad=' + 'x' * 300))
+    write(os.path.join(logs, 'delivery'), '20261221_100000', ('home', '1 of 1'), ('alarm', 'Blocked'),
+          ('end', 'alarm code 3'))
+    write(logs, '20261222_100000', ('start', ''), ('hold', 'odom stale'), tail='{"run": "2026')
+    runs = svc.history()['runs']
+    check('both folders, newest first', [r['id'][9:17] for r in runs] == ['20261222', '20261221', '20261220'], str(runs)[:300])
+    check('a cut log with no end is unknown, never a success',
+          runs[0]['outcome'] == 'unknown' and [p['event'] for p in runs[0]['problems']] == ['hold'], str(runs[0]))
+    check('a failed trip home says why', runs[1]['outcome'] == 'alarm' and runs[1]['kind'] == 'home'
+          and runs[1]['reason'] == 'Blocked', str(runs[1]))
+    check('a long summary line still gives the route', runs[2]['outcome'] == 'delivered' and runs[2]['kind'] == 'full'
+          and runs[2]['route'] == 'r' * 48, str(runs[2])[:300])
+    w.procs = {101: 'python3 /d/delivery_mission.py --route r --yes'}
+    svc.mission_started = lambda: time.time() - 60
+    check('the running trip is running, not failed', svc.history()['runs'][0]['outcome'] == 'running')
+    svc.mission_started = lambda: time.time() + 60
+    check('an older log is not called running', svc.history()['runs'][0]['outcome'] == 'unknown')
+    for n in range(30):
+        write(logs, '20261223_1000%02d' % n, *[('error', str(i)) for i in range(15)])
+    runs = svc.history()['runs']
+    check('the list and the problems of a run are bounded',
+          len(runs) == 20 and len(runs[0]['problems']) == 10 and runs[0]['more'] == 5, str(len(runs)))
 
 
 # ---------------------------------------------------------------- C. the real start and stop code, processes made up
@@ -429,6 +474,7 @@ def part_d():
 try:
     part_b()
     part_progress()
+    part_history()
     part_c()
     part_d()
 finally:

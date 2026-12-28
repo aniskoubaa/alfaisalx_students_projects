@@ -5,6 +5,7 @@ import { CHECK_WORDS, freshAnswer, KIND_WORDS, PHASE_WORDS } from '../../logic/t
 import { tripLines, tripPhase } from '../../logic/tripWords';
 import { legWords, positionWords, reportedPosition } from '../../logic/tripWords';
 import { useTripMapStore } from '../../map/tripOverlays';
+import { TripHistory } from './TripHistory';
 import { useNow } from '../../logic/useNow';
 import { useStore } from '../../state/store';
 import { pollTrip, readyToStart, startTrip, stopTrip } from '../../state/trip';
@@ -162,6 +163,9 @@ export function DeliverPanel() {
           </ol>
         </>
       ) : null}
+
+      {/* Gone while disconnected, so another robot never shows the last one's trips. */}
+      {connected ? <TripHistory phase={phase} starting={trip.starting} /> : null}
     </>
   );
 }

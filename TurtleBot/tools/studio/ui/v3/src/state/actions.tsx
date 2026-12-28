@@ -15,12 +15,13 @@ let estopBusy = false;
 let presses = 0;
 
 export async function triggerEstop(): Promise<void> {
-  if (estopBusy) return;
-  estopBusy = true;
+  // Every press answers an open question "no", also one made while an answer is still awaited.
   presses++;
   cancelPendingConfirms();
   // A go / no-go list from before the press says nothing any more.
   useTripStore.getState().forget();
+  if (estopBusy) return;
+  estopBusy = true;
   set({ stop: { phase: 'sending' } });
   st().note('warn', 'You pressed E-stop.');
   try {
@@ -63,6 +64,11 @@ export async function releaseEstop(): Promise<void> {
     danger: true,
   });
   if (!ok) return;
+  // Sent now, the release could overtake the stop.
+  if (estopBusy) {
+    st().notify('bad', 'The E-stop is still being sent. Try again when it has answered.');
+    return;
+  }
   const before = presses;
   const r = await api().bridge('estop_release');
   if (!r.ok) {

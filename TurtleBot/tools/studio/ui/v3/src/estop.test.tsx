@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -61,6 +61,33 @@ describe('E-stop button and keys', () => {
     screen.getByRole('button', { name: 'Zoom in' }).focus();
     await userEvent.keyboard(' ');
     expect(stops(calls)).toBe(0);
+  });
+
+  it('answers a question "no" on a press made while the first is unanswered', async () => {
+    let finish = () => {};
+    const { calls } = installApi((c: Call) =>
+      c.path === '/api/estop' ? new Promise((r) => (finish = () => r(answer(c)))) : { ok: true },
+    );
+    render(<App runtime={false} />);
+    act(() => void triggerEstop());
+    let done: Promise<void> = Promise.resolve();
+    act(() => {
+      done = releaseEstop();
+    });
+    await screen.findByRole('dialog', { name: 'Release the e-stop?' });
+    await act(() => triggerEstop());
+    expect(screen.queryByRole('dialog', { name: 'Release the e-stop?' })).not.toBeInTheDocument();
+    await act(() => done);
+    // A release confirmed while the stop is unanswered is not sent either.
+    act(() => {
+      done = releaseEstop();
+    });
+    const asked = await screen.findByRole('dialog', { name: 'Release the e-stop?' });
+    await userEvent.click(within(asked).getByRole('button', { name: 'Release e-stop' }));
+    await act(() => done);
+    expect(releases(calls)).toBe(0);
+    expect(useStore.getState().notice?.text).toContain('still being sent');
+    await act(async () => finish());
   });
 
   it('stays reachable while a question is open, and answers it "no"', async () => {

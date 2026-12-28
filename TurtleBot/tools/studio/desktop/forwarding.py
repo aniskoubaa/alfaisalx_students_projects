@@ -32,7 +32,7 @@ def _estop_reason(bridge, fallback):
 
 # Planning and rehearsing run tools on the robot: longer than the bridge's own limits for them (plan 240 s plus check
 # 20 s; save re-checks; rehearse 60 s).
-SLOW_COMMANDS = {'route_plan': 300, 'route_plan_save': 45, 'route_rehearse': 90, 'trip_state': 25, 'trip_start': 45, 'trip_stop': 35}
+SLOW_COMMANDS = {'route_plan': 300, 'route_plan_save': 45, 'route_rehearse': 90, 'trip_state': 25, 'trip_history': 30, 'trip_start': 45, 'trip_stop': 35}
 
 
 class ForwardingMixin:

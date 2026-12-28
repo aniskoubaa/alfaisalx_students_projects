@@ -194,6 +194,55 @@ describe('the trip on the map', () => {
   });
 });
 
+describe('past trips', () => {
+  const run = {
+    id: 'a',
+    time: '2026-12-22T11:40:00',
+    kind: 'full' as const,
+    route: 'home',
+    outcome: 'alarm' as const,
+    reason: 'Blocked',
+    problems: [{ run: 'r', time: '2026-12-22T11:41:02', event: 'alarm', detail: 'Blocked' }],
+    more: 2,
+  };
+  const cut = { ...run, id: 'b', kind: null, outcome: 'unknown' as const, problems: [], more: 0 };
+
+  it('lists a line per trip, reads again only after a trip ends', async () => {
+    let mission: 'running' | 'stopped' = 'running';
+    const { calls } = installApi((c: Call) => {
+      if (c.body.cmd === 'trip_state') return { ok: true, ...answer({ mission }) };
+      if (c.body.cmd === 'trip_history') return { ok: true, runs: [run, cut] };
+      return { ok: true };
+    });
+    render(<App runtime={false} />);
+    act(() => connectedStatus());
+    await tick();
+    const list = screen.getByRole('list', { name: 'Past trips, newest first' });
+    expect(list).toHaveTextContent(
+      '2026-12-22 11:40, to the food court and back: Failed, asked for help',
+    );
+    expect(list).toHaveTextContent('2026-12-22 11:40, trip: How it ended is unknown');
+    expect(list).toHaveTextContent('The robot needs help: Blocked.');
+    expect(list).toHaveTextContent('2 earlier problems are not shown.');
+    await tick(3 * TRIP_POLL_MS);
+    expect(sent(calls, 'trip_history')).toHaveLength(1);
+    mission = 'stopped';
+    await tick(2 * TRIP_POLL_MS);
+    expect(sent(calls, 'trip_history')).toHaveLength(2);
+  });
+
+  it('says when the logs cannot be read', async () => {
+    installApi((c: Call) =>
+      c.body.cmd === 'trip_history' ? { ok: false, error: 'No answer.' } : { ok: true },
+    );
+    render(<App runtime={false} />);
+    act(() => connectedStatus());
+    await tick();
+    expect(document.querySelector('.panel')).toHaveTextContent('Past trips could not be read.');
+    expect(button('Try again')).toBeInTheDocument();
+  });
+});
+
 describe('deliver screen', () => {
   it('starts only after the box is ticked, and sends confirm true once', async () => {
     const u = user();
