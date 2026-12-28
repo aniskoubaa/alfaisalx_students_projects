@@ -159,14 +159,14 @@ class Ros:
     available = True
 
     def __init__(self):
-        self.docked, self.cancelled = True, 0
+        self.docked, self.cancelled, self.cancel_works = True, 0, True
 
     def snapshot(self):
         return {'dock': {'is_docked': self.docked}, 'wheels_enabled': True, 'battery': {'percent': 80.0}}
 
-    def cancel_all_actions(self):
+    def cancel_nav_goals(self):
         self.cancelled += 1
-        return []
+        return self.cancel_works
 
 
 class World:
@@ -260,6 +260,24 @@ def part_c():
         w.procs, w.blind = {}, True
         check('abort_pending says when it cannot look', svc.abort_pending() is False)
         w.blind = False
+
+        w.procs, w.signals = {110: mission, 210: launcher}, []
+        r = svc.stop()
+        check('a waiting start is cancelled too while another trip runs', r['confirmed'] is True and not w.procs
+              and ('killpg', 210, signal.SIGTERM) in w.signals and ('kill', 110, signal.SIGINT) in w.signals, str((r, w.signals)))
+        w.procs, ros.available = {111: mission}, False
+        r = svc.stop()
+        check('without ROS the goal cancel is not claimed', r['confirmed'] is False and 'E-stop' in r['message'], str(r))
+        w.procs, ros.available, ros.cancel_works = {112: mission}, True, False
+        r = svc.stop()
+        check('a cancel that fails is not claimed', r['confirmed'] is False and 'E-stop' in r['message'], str(r))
+        ros.cancel_works = True
+        try:
+            svc.start('full', False)
+            refused = ''
+        except mod.ServiceError as e:
+            refused = str(e)
+        check('every refusal says it did not start', refused.startswith('Not started.'), refused)
 
         started = []
 

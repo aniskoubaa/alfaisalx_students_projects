@@ -87,6 +87,7 @@ class RosReal(RosBase):
                          "/stop_motor": self.node.create_client(Empty, "/stop_motor")}
             # Single-threaded on purpose: MultiThreadedExecutor cost about 97 % of a Pi 4 core on 2026-10-24,
             # the single-threaded one 11 % for the same subscriptions. Calls wait on futures in their own threads.
+            self._cancel = {}       # cancel-goal clients, made when first needed
             self.executor = SingleThreadedExecutor()
             self.executor.add_node(self.node)
             self._spin = threading.Thread(target=self._spin_loop, name="rclpy", daemon=True)
@@ -513,6 +514,34 @@ class RosReal(RosBase):
         fut.add_done_callback(lambda f: done.set())
         done.wait(timeout)
         return True
+
+    def cancel_nav_goals(self, timeout=3.0):
+        """The mission sends its own goals, so cancel_all_actions (this bridge's goals) does not reach them. An empty
+        cancel request means every goal of that action server."""
+        from action_msgs.srv import CancelGoal
+        ok = True
+        for name in ("navigate_through_poses", "dock", "undock"):
+            service = "/%s/_action/cancel_goal" % name
+            try:
+                if name not in self._cancel:
+                    self._cancel[name] = self.node.create_client(CancelGoal, service)
+                cl, end = self._cancel[name], time.monotonic() + timeout
+                while not cl.service_is_ready() and time.monotonic() < end:
+                    time.sleep(0.05)
+                if not cl.service_is_ready():
+                    raise RosError("%s not available" % service)
+                done = threading.Event()
+                fut = cl.call_async(CancelGoal.Request())
+                fut.add_done_callback(lambda f: done.set())
+                if not done.wait(max(0.1, end - time.monotonic())):
+                    cl.remove_pending_request(fut)
+                    raise RosError("%s did not answer" % service)
+                if fut.result().return_code == 1:      # REJECTED: a goal refused to be cancelled
+                    raise RosError("%s refused" % service)
+            except Exception as e:
+                log("cancel", name, e)
+                ok = False
+        return ok
 
     def cancel_all_actions(self):
         names = list(self._goals)

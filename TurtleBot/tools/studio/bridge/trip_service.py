@@ -199,6 +199,13 @@ class TripService:
 
     # ---- start
     def start(self, kind, confirm):
+        """Every refusal starts with "Not started.": the screen treats any other failure as "it may have started"."""
+        try:
+            return self._start(kind, confirm)
+        except ServiceError as e:
+            raise ServiceError("Not started. %s" % e, **e.extra)
+
+    def _start(self, kind, confirm):
         if confirm is not True:
             raise ServiceError("Starting a trip needs confirm:true: a person must be next to the robot.")
         if kind not in TRIP_KINDS:
@@ -284,11 +291,7 @@ class TripService:
                 self.fake_events.append({"run": "fake", "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
                                          "event": "summary", "detail": "simulated trip stopped"})
                 return {"confirmed": True, "message": "The trip was stopped."}
-            if not missions:
-                self.abort_pending()
-                if self._wait_gone(self.launchers, TRIP_CANCEL_WAIT) and self.missions() == []:
-                    return {"confirmed": True, "message": "The start was cancelled before the robot moved."}
-                return {"confirmed": False, "message": "The start was not cancelled. Press E-stop."}
+            self.abort_pending()        # first: the front-panel menu may have a trip running while a start still waits
             for pid, _ in missions:     # one SIGINT: the mission stops the robot and ends by itself
                 try:
                     os.kill(pid, signal.SIGINT)
@@ -296,13 +299,22 @@ class TripService:
                     pass
                 except OSError as e:
                     log("trip: cannot signal the mission:", e)
-            if not self._wait_gone(self.missions, TRIP_STOP_WAIT):
-                return {"confirmed": False, "message": "The trip did not end. Press E-stop."}
+
+            def left():
+                running, waiting = self.missions(), self.launchers()
+                return None if running is None or waiting is None else running + waiting
+
+            if not self._wait_gone(left, TRIP_STOP_WAIT if missions else TRIP_CANCEL_WAIT):
+                what = "The trip did not end." if missions else "The start was not cancelled."
+                return {"confirmed": False, "message": what + " Press E-stop."}
+            if not missions:
+                return {"confirmed": True, "message": "The start was cancelled before the robot moved."}
+            cancelled = False
             try:
-                if self.ros.available:
-                    self.ros.cancel_all_actions()
+                cancelled = bool(self.ros.available and self.ros.cancel_nav_goals())
             except Exception as e:
                 log("trip: cannot cancel navigation goals:", e)
-                return {"confirmed": False, "message": "The trip ended, but a navigation goal may still be active. "
-                                                       "Press E-stop."}
+            if not cancelled:
+                return {"confirmed": False, "message": "The trip program ended, but Studio could not confirm that its "
+                                                       "navigation goal is cancelled. Press E-stop."}
             return {"confirmed": True, "message": "The trip was stopped."}

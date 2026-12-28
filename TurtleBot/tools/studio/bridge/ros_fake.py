@@ -353,6 +353,9 @@ class FakeRos(RosBase):
             return True
         return False
 
+    def cancel_nav_goals(self, timeout=3.0):
+        return True
+
     def cancel_all_actions(self):
         names = list(self.goals)
         for n in names:

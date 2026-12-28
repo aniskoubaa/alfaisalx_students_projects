@@ -1373,6 +1373,10 @@ class RosBase:
     def cancel_all_actions(self):
         return []
 
+    def cancel_nav_goals(self, timeout=3.0):
+        """Cancel every navigation, dock and undock goal, whoever sent it. True only when each server answered."""
+        return False
+
     def services_ready(self):
         return {}
 
@@ -1494,6 +1498,7 @@ class RosReal(RosBase):
                          "/stop_motor": self.node.create_client(Empty, "/stop_motor")}
             # Single-threaded on purpose: MultiThreadedExecutor cost about 97 % of a Pi 4 core on 2026-10-24,
             # the single-threaded one 11 % for the same subscriptions. Calls wait on futures in their own threads.
+            self._cancel = {}       # cancel-goal clients, made when first needed
             self.executor = SingleThreadedExecutor()
             self.executor.add_node(self.node)
             self._spin = threading.Thread(target=self._spin_loop, name="rclpy", daemon=True)
@@ -1921,6 +1926,34 @@ class RosReal(RosBase):
         done.wait(timeout)
         return True
 
+    def cancel_nav_goals(self, timeout=3.0):
+        """The mission sends its own goals, so cancel_all_actions (this bridge's goals) does not reach them. An empty
+        cancel request means every goal of that action server."""
+        from action_msgs.srv import CancelGoal
+        ok = True
+        for name in ("navigate_through_poses", "dock", "undock"):
+            service = "/%s/_action/cancel_goal" % name
+            try:
+                if name not in self._cancel:
+                    self._cancel[name] = self.node.create_client(CancelGoal, service)
+                cl, end = self._cancel[name], time.monotonic() + timeout
+                while not cl.service_is_ready() and time.monotonic() < end:
+                    time.sleep(0.05)
+                if not cl.service_is_ready():
+                    raise RosError("%s not available" % service)
+                done = threading.Event()
+                fut = cl.call_async(CancelGoal.Request())
+                fut.add_done_callback(lambda f: done.set())
+                if not done.wait(max(0.1, end - time.monotonic())):
+                    cl.remove_pending_request(fut)
+                    raise RosError("%s did not answer" % service)
+                if fut.result().return_code == 1:      # REJECTED: a goal refused to be cancelled
+                    raise RosError("%s refused" % service)
+            except Exception as e:
+                log("cancel", name, e)
+                ok = False
+        return ok
+
     def cancel_all_actions(self):
         names = list(self._goals)
         for n in names:
@@ -2284,6 +2317,9 @@ class FakeRos(RosBase):
             self.emit({"ev": "action", "name": name, "state": "canceled", "detail": "fake"})
             return True
         return False
+
+    def cancel_nav_goals(self, timeout=3.0):
+        return True
 
     def cancel_all_actions(self):
         names = list(self.goals)
@@ -3712,6 +3748,13 @@ class TripService:
 
     # ---- start
     def start(self, kind, confirm):
+        """Every refusal starts with "Not started.": the screen treats any other failure as "it may have started"."""
+        try:
+            return self._start(kind, confirm)
+        except ServiceError as e:
+            raise ServiceError("Not started. %s" % e, **e.extra)
+
+    def _start(self, kind, confirm):
         if confirm is not True:
             raise ServiceError("Starting a trip needs confirm:true: a person must be next to the robot.")
         if kind not in TRIP_KINDS:
@@ -3797,11 +3840,7 @@ class TripService:
                 self.fake_events.append({"run": "fake", "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
                                          "event": "summary", "detail": "simulated trip stopped"})
                 return {"confirmed": True, "message": "The trip was stopped."}
-            if not missions:
-                self.abort_pending()
-                if self._wait_gone(self.launchers, TRIP_CANCEL_WAIT) and self.missions() == []:
-                    return {"confirmed": True, "message": "The start was cancelled before the robot moved."}
-                return {"confirmed": False, "message": "The start was not cancelled. Press E-stop."}
+            self.abort_pending()        # first: the front-panel menu may have a trip running while a start still waits
             for pid, _ in missions:     # one SIGINT: the mission stops the robot and ends by itself
                 try:
                     os.kill(pid, signal.SIGINT)
@@ -3809,15 +3848,24 @@ class TripService:
                     pass
                 except OSError as e:
                     log("trip: cannot signal the mission:", e)
-            if not self._wait_gone(self.missions, TRIP_STOP_WAIT):
-                return {"confirmed": False, "message": "The trip did not end. Press E-stop."}
+
+            def left():
+                running, waiting = self.missions(), self.launchers()
+                return None if running is None or waiting is None else running + waiting
+
+            if not self._wait_gone(left, TRIP_STOP_WAIT if missions else TRIP_CANCEL_WAIT):
+                what = "The trip did not end." if missions else "The start was not cancelled."
+                return {"confirmed": False, "message": what + " Press E-stop."}
+            if not missions:
+                return {"confirmed": True, "message": "The start was cancelled before the robot moved."}
+            cancelled = False
             try:
-                if self.ros.available:
-                    self.ros.cancel_all_actions()
+                cancelled = bool(self.ros.available and self.ros.cancel_nav_goals())
             except Exception as e:
                 log("trip: cannot cancel navigation goals:", e)
-                return {"confirmed": False, "message": "The trip ended, but a navigation goal may still be active. "
-                                                       "Press E-stop."}
+            if not cancelled:
+                return {"confirmed": False, "message": "The trip program ended, but Studio could not confirm that its "
+                                                       "navigation goal is cancelled. Press E-stop."}
             return {"confirmed": True, "message": "The trip was stopped."}
 
 # ================================================================================================

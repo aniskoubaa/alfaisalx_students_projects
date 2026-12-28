@@ -43,9 +43,12 @@ Not tried on the robot: planning time and memory on the robot's computer, starti
 2. On the robot, a run that does not move: `python3 ~/robot_code/delivery/delivery_mission.py --route ~/robot_code/routes/current/route.yaml --dry-run`.
 3. In Studio, Deliver: read the go / no-go list, start, then press Stop trip early, while the stop is easy to watch.
 4. Try the E-stop during the wait for navigation: no trip may start after it.
+5. After a trip that ends on the dock, stop navigation on the robot: `bash ~/robot_code/delivery/robot/stop_stack.sh`.
 
 ## Left to do
 
 - Stage 3: draw the route and the current leg on the Deliver map; the robot's position from the mission log.
+- Stage 3: stop the navigation stack after a Studio trip that ends on the dock, as the front-panel menu does. Until then
+  it keeps running: changing the route is refused and the next trip uses the same navigation.
 - Stage 4: past trips and what went wrong (the go / no-go list is already on the Deliver screen).
 - Stages 5 to 8 as above.

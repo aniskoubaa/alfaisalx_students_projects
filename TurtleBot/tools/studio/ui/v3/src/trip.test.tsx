@@ -5,7 +5,7 @@ import type { TripCheck, TripStateAnswer } from '../../src/api';
 import { App } from './App';
 import { canStart, freshAnswer, TRIP_STALE_MS, tripLines, tripPhase } from './logic/tripWords';
 import { releaseEstop } from './state/actions';
-import { pollTrip, TRIP_POLL_MS, useTripStore } from './state/trip';
+import { pollTrip, startFailure, TRIP_POLL_MS, useTripStore } from './state/trip';
 import { useStore } from './state/store';
 import { connectedStatus, installApi, resetStores } from './test/helpers';
 import type { Call } from './test/helpers';
@@ -77,6 +77,15 @@ afterEach(() => vi.useRealTimers());
 const user = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 
 describe('trip logic', () => {
+  it('says it may have started unless the robot itself refused', () => {
+    expect(startFailure('Not started. Put the robot on the dock.')).toBe(
+      'Not started. Put the robot on the dock.',
+    );
+    const unknown = startFailure('the robot did not answer in time');
+    expect(unknown).toContain('does not know whether the trip started');
+    expect(unknown).toContain('Stop trip or E-stop');
+  });
+
   it('is a go only with an idle answer whose list is there and all ok', () => {
     expect(canStart(answer(), 'full')).toBe(true);
     expect(canStart(answer(), 'home')).toBe(false);

@@ -12,7 +12,7 @@ import { useStore } from './store';
 export const TRIP_POLL_MS = 3000;
 /* Studio gives the robot 25, 15 and 35 s; wait a little longer to get its answer. */
 export const TRIP_STATE_TIMEOUT_MS = 30_000;
-export const TRIP_START_TIMEOUT_MS = 20_000;
+export const TRIP_START_TIMEOUT_MS = 60_000;
 export const TRIP_STOP_TIMEOUT_MS = 45_000;
 
 interface Data {
@@ -102,6 +102,11 @@ export function readyToStart(kind: TripKind, now = Date.now()): boolean {
   );
 }
 
+export function startFailure(error: string): string {
+  if (error.startsWith('Not started.')) return error;
+  return `Studio does not know whether the trip started (${error}). Watch the robot; if it moves, press Stop trip or E-stop.`;
+}
+
 export async function startTrip(): Promise<void> {
   const kind = get().kind;
   if (!readyToStart(kind)) return;
@@ -134,11 +139,12 @@ export async function startTrip(): Promise<void> {
     { timeoutMs: TRIP_START_TIMEOUT_MS },
   );
   epoch++;
-  // Studio reports a timeout like a refusal, so its words are shown and the robot is asked again.
-  set({ starting: false, answer: null, askedAt: 0, startError: r.ok ? null : r.error });
+  // Only the robot's own refusal says nothing started; a time limit or a lost connection does not.
+  const error = r.ok ? null : startFailure(r.error);
+  set({ starting: false, answer: null, askedAt: 0, startError: error });
   useStore
     .getState()
-    .note(r.ok ? 'info' : 'bad', r.ok ? 'The robot accepted the start.' : `Start: ${r.error}`);
+    .note(r.ok ? 'info' : 'bad', error ?? 'The robot accepted the start.');
 }
 
 export async function stopTrip(): Promise<void> {
