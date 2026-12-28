@@ -45,8 +45,8 @@ export default defineConfig(({ mode }) => {
         reporter: ['text-summary', 'json-summary'],
         // Git-ignored folder (see .gitignore); override with STUDIO_UI_COVERAGE_DIR to write outside the repository.
         reportsDirectory: process.env.STUDIO_UI_COVERAGE_DIR || './.coverage-ui',
-        include: ['src/**/*.{ts,tsx}'],
-        exclude: ['src/**/*.test.{ts,tsx}', 'src/test/**', 'src/**/*.d.ts'],
+        include: ['src/**/*.{ts,tsx}', 'v3/src/**/*.{ts,tsx}'],
+        exclude: ['**/*.test.{ts,tsx}', 'src/test/**', 'v3/src/test/**', '**/*.d.ts'],
       },
     },
   };

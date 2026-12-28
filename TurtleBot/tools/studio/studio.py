@@ -2519,6 +2519,11 @@ def _estop_reason(bridge, fallback):
     return 'Nothing confirmed the stop (%s; %s).' % (over.rstrip('.'), ssh.rstrip('.'))
 
 
+# Planning and rehearsing run tools on the robot: longer than the bridge's own limits for them (plan 240 s plus check
+# 20 s; save re-checks; rehearse 60 s).
+SLOW_COMMANDS = {'route_plan': 300, 'route_plan_save': 45, 'route_rehearse': 90}
+
+
 class ForwardingMixin:
     # ---------------------------------------------------------------- bridge forwarding
     def forward(self, req):
@@ -2543,7 +2548,7 @@ class ForwardingMixin:
             return {'ok': False, 'error': 'Manual driving is not armed.', 'armed': False}
         try:
             r = self.bridge.request(cmd, 8 if name == 'estop' else 2 if name == 'teleop'
-                                else 25 if name in ('menu_check', 'menu_put') else 15)
+                                else 25 if name in ('menu_check', 'menu_put') else SLOW_COMMANDS.get(name, 15))
         except BridgeError as e:
             return {'ok': False, 'error': str(e)}
         if name.startswith('mapping_') and isinstance(r, dict) and r.get('ok'):
@@ -4238,8 +4243,12 @@ def make_handler(app):
                 if self._file(web, 'index.html') is None:
                     self._send(200, PLACEHOLDER, 'text/html; charset=utf-8')
                 return
-            if path in ('/classic', '/v2'):
+            if path in ('/classic', '/v2', '/v3'):
                 return self._redirect(path + '/' + qs)
+            if path.startswith('/v3/'):     # Studio 3.0 while it is being built: opened by address only, 2.x stays the default
+                if self._file(os.path.join(web, 'v3'), path[len('/v3/'):] or 'index.html') is None:
+                    self._send(404, b'not found', 'text/plain')
+                return
             if path.startswith('/classic/'):
                 if self._file(web, path[len('/classic/'):] or 'index.html') is None:
                     self._send(404, b'not found', 'text/plain')

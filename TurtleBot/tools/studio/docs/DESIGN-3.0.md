@@ -1,0 +1,124 @@
+# TurtleBot Studio 3.0: design
+
+Status: proposed on 2026-12-25, approved by the owner on 2026-12-28. Build progress is in [PLAN-3.0.md](PLAN-3.0.md).
+
+## 1. Intent
+
+Studio 2.x is a set of screens for separate jobs, and the delivery still needs a terminal for planning, checking and watching. Studio 3.0 is one "mission control" screen built around the live map, for three people: the person running the campus delivery, a lab student who has never used the robot, and an audience at a demo.
+
+The pains it must remove: finding and connecting to the robot; making a map and a route; not knowing what the robot is doing or why it stopped; things failing without saying why.
+
+No deadline. Quality first, in stages.
+
+## 2. Goals, non-goals, anti-goals
+
+**Goals**
+- Go from a saved map to a rehearsed route on the robot without a terminal.
+- Watch a delivery live, stop it, and start it, from Studio.
+- A new student connects and finishes the first lesson without help.
+- Everything 2.2.4 can do is still possible in 3.0.
+
+**Non-goals**
+- Several robots at once, elevators or doors, accounts and logins, a cloud service.
+- Changing how the robot navigates.
+
+**Anti-goals** (3.0 has failed if this happens, even with every feature in)
+- The stop control is ever hidden, covered or slower to reach than in 2.2.4.
+- Studio can move the robot without the person being asked first.
+- A screen says ready or stopped when Studio does not know.
+
+## 3. Constraints
+
+- Windows installer and Linux launcher as today; the interface is served by Studio on the same computer.
+- Nothing needs `sudo` on the robot.
+- The front-panel menu keeps working without Studio.
+- Features are built and tested with the simulated robot; anything about the real robot is marked not verified until tried.
+
+## 4. Approaches considered
+
+| Approach | Trade-off |
+|---|---|
+| New mission-control home beside today's screens, which move over one by one | Releasable after every stage; two styles live side by side for a while |
+| **Rewrite everything (chosen by the owner)** | One clean design; nothing is released until it is complete, and more chance of new faults |
+| Features in today's layout first, restyle last | Useful tools soonest; every screen gets built twice |
+
+## 5. What is rewritten
+
+The **interface is written from scratch** in a new folder (`ui3/`, built to `web/v3/`). The server and the robot-side bridge are **kept and extended**: they are covered by the offline tests, and writing them again would add faults without anything the user sees. 2.2.4 stays installable and can be fixed at any time while 3.0 is being built.
+
+## 6. The screen
+
+- **Top bar:** robot, connection, battery, dock state, and the E-stop, always in the same place. Space and Escape stop, as today.
+- **Centre:** the map with the robot, the route and the lidar. It is on every task screen.
+- **Left rail:** Deliver, Drive, Maps and routes, Learn, Programs and code, Robot.
+- **Right panel:** what the chosen task needs, one primary action at a time.
+- **Bottom:** a timeline of what happened, in plain sentences.
+
+Dark by default, with a light theme for bright rooms. Keyboard use and a narrow window keep working.
+
+## 7. Features
+
+**Delivery**
+- *Draw and check a route:* click points on a saved map, plan, check, rehearse, upload. The existing route tools run inside Studio.
+- *Live trip:* robot on the map, current leg, the text on its front screen, why it is holding, **Stop trip**.
+- *Start a trip:* only after confirming that a person is next to the robot; refused when the dock, battery or route check says no.
+- *History and go / no-go:* pre-flight checklist and past trips with what went wrong.
+
+**Students**
+- *Lesson track:* connect, read sensors, undock, first spin; each step ticks itself from the robot's state.
+- *Beginner mode:* speed capped at 0.15 m/s, no moving program starts on the dock, advanced programs hidden.
+- *Forms instead of typed arguments,* with "Dry run first".
+- *Plain errors:* a failed program shows one sentence and what to do, with the full output underneath.
+
+**Extras**
+- *Phone page:* "where is my food". Served from the computer, **off until switched on**, read only, behind a secret link, on its own port. It offers no control of the robot.
+- *Ghost drive:* draw where a delivery route or a built-in motion would go before anything moves.
+- *Practice with no robot:* a sample map and the simulated robot for planning and rehearsing.
+- *Click to relocate:* click where the robot is on the map and confirm, to recover without docking.
+
+## 8. Safety rules for the new controls
+
+- **Stop trip** interrupts the running mission once, waits for it to end, cancels any navigation goal left, and leaves the navigation stack running. It is separate from the E-stop, which stays as it is.
+- **Start trip** uses the same checks as the front-panel menu. The navigation stack is only started with the robot on the dock.
+- **Click to relocate** only sets the position estimate; it never starts motion.
+- The phone page can never send anything to the robot.
+
+## 9. Stages
+
+Each stage ends with its tests passing and a local commit.
+
+| Stage | Contents |
+|---|---|
+| 1. Foundation | New shell, look, connect and status, map view, E-stop |
+| 2. Plan | Maps, draw, check, rehearse, upload |
+| 3. Trip | Live view, stop, start, position from the mission's log |
+| 4. Record | Checklist, history, go / no-go |
+| 5. Learn | Lessons, beginner mode, forms, plain errors |
+| 6. Move over | Drive, programs, code, robot menu, files, charts, logs, topics, Wi-Fi, settings, setup |
+| 7. Extras | Phone page, ghost drive, practice, relocate |
+| 8. Release | 3.0.0 with the old interface still selectable |
+
+Delivery comes first after the foundation because the campus test needs it.
+
+## 10. Not verified until tried on the robot
+
+Stopping and starting a trip from Studio; whether the position in the mission's log is good enough for the live map; load on the robot's computer while Studio watches a trip (connecting mid-trip has stalled robot topics before, so connect before starting); click to relocate; the phone page on the campus network.
+
+## 11. Left to the builder
+
+Component library and styling details, file layout inside `ui3/`, exact wording, and the order of work inside a stage.
+
+## 12. Choices made when the build started (2026-12-28)
+
+The owner left the open points to the builder. Each can be changed.
+
+| Point | Choice | Why |
+|---|---|---|
+| Where the new interface lives | `ui/v3/`, built to `web/v3/`, served at `/v3/` (section 5 said `ui3/`) | One dependency install and one set of tools for both interfaces |
+| Code shared with 2.x | Only the connection code in `ui/src/api/`. Every screen is new | That code has no interface in it and is already tested |
+| Where route tools run | On the robot, over Studio's connection | The installed Studio has no Python on the computer |
+| Campus test (assumed, not confirmed) | The lab TurtleBot 4. The computer may not reach it over the campus network, so the front-panel menu stays able to run trips alone | On 2026-11-26 the laptop on the student network could not reach the robot |
+| Connecting and mapping problems (not recorded) | The connection panel names the step that failed and the next thing to try | What went wrong was not written down |
+| Jobs not moved yet | Open in the current interface | Nothing from 2.2.4 is lost while 3.0 is being built |
+
+The current interface stays the one Studio opens until 3.0 is complete.

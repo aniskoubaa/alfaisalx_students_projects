@@ -39,3 +39,17 @@ Studio so your real settings stay untouched.
 - `components/ui/` design system primitives. `components/shell/` top bar, menu, banners, E-STOP.
 - `screens/` Overview, Programs, Code, Files, and the placeholder for later screens.
 - `styles/` tokens (light and dark), base, primitives, shell, screens.
+
+## The 3.0 interface (`v3/`)
+
+Studio 3.0 is being built in `v3/` and is served at `/v3/`. The plan is in `../docs/`.
+It shares only the connection code in `src/api/` with the 2.x interface.
+
+| Command | What it does |
+|---|---|
+| `npm run dev:v3` | Dev server on port 5174, proxied to a running Studio: open `http://localhost:5174/v3/?token=<token>` |
+| `npm run build:v3` | Build to `../web/v3` (committed) |
+| `npx vitest run v3` | Tests of the 3.0 interface |
+
+`npm run build` builds both interfaces, so it also rewrites `../web/v2`. `typecheck`, `lint` and `test`
+cover both.

@@ -6,7 +6,9 @@
   "description": "TurtleBot Studio 2.0 interface (React 18 + TypeScript + Vite). Build output goes to ../web/v2.",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "dev:v3": "vite --config vite.v3.config.ts",
+    "build": "tsc -b && vite build && vite build --config vite.v3.config.ts",
+    "build:v3": "tsc -b && vite build --config vite.v3.config.ts",
     "typecheck": "tsc -b --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",

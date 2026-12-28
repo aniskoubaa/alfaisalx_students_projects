@@ -30,6 +30,11 @@ def _estop_reason(bridge, fallback):
     return 'Nothing confirmed the stop (%s; %s).' % (over.rstrip('.'), ssh.rstrip('.'))
 
 
+# Planning and rehearsing run tools on the robot: longer than the bridge's own limits for them (plan 240 s plus check
+# 20 s; save re-checks; rehearse 60 s).
+SLOW_COMMANDS = {'route_plan': 300, 'route_plan_save': 45, 'route_rehearse': 90}
+
+
 class ForwardingMixin:
     # ---------------------------------------------------------------- bridge forwarding
     def forward(self, req):
@@ -54,7 +59,7 @@ class ForwardingMixin:
             return {'ok': False, 'error': 'Manual driving is not armed.', 'armed': False}
         try:
             r = self.bridge.request(cmd, 8 if name == 'estop' else 2 if name == 'teleop'
-                                else 25 if name in ('menu_check', 'menu_put') else 15)
+                                else 25 if name in ('menu_check', 'menu_put') else SLOW_COMMANDS.get(name, 15))
         except BridgeError as e:
             return {'ok': False, 'error': str(e)}
         if name.startswith('mapping_') and isinstance(r, dict) and r.get('ok'):

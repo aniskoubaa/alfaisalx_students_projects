@@ -141,6 +141,9 @@ moved forward by the odometry since then; `source:"odom"` means no map pose is k
 | `trip_status {lines 1-200 (40)}` | `{menu_running, mission_running, stack_running, log_path, lines:[text]}` read-only |
 
 | `route_upload_cleanup {name}` | `{exists}`; removes a leftover hidden folder `routes/.upload-<name>` (added 2026-11-14) |
+| `route_plan {name, map, dock_pose, outbound, inbound?, keepout_lines?, keepout_polygons?, slow_zones?}` | `{name, map, check, path:{outbound, inbound}, waypoints:{outbound, inbound}, length_m, notes}`; runs the delivery package's `plan_route.py` and `route_check.py` in the hidden `routes/.upload-<name>`. Nothing is published. The last `outbound` point is the pickup; without `inbound` the way back is the way out reversed. Refused for an existing name (`exists:true`), while a trip runs and while another plan runs; `no_path:true` when there is no path (added for 3.0) |
+| `route_plan_save {name, confirm}` | `{route}`; renames a finished plan to `routes/<name>`; refused when the route check finds errors. `route_upload_cleanup` discards a plan instead (added for 3.0) |
+| `route_rehearse {name}` | `{name, planned, rehearsal:{ok, passed, failed, outbound_m, inbound_m, check_errors, check_warnings, short_route, scenarios}}`; runs `rehearse.py` for a saved or planned route (added for 3.0) |
 | `route_upload_finish {name}` | `{route}`; renames `routes/.upload-<name>` to `routes/<name>`, refused (`exists:true`) when that name exists (added 2026-11-14) |
 
 A route folder is valid when it has `route.yaml`, `map.yaml`, `keepout_mask.yaml` and `speed_mask.yaml`. The name

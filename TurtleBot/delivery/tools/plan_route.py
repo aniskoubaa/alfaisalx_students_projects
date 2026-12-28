@@ -5,6 +5,7 @@ Standard library plus PyYAML only (Python 3.10+, Windows, macOS or Linux).
 
     python plan_route.py --map my_map.yaml --spec route_spec.yaml --out route_out/
     python plan_route.py --map my_map.yaml --info          # map size, origin, pixel -> metre conversion
+    python plan_route.py ... --json                        # also print the planned paths as JSON (log on stderr)
 
 Input
   --map   Nav2 / slam_toolbox map yaml (image, resolution, origin, negate, occupied_thresh, free_thresh,
@@ -16,6 +17,8 @@ Input
                                              the room, that is, opposite to the dock yaw)
             goal {x, y, yaw?}                pickup spot; yaw optional (default: direction of travel)
             via: [{x, y}, ...]               optional points the path must pass through, in order
+            return_via: [{x, y}, ...]        optional points the way back passes through, from the goal to the start
+                                             (default: the way back is the outbound lane reversed)
             wall_offset_m      (0.5)         wanted distance from robot centre to the nearest obstacle
             clearance_m        (0.30)        hard minimum distance to obstacles
             lane_half_width_m  (0.25)        half width of the lane in keepout_mask (value 0)
@@ -88,7 +91,7 @@ DEFAULT_SETTINGS = {
     'max_speed': 0.20, 'pickup_timeout_s': 600, 'handoff_timeout_s': 900, 'hands_clear_s': 5,
     'min_battery_start': 0.40, 'leg_timeout_s': 600, 'button_placed': 3, 'button_received': 4,
 }
-SPEC_KEYS = {'dock_pose', 'start', 'goal', 'via', 'wall_offset_m', 'clearance_m', 'lane_half_width_m',
+SPEC_KEYS = {'dock_pose', 'start', 'goal', 'via', 'return_via', 'wall_offset_m', 'clearance_m', 'lane_half_width_m',
              'waypoint_spacing_m', 'keepout_lines', 'keepout_polygons', 'slow_zones', 'settings'}
 
 
@@ -413,6 +416,7 @@ def parse_spec(gm, spec, log=print):
         s['start'] = (s['dock'][0] + DEFAULT_START_AHEAD * math.cos(a),
                       s['dock'][1] + DEFAULT_START_AHEAD * math.sin(a))
     s['via'] = [parse_point(gm, p, f'via[{i}]') for i, p in enumerate(spec.get('via') or [])]
+    s['return_via'] = [parse_point(gm, p, f'return_via[{i}]') for i, p in enumerate(spec.get('return_via') or [])]
     s['wall_offset'] = _num(spec.get('wall_offset_m', DEFAULT_WALL_OFFSET), 'wall_offset_m')
     s['clearance'] = _num(spec.get('clearance_m', DEFAULT_CLEARANCE), 'clearance_m')
     s['lane_half'] = _num(spec.get('lane_half_width_m', DEFAULT_LANE_HALF), 'lane_half_width_m')
@@ -614,58 +618,67 @@ def plan(map_path, spec_path, out_dir, log=print, command=None):
     blocked = bytearray(1 if d < clearance else 0 for d in dist)
     mult = [1.0 + min(PEN_CAP, PEN_WEIGHT * ((d - wo) / wo) ** 2) for d in dist]
 
-    # key cells: start, via..., goal
-    names = ['start'] + [f'via[{i}]' for i in range(len(sp['via']))] + ['goal']
-    keys_xy = [sp['start']] + sp['via'] + [sp['goal']]
-    keys = []
-    for nm, (x, y) in zip(names, keys_xy):
-        c, r = gm.cell_of(x, y)
-        if not gm.inside(c, r):
-            raise PlanError(f'{nm} ({x:.2f}, {y:.2f}) is outside the map. Check the coordinates (use --info).')
-        if blocked[r * W + c]:
-            alt = snap_cell(gm, blocked, (c, r), int(math.ceil(SNAP_RADIUS / res)))
-            if alt is None:
-                raise PlanError(
-                    f'{nm} ({x:.2f}, {y:.2f}) is only {dist[r * W + c]:.2f} m from an obstacle, closer than '
-                    f'clearance_m={clearance}, and no free cell is within {SNAP_RADIUS} m. Move the point '
-                    'away from the wall or keepout, or lower clearance_m.')
-            xn, yn = gm.uv_to_world(alt[0] + 0.5, alt[1] + 0.5)
-            warnings.append(f'{nm} ({x:.2f}, {y:.2f}) was too close to an obstacle; moved to ({xn:.2f}, {yn:.2f})')
-            c, r = alt
-            keys_xy[names.index(nm)] = (xn, yn)
-        keys.append((c, r))
-    sp['start'], sp['goal'] = keys_xy[0], keys_xy[-1]
+    def lane(names, keys_xy):
+        """The path through the key points. A point too close to an obstacle is moved (keys_xy is updated)."""
+        keys = []
+        for i, (nm, (x, y)) in enumerate(zip(names, keys_xy)):
+            c, r = gm.cell_of(x, y)
+            if not gm.inside(c, r):
+                raise PlanError(f'{nm} ({x:.2f}, {y:.2f}) is outside the map. Check the coordinates (use --info).')
+            if blocked[r * W + c]:
+                alt = snap_cell(gm, blocked, (c, r), int(math.ceil(SNAP_RADIUS / res)))
+                if alt is None:
+                    raise PlanError(
+                        f'{nm} ({x:.2f}, {y:.2f}) is only {dist[r * W + c]:.2f} m from an obstacle, closer than '
+                        f'clearance_m={clearance}, and no free cell is within {SNAP_RADIUS} m. Move the point '
+                        'away from the wall or keepout, or lower clearance_m.')
+                xn, yn = gm.uv_to_world(alt[0] + 0.5, alt[1] + 0.5)
+                warnings.append(f'{nm} ({x:.2f}, {y:.2f}) was too close to an obstacle; moved to ({xn:.2f}, {yn:.2f})')
+                c, r = alt
+                keys_xy[i] = (xn, yn)
+            keys.append((c, r))
 
-    cells = [keys[0]]
-    for a, b in zip(keys[:-1], keys[1:]):
-        seg = astar(gm, blocked, mult, a, b) if a != b else [a]
-        if seg is None:
-            fx, fy = gm.uv_to_world(a[0] + 0.5, a[1] + 0.5)
-            tx, ty = gm.uv_to_world(b[0] + 0.5, b[1] + 0.5)
-            raise PlanError(
-                f'no path from ({fx:.2f}, {fy:.2f}) to ({tx:.2f}, {ty:.2f}). Likely cause: a keepout line or polygon '
-                f'closes the corridor, or clearance_m={clearance} is too large for a narrow passage, or the map has '
-                'unknown cells (grey) across the way. Check preview of the map and the keepouts, then try a '
-                'smaller clearance_m.', code=3)
-        cells.extend(seg[1:])
-    poly_uv = [(c + 0.5, r + 0.5) for c, r in cells]
-    poly_uv = smooth(gm, poly_uv, dist, clearance)
-    poly = [gm.uv_to_world(u, v) for u, v in poly_uv]
-    poly[0] = sp['start']
-    poly[-1] = sp['goal']
-    # drop zero-length steps
-    clean = [poly[0]]
-    for p in poly[1:]:
-        if math.hypot(p[0] - clean[-1][0], p[1] - clean[-1][1]) > 1e-9:
-            clean.append(p)
-    poly = clean if len(clean) > 1 else poly
+        cells = [keys[0]]
+        for a, b in zip(keys[:-1], keys[1:]):
+            seg = astar(gm, blocked, mult, a, b) if a != b else [a]
+            if seg is None:
+                fx, fy = gm.uv_to_world(a[0] + 0.5, a[1] + 0.5)
+                tx, ty = gm.uv_to_world(b[0] + 0.5, b[1] + 0.5)
+                raise PlanError(
+                    f'no path from ({fx:.2f}, {fy:.2f}) to ({tx:.2f}, {ty:.2f}). Likely cause: a keepout line or '
+                    f'polygon closes the corridor, or clearance_m={clearance} is too large for a narrow passage, or '
+                    'the map has unknown cells (grey) across the way. Check preview of the map and the keepouts, then '
+                    'try a smaller clearance_m.', code=3)
+            cells.extend(seg[1:])
+        poly_uv = [(c + 0.5, r + 0.5) for c, r in cells]
+        poly_uv = smooth(gm, poly_uv, dist, clearance)
+        poly = [gm.uv_to_world(u, v) for u, v in poly_uv]
+        poly[0] = keys_xy[0]
+        poly[-1] = keys_xy[-1]
+        # drop zero-length steps
+        clean = [poly[0]]
+        for p in poly[1:]:
+            if math.hypot(p[0] - clean[-1][0], p[1] - clean[-1][1]) > 1e-9:
+                clean.append(p)
+        return clean if len(clean) > 1 else poly
+
+    # key points: start, via..., goal
+    keys_xy = [sp['start']] + sp['via'] + [sp['goal']]
+    poly = lane(['start'] + [f'via[{i}]' for i in range(len(sp['via']))] + ['goal'], keys_xy)
+    sp['start'], sp['goal'] = keys_xy[0], keys_xy[-1]
+    if sp['return_via']:
+        back_xy = [sp['goal']] + sp['return_via'] + [sp['start']]
+        back = lane(['goal'] + [f'return_via[{i}]' for i in range(len(sp['return_via']))] + ['start'], back_xy)
+        driven = poly + back[1:]       # both ways: the lane in the mask, the preview and the distance figures
+    else:
+        back = list(reversed(poly))
+        driven = poly
 
     # waypoints
     out_wp = waypoints_along(poly, sp['spacing'])
     gy = sp['goal_yaw']
     out_wp[-1] = (sp['goal'][0], sp['goal'][1], wrap_deg(gy) if gy is not None else out_wp[-1][2])
-    rev = list(reversed(poly))
-    in_all = waypoints_along(rev, sp['spacing'])
+    in_all = waypoints_along(back, sp['spacing'])
     in_wp = in_all[1:]
     dx, dy = sp['dock'][0] - sp['start'][0], sp['dock'][1] - sp['start'][1]
     face = math.degrees(math.atan2(dy, dx)) if math.hypot(dx, dy) > 0.05 else sp['dock_yaw'] + 180.0
@@ -675,7 +688,7 @@ def plan(map_path, spec_path, out_dir, log=print, command=None):
         in_wp = [(sp['start'][0], sp['start'][1], wrap_deg(face))]
 
     # numbers
-    dense = resample_poly(poly, res)
+    dense = resample_poly(driven, res)
     ds = []
     for x, y in dense:
         c, r = gm.cell_of(x, y)
@@ -696,6 +709,9 @@ def plan(map_path, spec_path, out_dir, log=print, command=None):
         f'distance to obstacles along the path: min {dmin:.2f} m, median {dmed:.2f} m, max {dmax:.2f} m'
         f' (wall_offset_m {wo}, clearance_m {clearance})',
     ]
+    if sp['return_via']:
+        report.append(f'way back:           {polyline_length(back):.1f} m through {len(sp["return_via"])} return_via '
+                      'point(s)')
     if kmin is not None:
         report.append(f'closest approach to a keepout: {kmin:.2f} m')
     report += [f'WARNING: {w}' for w in warnings]
@@ -709,15 +725,15 @@ def plan(map_path, spec_path, out_dir, log=print, command=None):
     copy_map(map_path, out_dir)
     write_route(os.path.join(out_dir, 'route.yaml'), cmd, stamp, 'map.yaml', sp, out_wp, in_wp, settings)
 
-    key_mask, speed_mask = build_masks(gm, sp, poly, keep_cells)
+    key_mask, speed_mask = build_masks(gm, sp, driven, keep_cells)
     for name, data in (('keepout_mask', key_mask), ('speed_mask', speed_mask)):
         write_pgm(os.path.join(out_dir, name + '.pgm'), W, H, bytes(value_to_pixel(v) for v in data))
         write_mask_yaml(os.path.join(out_dir, name + '.yaml'), name + '.pgm', gm)
-    write_preview(os.path.join(out_dir, 'preview.html'), gm, sp, poly, out_wp, in_wp, report, cmd, stamp)
+    write_preview(os.path.join(out_dir, 'preview.html'), gm, sp, driven, out_wp, in_wp, report, cmd, stamp)
     for line in report:
         log(line)
     log(f'wrote route.yaml, keepout_mask, speed_mask and preview.html in {out_dir}')
-    return {'outbound': out_wp, 'inbound': in_wp, 'poly': poly, 'length': length, 'dist_min': dmin,
+    return {'outbound': out_wp, 'inbound': in_wp, 'poly': poly, 'return_poly': back, 'length': length, 'dist_min': dmin,
             'dist_median': dmed, 'dist_max': dmax, 'keepout_min': kmin, 'warnings': warnings, 'map': gm}
 
 
@@ -920,6 +936,19 @@ document.getElementById('z').onchange=function(){{document.getElementById('s').s
 
 
 # ---------------------------------------------------------------- command line
+def plan_json(result):
+    """The result of plan() as plain JSON data: both dense paths, the waypoints and the numbers."""
+    def xy(points):
+        return [[round(x, 3), round(y, 3)] for x, y in points]
+
+    def poses(points):
+        return [{'x': round(x, 3), 'y': round(y, 3), 'yaw': round(yaw, 1)} for x, y, yaw in points]
+    return {'outbound_path': xy(result['poly']), 'inbound_path': xy(result['return_poly']),
+            'outbound': poses(result['outbound']), 'inbound': poses(result['inbound']),
+            'length_m': round(result['length'], 2), 'return_length_m': round(polyline_length(result['return_poly']), 2),
+            'warnings': result['warnings']}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Plan a wall-hugging delivery route on a saved map (laptop tool).')
     ap.add_argument('--map', required=True, help='map yaml (Nav2 / slam_toolbox)')
@@ -927,6 +956,8 @@ def main(argv=None):
     ap.add_argument('--out', help='output folder')
     ap.add_argument('--info', action='store_true', help='print map size, origin, resolution and pixel conversion, '
                     'then exit')
+    ap.add_argument('--json', action='store_true', help='print the planned paths and waypoints as JSON on stdout; the '
+                    'log goes to stderr (TurtleBot Studio reads this)')
     a = ap.parse_args(argv)
     try:
         if a.info:
@@ -934,7 +965,11 @@ def main(argv=None):
             return 0
         if not a.spec or not a.out:
             ap.error('--spec and --out are required (or use --info)')
-        plan(a.map, a.spec, a.out)
+        if a.json:
+            result = plan(a.map, a.spec, a.out, log=lambda line: print(line, file=sys.stderr))
+            print(json.dumps(plan_json(result), separators=(',', ':')))
+        else:
+            plan(a.map, a.spec, a.out)
         return 0
     except PlanError as e:
         print(f'ERROR: {e}', file=sys.stderr)

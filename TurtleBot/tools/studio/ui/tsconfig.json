@@ -17,5 +17,5 @@
     "noEmit": true,
     "types": ["vite/client", "@testing-library/jest-dom"]
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "v3/src", "vite.config.ts", "vite.v3.config.ts"]
 }

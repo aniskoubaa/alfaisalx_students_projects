@@ -188,8 +188,12 @@ def make_handler(app):
                 if self._file(web, 'index.html') is None:
                     self._send(200, PLACEHOLDER, 'text/html; charset=utf-8')
                 return
-            if path in ('/classic', '/v2'):
+            if path in ('/classic', '/v2', '/v3'):
                 return self._redirect(path + '/' + qs)
+            if path.startswith('/v3/'):     # Studio 3.0 while it is being built: opened by address only, 2.x stays the default
+                if self._file(os.path.join(web, 'v3'), path[len('/v3/'):] or 'index.html') is None:
+                    self._send(404, b'not found', 'text/plain')
+                return
             if path.startswith('/classic/'):
                 if self._file(web, path[len('/classic/'):] or 'index.html') is None:
                     self._send(404, b'not found', 'text/plain')

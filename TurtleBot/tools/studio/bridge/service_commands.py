@@ -61,10 +61,19 @@ class ServiceHandlersMixin:
         return self._svc(self.routes.check, c.get("name"))
 
     def h_route_upload_cleanup(self, c):
-        return self._svc(self.routes.upload_cleanup, c.get("name"))
+        return self._svc(self.planner.cleanup, c.get("name"))
 
     def h_route_upload_finish(self, c):
-        return self._svc(self.routes.upload_finish, c.get("name"))
+        return self._svc(self.planner.finish, c.get("name"))
+
+    def h_route_plan(self, c):
+        return self._svc(self.planner.plan, c)
+
+    def h_route_plan_save(self, c):
+        return self._svc(self.planner.save, c.get("name"), c.get("confirm"))
+
+    def h_route_rehearse(self, c):
+        return self._svc(self.planner.rehearse, c.get("name"))
 
     def h_trip_status(self, c):
         try:

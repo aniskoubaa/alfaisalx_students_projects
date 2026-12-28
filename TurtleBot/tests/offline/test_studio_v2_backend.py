@@ -776,7 +776,7 @@ check('post_settings cannot set the teleop limits (own endpoint, own validation)
 
 # ================================================================ HTTP: real studio.py --fake
 WEB = os.path.join(OUT, 'web_copy')
-shutil.copytree(os.path.join(STUDIO_DIR, 'web'), WEB, ignore=shutil.ignore_patterns('v2'))
+shutil.copytree(os.path.join(STUDIO_DIR, 'web'), WEB, ignore=shutil.ignore_patterns('v2', 'v3'))
 CFG = os.path.join(OUT, 'httpcfg')
 HOME = os.path.join(OUT, 'httphome')
 os.makedirs(HOME)
@@ -892,6 +892,17 @@ try:
     code, body, hd = call_raw('GET', '/v2/assets/f.woff2')
     check('fonts get a font type', code == 200 and hd['content-type'] == 'font/woff2')
     check('GET /v2/missing.js is 404', call_raw('GET', '/v2/missing.js')[0] == 404)
+    check('GET /v3/ is 404 while web/v3 does not exist', call_raw('GET', '/v3/')[0] == 404)
+    os.makedirs(os.path.join(WEB, 'v3'))
+    with open(os.path.join(WEB, 'v3', 'index.html'), 'w', encoding='utf-8') as f:
+        f.write('<!doctype html><title>v3 marker</title>')
+    code, body, hd = call_raw('GET', '/v3/')
+    check('GET /v3/ serves web/v3 with the same page rules', code == 200 and b'v3 marker' in body
+          and 'frame-ancestors' in hd.get('content-security-policy', ''))
+    code, body, hd = call_raw('GET', '/v3?token=abc')
+    check('GET /v3 redirects to /v3/ and keeps ?token=', code == 302 and hd['location'] == '/v3/?token=abc')
+    check('GET / still serves 2.x while web/v3 exists', b'v2 marker' in call_raw('GET', '/')[1])
+    check('GET /v3/ does not serve files outside web/v3', call_raw('GET', '/v3/../index.html')[0] == 404)
     # One connection, several requests, as a browser reuses it: every file must get exactly one answer. A served file
     # used to be followed by a stray "404 not found" that became the answer to the NEXT request on the connection.
     import socket as _socket

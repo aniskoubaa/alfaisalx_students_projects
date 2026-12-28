@@ -5,6 +5,7 @@
     python rehearse.py --route ROUTE_FOLDER     # the same, with the legs timed from the length of YOUR route
     python rehearse.py --scenario blocked_long -v   # one scenario, with the event timeline and display texts
     python rehearse.py --list
+    python rehearse.py --route ROUTE_FOLDER --json   # the results as JSON (TurtleBot Studio reads this)
 
 The real DeliveryMission (delivery_core.py) runs against SimRobot, a robot on a virtual clock: a run of several
 minutes takes well under a second. Each scenario sets up one situation (low battery, a blocked path, a closed door,
@@ -16,6 +17,7 @@ What this proves: the mission's decisions (stop, hold, retry, alarm, refuse) for
 not prove: that the real robot, floor, lidar or Wi-Fi produce those situations the way they are simulated here.
 """
 import argparse
+import json
 import os
 import sys
 from collections import namedtuple
@@ -329,12 +331,30 @@ def print_timeline(sr, out=print):
         last = text
 
 
+def report_json(route, names, findings):
+    """Run the scenarios `names` and return the results as plain JSON data."""
+    out_m, in_m = route_check.route_length(route)
+    errors = sum(1 for f in findings if f.level == 'error')
+    rows = []
+    for name in names:
+        sr = run_scenario(route, name)
+        r = sr.result
+        rows.append({'name': name, 'description': BY_NAME[name].description, 'ok': sr.ok, 'code': r.code,
+                     'outcome': r.outcome, 'duration_s': round(r.duration_s, 1), 'reason': r.reason,
+                     'problems': sr.problems})
+    failed = sum(1 for row in rows if not row['ok'])
+    return {'ok': not failed, 'passed': len(rows) - failed, 'failed': failed, 'outbound_m': round(out_m, 2),
+            'inbound_m': round(in_m, 2), 'check_errors': errors, 'check_warnings': len(findings) - errors,
+            'short_route': first_leg_seconds(route) < MIN_LEG_S, 'scenarios': rows}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Rehearse the delivery mission against a simulated robot.')
     ap.add_argument('--route', help='route folder or route.yaml (default: the example route next to the mission)')
     ap.add_argument('--scenario', default='all', help='a scenario name or "all"')
     ap.add_argument('--list', action='store_true', help='list the scenarios and exit')
     ap.add_argument('-v', '--verbose', action='store_true', help='print the event timeline and display texts')
+    ap.add_argument('--json', action='store_true', help='print the results as JSON instead of the table')
     args = ap.parse_args(argv)
     if args.list:
         for sc in SCENARIOS:
@@ -349,6 +369,11 @@ def main(argv=None):
         print(f'cannot use the route: {e}', file=sys.stderr)
         return 2
     findings = route_check.check_route(route)
+    names = [s.name for s in SCENARIOS] if args.scenario == 'all' else [args.scenario]
+    if args.json:
+        data = report_json(route, names, findings)
+        print(json.dumps(data))
+        return 0 if data['ok'] else 1
     errors = sum(1 for f in findings if f.level == 'error')
     out_m, in_m = route_check.route_length(route)
     print(f'route: outbound {out_m:.1f} m, inbound {in_m:.1f} m; route check: {errors} errors, '
@@ -356,7 +381,6 @@ def main(argv=None):
     if first_leg_seconds(route) < MIN_LEG_S:
         print(f'note: the first leg takes under {MIN_LEG_S:g} s: scenarios that need a leg in progress (nav2_down, '
               'stop, blocked, stale sensors) may not apply to a route this short')
-    names = [s.name for s in SCENARIOS] if args.scenario == 'all' else [args.scenario]
     failed = 0
     for name in names:
         sr = run_scenario(route, name)

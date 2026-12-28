@@ -19,6 +19,7 @@ MODULES = [
     'mapping_service.py',
     'map_library.py',
     'route_library.py',
+    'route_plan.py',
     'menu_service.py',
     'commands_basic.py',
     'files_commands.py',

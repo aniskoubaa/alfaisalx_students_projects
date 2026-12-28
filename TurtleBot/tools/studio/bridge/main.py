@@ -78,6 +78,7 @@ def main(argv=None):
         # user programs started with "run" are detached and keep running; only our own threads stop
         bridge.status_period = None
         bridge.mapping.close()          # only the probe thread: a running SLAM keeps running (the next bridge finds it)
+        bridge.planner.close()          # a running route planner or rehearsal is killed
         try:
             bridge.teleop_disarm("bridge ended")
         except Exception:

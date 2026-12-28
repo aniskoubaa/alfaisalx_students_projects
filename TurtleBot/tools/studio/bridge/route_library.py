@@ -152,6 +152,11 @@ class RouteLibrary:
         if not os.path.isfile(checker):
             raise ServiceError("route checker not found at %s; deploy the delivery package to the robot "
                                "(delivery/tools/deploy.py)" % checker)
+        return {"name": name, "check": self.run_checker(checker, folder)}
+
+    @staticmethod
+    def run_checker(checker, folder):
+        """The answer of route_check.py --json for one folder, with the folder's map.yaml when it has one."""
         argv = [sys.executable, checker, folder, "--json"]
         map_yaml = os.path.join(folder, "map.yaml")
         if os.path.isfile(map_yaml):
@@ -172,7 +177,7 @@ class RouteLibrary:
             d = None
         if not (isinstance(d, dict) and isinstance(d.get("ok"), bool) and isinstance(d.get("findings"), list)):
             raise ServiceError("route checker failed: %s" % (err[0] if err else "its answer was not valid JSON"))
-        return {"name": name, "check": d}
+        return d
 
     def trip_status(self, lines=40):
         return {"menu_running": bool(self.probe.running(ROUTE_MENU_PATTERN)),
