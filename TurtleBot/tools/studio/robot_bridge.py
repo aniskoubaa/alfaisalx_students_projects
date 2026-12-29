@@ -3872,6 +3872,7 @@ class TripService:
         self.delivery = os.path.join(home, "robot_code", "delivery")
         self.lock = threading.Lock()        # one start or stop at a time
         self.fake_events = []
+        self.nav_unconfirmed = False        # a stopped mission's navigation goal has not been confirmed cancelled
 
     # ---- what is running (None = cannot tell)
     def processes(self, pattern):
@@ -4158,6 +4159,13 @@ class TripService:
                 return False
             time.sleep(0.25)
 
+    def _cancel_nav(self):
+        try:
+            return bool(self.ros.available and self.ros.cancel_nav_goals())
+        except Exception as e:
+            log("trip: cannot cancel navigation goals:", e)
+            return False
+
     def stop(self):
         """Stop the trip. confirmed is True only when nothing that could drive the trip is left running."""
         with self.lock:
@@ -4165,7 +4173,14 @@ class TripService:
             if missions is None or launchers is None:
                 return {"confirmed": False, "message": "Studio cannot tell whether a trip is running. Press E-stop."}
             if not missions and not launchers:
-                return {"confirmed": True, "message": "No trip was running."}
+                # an earlier stop could not cancel the goal: saying "no trip" now would hide that the robot may drive
+                if not self.nav_unconfirmed:
+                    return {"confirmed": True, "message": "No trip was running."}
+                if self.stack_running() is not False and not self._cancel_nav():
+                    return {"confirmed": False, "message": "The trip program ended, but Studio could not confirm that "
+                                                           "its navigation goal is cancelled. Press E-stop."}
+                self.nav_unconfirmed = False
+                return {"confirmed": True, "message": "The trip was stopped."}
             if self.fake:
                 self.routes.probe.mission = False
                 for event, detail in (("end", "stopped code 130"), ("summary", "simulated trip stopped")):
@@ -4173,6 +4188,8 @@ class TripService:
                                              "event": event, "detail": detail})
                 return {"confirmed": True, "message": "The trip was stopped."}
             self.abort_pending()        # first: the front-panel menu may have a trip running while a start still waits
+            if missions:
+                self.nav_unconfirmed = True
             for pid, _ in missions:     # one SIGINT: the mission stops the robot and ends by itself
                 try:
                     os.kill(pid, signal.SIGINT)
@@ -4190,14 +4207,10 @@ class TripService:
                 return {"confirmed": False, "message": what + " Press E-stop."}
             if not missions:
                 return {"confirmed": True, "message": "The start was cancelled before the robot moved."}
-            cancelled = False
-            try:
-                cancelled = bool(self.ros.available and self.ros.cancel_nav_goals())
-            except Exception as e:
-                log("trip: cannot cancel navigation goals:", e)
-            if not cancelled:
+            if not self._cancel_nav():
                 return {"confirmed": False, "message": "The trip program ended, but Studio could not confirm that its "
                                                        "navigation goal is cancelled. Press E-stop."}
+            self.nav_unconfirmed = False
             return {"confirmed": True, "message": "The trip was stopped."}
 
 # ================================================================================================

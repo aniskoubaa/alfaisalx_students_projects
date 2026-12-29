@@ -460,6 +460,17 @@ def part_c():
         w.procs, ros.available, ros.cancel_works = {112: mission}, True, False
         r = svc.stop()
         check('a cancel that fails is not claimed', r['confirmed'] is False and 'E-stop' in r['message'], str(r))
+        w.procs = {301: 'ros2 launch /x/delivery_stack.launch.py'}
+        r = svc.stop()
+        check('a second press does not say "no trip" while that goal is unconfirmed',
+              r['confirmed'] is False and 'E-stop' in r['message'], str(r))
+        ros.cancel_works = True
+        r = svc.stop()
+        check('it cancels the goal again and then says stopped', r['confirmed'] is True and r['message'] == 'The trip was stopped.', str(r))
+        r = svc.stop()
+        check('after that there is no trip', r['message'] == 'No trip was running.', str(r))
+        ros.cancel_works = False
+        w.procs = {}
         ros.cancel_works = True
         try:
             svc.start('full', False)
