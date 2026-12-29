@@ -46,7 +46,7 @@ import zlib
 
 VERSION = "1"
 MOTION_REGEX = (r"motion_shapes\.py|drive_test\.py|motion_test\.sh|more_shapes\.py|wall_approach\.py|"
-                r"keep_distance\.py|campaign\.sh")
+                r"keep_distance\.py|campaign\.sh|shape_[a-z_]+\.py")
 MAX_MSG_BYTES = 16 * 1024
 MAX_ARRAY = 32
 MAX_WATCHES = 4
@@ -4648,7 +4648,23 @@ class ProgramsMixin:
             path = os.path.join(self.logdir, "%s_%d.log" % (base, i))
         return path
 
+    def lock_motion(self, prefix="not started: "):
+        """One start of motion at a time (program, trip, dock, undock): each checks what moves and then starts, so two
+        at once would both pass. The e-stop never takes this lock."""
+        if not self.motion_lock.acquire(timeout=1.0):
+            raise BridgeError(prefix + "something else is being started right now. Try again.")
+
     def h_run(self, c):
+        if not c.get("motion"):
+            return self._run(c)
+        gen = self.estop_gen
+        self.lock_motion()
+        try:
+            return self._run(c, gen)
+        finally:
+            self.motion_lock.release()
+
+    def _run(self, c, gen=None):
         rel = str(c.get("path", ""))
         args = c.get("args") or []
         if not isinstance(args, list) or any((not isinstance(a, str)) or "\0" in a for a in args):
@@ -4658,9 +4674,11 @@ class ProgramsMixin:
             raise BridgeError("motion needs confirmation")
         if motion and os.path.exists(self.stop_file):
             raise BridgeError("e-stop/STOP file present: release first")
-        if motion:
-            busy = self.ros.active_actions()      # not moving_now(): a second program stays allowed, as before
-            why = "The robot is busy with %s." % busy[0] if busy else self.trip_refusal()
+        if motion:                              # one thing drives at a time, a second program included
+            busy, other = self.ros.active_actions(), self.moving_now()
+            why = ("The robot is busy with %s." % busy[0] if busy else
+                   "%s is still moving the robot: stop it or let it finish first." % other if other else
+                   self.trip_refusal())
             if why:
                 raise BridgeError("not started: %s" % why)
         d, full = self.resolve_file(c.get("dir"), rel)
@@ -4704,6 +4722,10 @@ class ProgramsMixin:
             log("pid file:", e)
         with self.runs_lock:
             self.runs[run_id] = run
+        # an e-stop that came during the start may have looked for programs before this one was listed
+        if motion and (self.estop_gen != gen or os.path.exists(self.stop_file)):
+            self.stop_run(run)
+            raise BridgeError("stopped at once: an e-stop or STOP file arrived while %s was starting." % name)
         return {"run_id": run_id, "pid": proc.pid, "log": log_path}
 
     def rediscover(self):
@@ -5378,6 +5400,18 @@ class ServiceHandlersMixin:
         return busy[0] if busy else None
 
     def h_trip_start(self, c):
+        gen = self.estop_gen
+        self.lock_motion("Not started. ")
+        try:
+            res = self._start_trip(c)
+        finally:
+            self.motion_lock.release()
+        if self.estop_gen != gen:       # the e-stop may have looked before the trip's process was there
+            self.trips.estop()
+            raise BridgeError("The trip was stopped: E-stop was pressed while it was starting.")
+        return res
+
+    def _start_trip(self, c):
         other = self.moving_now()
         if other:
             raise BridgeError("Not started. %s is still moving the robot: stop it or let it finish first." % other)
@@ -5462,6 +5496,13 @@ class SystemMixin:
 
     # ---- actions
     def _action(self, name, c):
+        self.lock_motion()
+        try:
+            return self._start_goal(name, c)
+        finally:
+            self.motion_lock.release()
+
+    def _start_goal(self, name, c):
         gen = self.estop_gen
         if not c.get("confirmed"):
             raise BridgeError("%s needs confirmation" % name)
@@ -5655,6 +5696,7 @@ class Bridge(BasicCommandsMixin, FilesMixin, WifiMixin, ProgramsMixin, EstopMixi
         self.estop_t = 0.0
         self.estop_gen = 0                          # counts e-stops; a release or a start that sees it change gives way
         self.estop_lock = threading.Lock()          # the counter and the release's last step; held only briefly
+        self.motion_lock = threading.Lock()         # one start of motion at a time; the e-stop never takes it
         self.release_lock = threading.Lock()        # one release at a time; the e-stop never takes it
         self.slow = {"net": {}, "clock_synced": None, "ros_service": "unknown", "throttled": None}
         self.cpu_prev = None

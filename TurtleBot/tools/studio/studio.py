@@ -78,7 +78,9 @@ PRACTICE_SETTINGS = {'beginner', 'update_dismissed'}
 BOOT = ("source /etc/turtlebot4/setup.bash >/dev/null 2>&1; exec python3 -u -c "
         "\"import sys;b=sys.stdin.buffer;n=int(b.readline());exec(compile(b.read(n).decode(),'robot_bridge','exec'))\"")
 MOTION_FILES = ['drive_test.py', 'motion_shapes.py', 'motion_test.sh', 'more_shapes.py', 'wall_approach.py',
-                'keep_distance.py', 'campaign.sh']
+                'keep_distance.py', 'campaign.sh', 'shape_circle.py', 'shape_figure_eight.py', 'shape_hexagon.py',
+                'shape_rectangle.py', 'shape_spin.py', 'shape_spiral.py', 'shape_square.py', 'shape_star.py',
+                'shape_triangle.py', 'shape_zigzag.py']
 # '[m]' trick: pkill -f must not match the shell that carries this very command line.
 MOTION_PKILL_REGEX = '|'.join('[%s]%s' % (n[0], re.escape(n[1:])) for n in MOTION_FILES)
 PI_MAC_PREFIXES = ('D8:3A:DD', 'DC:A6:32', 'E4:5F:01', '28:CD:C1', 'B8:27:EB')

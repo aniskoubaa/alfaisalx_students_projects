@@ -99,6 +99,18 @@ class ServiceHandlersMixin:
         return busy[0] if busy else None
 
     def h_trip_start(self, c):
+        gen = self.estop_gen
+        self.lock_motion("Not started. ")
+        try:
+            res = self._start_trip(c)
+        finally:
+            self.motion_lock.release()
+        if self.estop_gen != gen:       # the e-stop may have looked before the trip's process was there
+            self.trips.estop()
+            raise BridgeError("The trip was stopped: E-stop was pressed while it was starting.")
+        return res
+
+    def _start_trip(self, c):
         other = self.moving_now()
         if other:
             raise BridgeError("Not started. %s is still moving the robot: stop it or let it finish first." % other)

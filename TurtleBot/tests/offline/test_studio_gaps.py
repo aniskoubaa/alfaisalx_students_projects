@@ -969,6 +969,69 @@ br.ros.start_action = stop_while_waiting
 msg = refuses(br.h_undock, {'confirmed': True}, exc=rb.BridgeError)
 check('undock is cancelled when STOP appears while the goal is waiting', msg is not None and br.ros.active_actions() == [], str(msg))
 
+# moving programs: one at a time, and none that slips past an e-stop
+def program_bridge():
+    br = new_bridge()
+    folder = os.path.join(br.home, 'robot_code')
+    os.makedirs(folder, exist_ok=True)
+    for n in ('drive_test.py', 'shape_square.py'):
+        with open(os.path.join(folder, n), 'w') as fh:
+            fh.write('import time\ntime.sleep(30)\n')
+    return br
+
+
+def move(name):
+    return {'path': name, 'motion': True, 'confirmed': True}
+
+
+def running(br):
+    return [r.name for r in br.runs.values() if br.run_alive(r)]
+
+
+br = program_bridge()
+br.h_run(move('drive_test.py'))
+msg = refuses(br.h_run, move('shape_square.py'), exc=rb.BridgeError)
+check('a second moving program is refused', msg is not None and 'drive_test.py' in msg and running(br) == ['drive_test.py'], str(msg))
+br.h_stop({'run_id': 'all'})
+
+br = program_bridge()
+real_popen = rb.subprocess.Popen
+
+
+def popen_then_stop(*a, **k):
+    proc = real_popen(*a, **k)
+    with open(br.stop_file, 'w'):
+        pass
+    return proc
+
+
+rb.subprocess.Popen = popen_then_stop
+try:
+    msg = refuses(br.h_run, move('drive_test.py'), exc=rb.BridgeError)
+finally:
+    rb.subprocess.Popen = real_popen
+check('a program is stopped when STOP appears while it starts', msg is not None and running(br) == [], str(msg))
+br.h_stop({'run_id': 'all'})
+
+br = program_bridge()
+real_start, during = br.ros.start_action, []
+
+
+def run_during_undock(name, timeout=5.0):
+    during.append(refuses(br.h_run, move('drive_test.py'), exc=rb.BridgeError))
+    during.append(refuses(br.h_trip_start, {'trip': 'full', 'confirm': True}, exc=rb.BridgeError))
+    return real_start(name, timeout)
+
+
+br.ros.start_action = run_during_undock
+br.h_undock({'confirmed': True})
+check('no program or trip starts while an undock is being started',
+      len(during) == 2 and None not in during and running(br) == [], str(during))
+br.h_stop({'run_id': 'all'})
+check('the one-program-per-shape scripts count as moving programs',
+      bool(rb.re.search(rb.MOTION_REGEX, 'python3 /x/shape_square.py')) and 'shape_square.py' in st.MOTION_FILES
+      and bool(rb.re.search(st.MOTION_PKILL_REGEX, 'python3 /x/shape_figure_eight.py')))
+
 shutil.rmtree(OUT, ignore_errors=True)
 print('\n%s' % ('ALL PASSED' if not fails else '%d FAILED' % fails))
 sys.exit(fails)

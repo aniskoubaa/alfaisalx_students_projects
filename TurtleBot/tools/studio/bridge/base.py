@@ -45,7 +45,7 @@ import zlib
 
 VERSION = "1"
 MOTION_REGEX = (r"motion_shapes\.py|drive_test\.py|motion_test\.sh|more_shapes\.py|wall_approach\.py|"
-                r"keep_distance\.py|campaign\.sh")
+                r"keep_distance\.py|campaign\.sh|shape_[a-z_]+\.py")
 MAX_MSG_BYTES = 16 * 1024
 MAX_ARRAY = 32
 MAX_WATCHES = 4

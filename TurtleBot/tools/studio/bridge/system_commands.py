@@ -48,6 +48,13 @@ class SystemMixin:
 
     # ---- actions
     def _action(self, name, c):
+        self.lock_motion()
+        try:
+            return self._start_goal(name, c)
+        finally:
+            self.motion_lock.release()
+
+    def _start_goal(self, name, c):
         gen = self.estop_gen
         if not c.get("confirmed"):
             raise BridgeError("%s needs confirmation" % name)
