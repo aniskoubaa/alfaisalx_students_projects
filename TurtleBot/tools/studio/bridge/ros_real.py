@@ -531,8 +531,7 @@ class RosReal(RosBase):
         done = threading.Event()
         fut = gh.cancel_goal_async()
         fut.add_done_callback(lambda f: done.set())
-        done.wait(timeout)
-        return True
+        return done.wait(timeout)       # False: the robot did not answer, the goal may go on
 
     def active_actions(self):
         return list(self._goals)
@@ -566,10 +565,11 @@ class RosReal(RosBase):
         return ok
 
     def cancel_all_actions(self):
-        names = list(self._goals)
-        for n in names:
+        cancelled = []
+        for n in list(self._goals):
             try:
-                self.cancel_action(n, 2.0)
+                if self.cancel_action(n, 2.0):
+                    cancelled.append(n)
             except Exception as e:
                 log("cancel", n, e)
-        return names
+        return cancelled

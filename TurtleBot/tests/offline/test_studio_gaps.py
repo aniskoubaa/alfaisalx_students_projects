@@ -598,7 +598,7 @@ class Procs:
 
     def run_cmd(self, args, timeout=3.0):
         if args[0] == 'pgrep':
-            return ' '.join(self.alive) + ('\n' if self.alive else '') if self.alive else None
+            return ' '.join(self.alive) + ('\n' if self.alive else '')
         if args[0] == 'pkill':
             sig = args[1].lstrip('-')
             self.signals.append(sig)
@@ -897,6 +897,8 @@ check('release works once the mission has ended', br.h_estop_release({})['all_ok
 
 # the desktop: a bridge that answers is not a robot that stopped
 class AnswerBridge:
+    practice = False
+
     def __init__(self, success):
         self.success = success
 
@@ -1041,7 +1043,7 @@ st.build_ssh_argv = lambda ssh, host, key, hosts, cmd, **kw: sent_cmd.append(cmd
 st.subprocess.run = lambda *a, **k: type('R', (), {'returncode': 0, 'stdout': 'success=True', 'stderr': ''})()
 app = type('S', (st.ForwardingMixin,), {'key_path': lambda self, create=False: 'k', 'user': lambda self: 'ubuntu'})()
 app.fake, app.settings, app.known_hosts = False, {}, 'h'
-app.bridge = type('B', (), {'host': 'turtlebot4'})()
+app.bridge = type('B', (), {'host': 'turtlebot4', 'practice': False})()
 try:
     res = app._estop_fallback()
 finally:
@@ -1090,6 +1092,68 @@ check('trip start: a trip that an e-stop overtook is stopped and refused',
 br, msg = trip_started_under_estop(False)
 check('trip start: without a confirmed stop it says the trip may still be running',
       msg is not None and 'may still be running' in msg, str(msg))
+
+# navigation: an unconfirmed cancel is a failure while the stack runs (or may run), and holds the release back
+for running in (True, None):
+    br = new_bridge()
+    br.trips.stack_running = lambda running=running: running
+    br.ros.cancel_nav_goals = lambda timeout=3.0: False
+    res = br.h_estop({})
+    msg = refuses(br.h_estop_release, {}, exc=rb.BridgeError)
+    check('navigation running=%s: a failed cancel fails the e-stop step and keeps the stop' % running,
+          res['steps']['nav_goals']['ok'] is False and res['all_ok'] is False and msg is not None
+          and os.path.exists(br.stop_file) and br.ros.wheels_enabled is False, str(res['steps']['nav_goals']) + str(msg))
+br = new_bridge()
+br.trips.stack_running = lambda: False
+br.ros.cancel_nav_goals = lambda timeout=3.0: False
+res = br.h_estop({})
+check('navigation stopped: no cancel answer is no failure', res['steps']['nav_goals']['ok'] is None
+      and br.h_estop_release({})['all_ok'] is True, str(res['steps']['nav_goals']))
+
+# a program that cannot be killed: the e-stop says so and the release waits for it
+br = program_bridge()
+br.h_run(move('drive_test.py'))
+real_stop_many = br.stop_many
+br.stop_many = lambda runs: {r.run_id: 'SIGKILL_failed' for r in runs}
+res = br.h_estop({})
+msg = refuses(br.h_estop_release, {}, exc=rb.BridgeError)
+check('a program that survives the e-stop fails its step and blocks the release',
+      res['steps']['programs']['ok'] is False and msg is not None and 'pkill' in msg and os.path.exists(br.stop_file),
+      str(res['steps']['programs']) + str(msg))
+br.stop_many = real_stop_many
+br.h_stop({'run_id': 'all'})
+check('release works once that program has ended', br.h_estop_release({})['all_ok'] is True)
+
+br = new_bridge()
+br.fake = False
+real_which, real_cmd = rb.shutil.which, rb.run_cmd
+br._motion_pids = lambda: None          # pgrep and pkill fail or time out
+rb.shutil.which, rb.run_cmd = lambda name: name, lambda *a, **k: None
+try:
+    res = br._estop_programs()
+finally:
+    rb.shutil.which, rb.run_cmd = real_which, real_cmd
+msg = refuses(br.h_estop_release, {}, exc=rb.BridgeError)
+check('a failed pkill fails the programs step and blocks the release', res['ok'] is False and msg is not None, str(res) + str(msg))
+
+# dock / undock: a cancel the robot does not answer is not a cancel
+silent = type('G', (), {'cancel_goal_async': lambda self: type('F', (), {'add_done_callback': lambda s, fn: None})()})()
+real = rb.RosReal.__new__(rb.RosReal)
+real._goals = {'dock': silent}
+check('cancel_action is False when the robot does not answer', real.cancel_action('dock', 0.05) is False)
+br = new_bridge()
+br.ros.active_actions, br.ros.cancel_all_actions = lambda: ['dock'], lambda: []
+check('e-stop: a dock goal that is not cancelled fails its step', br._estop_cancel()['ok'] is False)
+
+real_sub = rb.subprocess.run
+answers = []
+for code in (1, 2):
+    rb.subprocess.run = lambda *a, code=code, **k: type('R', (), {'returncode': code, 'stdout': ''})()
+    try:
+        answers.append(rb.run_cmd(['pgrep', '-f', 'x']))
+    finally:
+        rb.subprocess.run = real_sub
+check('pgrep with no match is an answer, a failed pgrep is not', answers == ['', None], str(answers))
 
 shutil.rmtree(OUT, ignore_errors=True)
 print('\n%s' % ('ALL PASSED' if not fails else '%d FAILED' % fails))

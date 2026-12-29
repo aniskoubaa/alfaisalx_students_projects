@@ -38,12 +38,16 @@ class EstopMixin:
         except OSError as e:
             return {"ok": False, "error": str(e)}
 
+    def _motion_pids(self):
+        """pids of the motion programs, or None when that cannot be told (pgrep failed or took too long)."""
+        out = run_cmd(["pgrep", "-f", MOTION_REGEX])
+        return None if out is None else out.split()
+
     def _pkill_motion(self):
         if self.fake or not shutil.which("pkill"):
             return {"ok": None, "note": "pkill skipped" + (" (fake)" if self.fake else " (not installed)")}
-        pids = lambda: (run_cmd(["pgrep", "-f", MOTION_REGEX]) or "").split()
-        found = pids()
-        if not found:
+        found = self._motion_pids()
+        if found == []:
             return {"ok": True, "matched": []}
         used = None
         for sig, wait in (("INT", 3.0), ("TERM", 2.0), ("KILL", 1.0)):
@@ -51,19 +55,30 @@ class EstopMixin:
             used = sig
             end = time.monotonic() + wait
             while time.monotonic() < end:
-                if not pids():
+                if self._motion_pids() == []:
                     return {"ok": True, "matched": found, "signal": used}
                 time.sleep(0.1)
-        return {"ok": not pids(), "matched": found, "signal": used}
+        return {"ok": self._motion_pids() == [], "matched": found, "signal": used}
 
     def _estop_programs(self):
         with self.runs_lock:
             targets = [r for r in self.runs.values() if self.run_alive(r)]
+        self.unkilled_runs, self.unkilled_pkill = targets, True     # until they are seen to be gone
         out = {"app_runs": {}, "pkill": None}
         res = self._parallel({"app": lambda: self.stop_many(targets), "pkill": self._pkill_motion}, 8.0)
         out["app_runs"], out["pkill"] = res["app"], res["pkill"]
-        out["ok"] = True
+        how = res["app"]
+        left = [r for r in targets if how.get("ok") is False or how.get(r.run_id) in (None, "SIGKILL_failed")]
+        pkill_ok = res["pkill"].get("ok") is not False
+        self.unkilled_runs, self.unkilled_pkill = left, not pkill_ok
+        out["ok"] = not left and pkill_ok
         return out
+
+    def _programs_left(self):
+        """True when a program that the e-stop could not stop is, or may be, still alive."""
+        if any(self.run_alive(r) for r in self.unkilled_runs):
+            return True
+        return self.unkilled_pkill and self._motion_pids() != []
 
     def _estop_service(self, on):
         try:
@@ -89,15 +104,22 @@ class EstopMixin:
             return {"success": False, "message": str(e), "error": True}
 
     def _estop_cancel(self):
-        return {"ok": True, "cancelled": self.ros.cancel_all_actions() if self.ros.available else []}
+        if not self.ros.available:
+            return {"ok": True, "cancelled": []}
+        names = self.ros.active_actions()
+        cancelled = self.ros.cancel_all_actions()
+        still = self.ros.active_actions()       # one that ended by itself in between needs no cancel
+        return {"ok": not any(n in still and n not in cancelled for n in names), "cancelled": cancelled}
 
     def _estop_nav(self):
         """A trip mission sends its own navigation, dock and undock goals: cancel those of anyone."""
-        if not self.ros.available:
-            return {"ok": None, "note": "ROS not available"}
-        if self.ros.cancel_nav_goals(2.0):
+        running = self.trips.stack_running()            # None (cannot tell) counts as running
+        wait = 0.5 if running is False else 2.0
+        if self.ros.available and self.ros.cancel_nav_goals(wait):
             return {"ok": True}
-        return {"ok": None, "note": "no confirmation (normal when navigation is not running)"}
+        if running is False:
+            return {"ok": None, "note": "navigation is not running"}
+        return {"ok": False, "error": "navigation goals may still be active: the cancel was not confirmed"}
 
     def h_estop(self, c):
         with self.estop_lock:           # first of all: a Release that is running now must see this and give way
@@ -124,7 +146,17 @@ class EstopMixin:
             # the mission looks at the STOP file only early on: releasing under a live one would let it drive
             if not self.trips._wait_gone(self.trips.blockers, 2.0):
                 self._release_failed("E-stop NOT released: a delivery trip is still running, or Studio cannot check. "
-                                     "The STOP file is kept; wait a moment and release again.", {})
+                                     "The STOP file is kept. End it on the robot with: pkill -INT -f "
+                                     "delivery_mission.py  then release again.", {})
+            if self._programs_left():
+                self._release_failed("E-stop NOT released: a program could not be stopped, or Studio cannot check. "
+                                     "The STOP file is kept. End it on the robot with: pkill -KILL -f '%s'  then "
+                                     "release again." % MOTION_REGEX, {})
+            # a navigation goal that is still active would drive as soon as the motors are back
+            if self.trips.stack_running() is not False and not (self.ros.available and self.ros.cancel_nav_goals()):
+                self._release_failed("E-stop NOT released: Studio could not confirm that the navigation goal is "
+                                     "cancelled. The STOP file is kept. Release again, or stop navigation on the robot "
+                                     "with: pkill -INT -f '(delivery_stack|localization|nav2).launch.py'", {})
             with self.estop_lock:
                 pressed = self.estop_gen != gen
             if pressed:         # during the checks above: the motors must not be released at all

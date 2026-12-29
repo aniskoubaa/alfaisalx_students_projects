@@ -301,6 +301,8 @@ def run_cmd(args, timeout=3.0):
                            encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
     except Exception:
         return None
+    if p.returncode == 1 and args[0] == "pgrep":
+        return ""       # nothing matched: an answer, unlike a pgrep that failed
     return p.stdout if p.returncode == 0 else None
 
 

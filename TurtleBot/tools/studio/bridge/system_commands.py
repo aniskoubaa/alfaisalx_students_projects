@@ -69,8 +69,10 @@ class SystemMixin:
         r = self.ros.start_action(name)
         # an e-stop may have come while the goal waited for its answer, when nothing could cancel it yet
         if r.get("accepted") and (self.estop_gen != gen or os.path.exists(self.stop_file)):
-            self.ros.cancel_action(name)
-            raise BridgeError("%s cancelled: an e-stop or STOP file arrived while it was starting." % name)
+            if self.ros.cancel_action(name):
+                raise BridgeError("%s cancelled: an e-stop or STOP file arrived while it was starting." % name)
+            raise BridgeError("An e-stop or STOP file arrived while %s was starting, and the cancel was not confirmed. "
+                              "Press E-stop." % name)
         r["fake"] = self.fake
         return r
 
