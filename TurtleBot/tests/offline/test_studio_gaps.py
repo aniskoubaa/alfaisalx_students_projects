@@ -1124,6 +1124,17 @@ br.stop_many = real_stop_many
 br.h_stop({'run_id': 'all'})
 check('release works once that program has ended', br.h_estop_release({})['all_ok'] is True)
 
+# a moving program from before the bridge restarted: the new bridge has no e-stop record of it
+br = program_bridge()
+br.h_run(move('drive_test.py'))
+with open(br.stop_file, 'w') as fh:
+    fh.write('stop\n')
+msg = refuses(br.h_estop_release, {}, exc=rb.BridgeError)
+check('release is refused while a moving program is alive that no e-stop listed',
+      msg is not None and 'drive_test.py' in msg and os.path.exists(br.stop_file) and any(br.run_alive(r) for r in br.runs.values()), str(msg))
+br.h_stop({'run_id': 'all'})
+check('release works after it is stopped', br.h_estop_release({})['all_ok'] is True)
+
 br = new_bridge()
 br.fake = False
 real_which, real_cmd = rb.shutil.which, rb.run_cmd

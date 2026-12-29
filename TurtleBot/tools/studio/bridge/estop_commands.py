@@ -152,6 +152,14 @@ class EstopMixin:
                 self._release_failed("E-stop NOT released: a program could not be stopped, or Studio cannot check. "
                                      "The STOP file is kept. End it on the robot with: pkill -KILL -f '%s'  then "
                                      "release again." % MOTION_REGEX, {})
+            # one the e-stop never knew of: started before the bridge restarted and stopped over ssh, or ignoring STOP
+            self.rediscover()
+            with self.runs_lock:
+                alive = [r.name for r in self.runs.values() if r.motion and self.run_alive(r)]
+            if alive:
+                self._release_failed("E-stop NOT released: %s is still running and can move the robot. The STOP file "
+                                     "is kept. Stop it under Programs (Stop all programs), then release again."
+                                     % ", ".join(alive), {})
             # a navigation goal that is still active would drive as soon as the motors are back
             if self.trips.stack_running() is not False and not (self.ros.available and self.ros.cancel_nav_goals()):
                 self._release_failed("E-stop NOT released: Studio could not confirm that the navigation goal is "
