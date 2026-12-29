@@ -51,6 +51,22 @@ Not tried on the robot: planning time and memory on the robot's computer, starti
 4. Try the E-stop during the wait for navigation: no trip may start after it.
 5. After a trip that ends on the dock, stop navigation on the robot: `bash ~/robot_code/delivery/robot/stop_stack.sh`.
 
+## Check on the robot before a release
+
+E-stop, Release, trip start, program start and dock or undock changed on 2026-12-30 and have only met the simulated
+robot. With a person next to the robot, wheels off the ground first:
+
+1. E-stop, then Release: the motors are off, then on again. Release must not end up refused for no visible reason.
+2. Press E-stop about 5 s after starting a trip: the robot does not drive, then or after Release.
+3. Start a program that moves, then a second one: the second is refused.
+4. Press Undock and E-stop at once: the robot does not undock after the stop.
+5. Stop with Studio's robot link broken (the ssh fallback): a running trip is interrupted.
+
+Also open: when the bridge has no ROS connection, Release needs the stop service to report success, which firmware
+I.0.0 was recorded as not doing; the STOP file then stays until Studio reconnects. `examples/health_check.py` and
+`ui/src/lib/motion.ts` do not list the `shape_*` programs as moving. Lab programs in other folders started while a
+stop is being pressed are only caught if they check the STOP file.
+
 ## Left to do
 
 - Stage 3, live position: the mission reports its position only at the start of a home trip, so a full trip shows the
