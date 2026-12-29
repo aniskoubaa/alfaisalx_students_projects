@@ -9,13 +9,13 @@ import { isLive } from '../logic/robot';
 import { useNow } from '../logic/useNow';
 import {
   connect,
-  disconnect,
   findRobot,
   searchNetwork,
   setupKeyLogin,
   startPractice,
   stopReconnecting,
 } from '../state/actions';
+import { askDisconnect } from '../state/disconnect';
 import { usePrefs } from '../state/prefs';
 import { retryEventStream } from '../state/runtime';
 import { useStore } from '../state/store';
@@ -62,7 +62,7 @@ export function ConnectPanel() {
           Programs, files, driving and trips are off. What you plan stays in a practice folder on
           this computer and is not sent to a robot.
         </p>
-        <button type="button" className="btn" disabled={blocked} onClick={() => void disconnect()}>
+        <button type="button" className="btn" disabled={blocked} onClick={() => void askDisconnect()}>
           Leave practice
         </button>
       </div>
@@ -153,7 +153,7 @@ export function ConnectPanel() {
       ) : null}
 
       {state === 'connected' ? (
-        <button type="button" className="btn" disabled={blocked} onClick={() => void disconnect()}>
+        <button type="button" className="btn" disabled={blocked} onClick={() => void askDisconnect()}>
           Disconnect
         </button>
       ) : (

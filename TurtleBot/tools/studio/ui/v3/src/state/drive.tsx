@@ -155,7 +155,7 @@ export function endDrive(reason: string, remote = true): void {
   keys.clear();
   stick = { forward: 0, turn: 0 };
   stopTimers();
-  useDrive.setState({ phase: 'off', reason, moving: false, stickKey: stickKey + 1 });
+  useDrive.setState({ phase: 'off', reason, echo: null, moving: false, stickKey: stickKey + 1 });
   if (remote) void teleopArm(false, reason.slice(0, 60));
 }
 

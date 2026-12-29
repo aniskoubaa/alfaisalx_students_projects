@@ -25,6 +25,18 @@ function ConfirmFoot({
         <button type="button" className="btn" onClick={() => finish(false)}>
           Cancel
         </button>
+        {question.other ? (
+          <button
+            type="button"
+            className="btn primary"
+            onClick={() => {
+              finish(false);
+              question.other?.run();
+            }}
+          >
+            {question.other.label}
+          </button>
+        ) : null}
         <button
           type="button"
           className={'btn ' + (question.danger ? 'danger' : 'primary')}

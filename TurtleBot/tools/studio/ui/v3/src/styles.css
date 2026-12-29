@@ -494,6 +494,7 @@ main {
 }
 .dialog-foot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
 }
@@ -1104,6 +1105,11 @@ code {
 }
 .files-view .scenarios :is(th, td):last-child {
   white-space: normal;
+}
+/* Only the file name breaks inside a word, so a long one cannot squeeze the other columns. */
+.files-view .scenarios th,
+.files-view .scenarios td:not(:first-child) {
+  overflow-wrap: normal;
 }
 .folders .row {
   flex-wrap: nowrap;

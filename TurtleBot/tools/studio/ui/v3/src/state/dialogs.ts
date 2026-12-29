@@ -17,6 +17,8 @@ export type DialogRequest = {
       check?: string;
       /** Where the focus goes after a yes, in place of what had it. */
       after?: () => HTMLElement | null;
+      /** A third button: the answer is no, and then this runs. */
+      other?: { label: string; run: () => void };
       resolve: (ok: boolean) => void;
     }
   | { kind: 'info'; key?: string; danger?: boolean; resolve: () => void }
@@ -49,9 +51,19 @@ export function confirm(opts: {
   danger?: boolean;
   check?: string;
   after?: () => HTMLElement | null;
+  other?: { label: string; run: () => void };
+  /** Takes the question back, unanswered: it closes and counts as no. */
+  signal?: AbortSignal;
 }): Promise<boolean> {
   return new Promise((resolve) => {
     useDialogs.getState().open({ kind: 'confirm', ...opts, resolve });
+    opts.signal?.addEventListener('abort', () => {
+      const { stack } = useDialogs.getState();
+      useDialogs.setState({
+        stack: stack.filter((d) => !(d.kind === 'confirm' && d.resolve === resolve)),
+      });
+      resolve(false);
+    });
   });
 }
 

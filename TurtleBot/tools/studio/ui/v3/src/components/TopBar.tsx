@@ -5,8 +5,8 @@ import { connectionReport } from '../logic/connection';
 import { isLive, UNKNOWN, vitals } from '../logic/robot';
 import { readTheme, saveTheme } from '../logic/theme';
 import { useNow } from '../logic/useNow';
-import { disconnect } from '../state/actions';
 import { useSeen } from '../state/alerts';
+import { askDisconnect } from '../state/disconnect';
 import { useStore } from '../state/store';
 import { EStopButton } from './EStop';
 
@@ -32,7 +32,7 @@ export function TopBar() {
         {s.conn?.practice ? (
           <p className="practice" data-testid="practice">
             <strong>Practice: simulated robot</strong>
-            <button type="button" className="btn" onClick={() => void disconnect()}>
+            <button type="button" className="btn" onClick={() => void askDisconnect()}>
               Leave practice
             </button>
           </p>

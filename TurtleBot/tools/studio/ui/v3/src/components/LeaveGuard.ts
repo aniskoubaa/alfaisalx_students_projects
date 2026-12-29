@@ -30,20 +30,30 @@ function unsavedOn(screen: string): string | null {
 export function useGuardedHash(): string {
   const hash = useSyncExternalStore(subscribeHash, () => window.location.hash);
   const [held, setHeld] = useState(hash);
-  const asking = useRef(false);
+  /** Takes back the open question. */
+  const asking = useRef<AbortController | null>(null);
   const what = screenOf(hash) === screenOf(held) ? null : unsavedOn(screenOf(held));
   const blocked = what !== null;
   if (!blocked && held !== hash) setHeld(hash);
 
   useEffect(() => {
-    if (!blocked || asking.current) return;
-    asking.current = true;
+    if (!blocked) {
+      // Back on the screen with the changes, for example by the browser's Back.
+      asking.current?.abort();
+      asking.current = null;
+      return;
+    }
+    if (asking.current) return;
+    const question = new AbortController();
+    asking.current = question;
     void confirm({
       title: 'Leave without saving?',
       body: `${what} are not saved on the robot. Studio keeps them while this window is open.`,
       confirmLabel: 'Leave',
+      signal: question.signal,
     }).then((ok) => {
-      asking.current = false;
+      if (question.signal.aborted) return;
+      asking.current = null;
       if (ok) setHeld(window.location.hash);
       else window.location.hash = held;
     });
