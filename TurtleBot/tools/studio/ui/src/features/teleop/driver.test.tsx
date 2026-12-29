@@ -12,6 +12,7 @@ import {
   requestArm,
   resetDriver,
   setStick,
+  watchSafety,
 } from './driver';
 
 type Body = Record<string, unknown>;
@@ -89,6 +90,24 @@ describe('arming', () => {
     await vi.waitFor(() =>
       expect(cmds(m.calls, 'teleop_arm').some((c) => c.body.on === false)).toBe(true),
     );
+  });
+
+  it('lets go of a held key when a right-click menu opens', async () => {
+    const m = setup();
+    const unwatch = watchSafety();
+    const p = requestArm();
+    await answerDialog(true);
+    await p;
+    act(() => keyDown('fwd'));
+    await vi.waitFor(() => expect(cmds(m.calls, 'teleop').length).toBeGreaterThanOrEqual(1));
+    act(() => {
+      window.dispatchEvent(new Event('contextmenu'));
+    });
+    await vi.waitFor(() => {
+      const t = cmds(m.calls, 'teleop');
+      expect(t[t.length - 1]?.body).toMatchObject({ vx: 0, wz: 0 });
+    });
+    unwatch();
   });
 
   it('stops driving when another window takes the control over, without disarming that window', async () => {

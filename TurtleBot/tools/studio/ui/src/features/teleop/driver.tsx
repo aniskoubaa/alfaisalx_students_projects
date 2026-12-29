@@ -251,6 +251,8 @@ export function watchSafety(): () => void {
     if (document.visibilityState === 'hidden') disarm('The tab was hidden.');
   };
   window.addEventListener('blur', onBlur);
+  // A right-click menu can swallow the release of a held key, and the robot would keep driving.
+  window.addEventListener('contextmenu', releaseAll);
   document.addEventListener('visibilitychange', onHidden);
   const unsub = useStudio.subscribe((s, prev) => {
     if (s.sse.state === 'down' && prev.sse.state !== 'down')
@@ -272,6 +274,7 @@ export function watchSafety(): () => void {
   });
   return () => {
     window.removeEventListener('blur', onBlur);
+    window.removeEventListener('contextmenu', releaseAll);
     document.removeEventListener('visibilitychange', onHidden);
     unsub();
   };
