@@ -27,7 +27,7 @@ describe('connection failure text', () => {
     [{ kind: 'unreachable', error: 'robot not reachable' }, /Find the robot/, /front panel/],
     [{ kind: 'unreachable', error: 'robot did not answer', host: 'x' }, /robot program/, /Wait/],
     [{ kind: 'key_not_set_up', error: 'key not set up', host: 'x' }, /ssh/, /Set up key login/],
-    [{ kind: 'key_missing', error: 'key file not found', host: 'x' }, /ssh/, /setup steps/],
+    [{ kind: 'key_missing', error: 'key file not found', host: 'x' }, /ssh/, /setup wizard/],
     [{ kind: 'host_key', error: 'robot key does not match', host: 'x' }, /ssh/, /identity key/],
     [{ kind: 'no_ssh', error: 'ssh not found' }, /this computer/, /OpenSSH/],
     [{ kind: 'other', error: 'boom', host: 'x' }, /robot program/, /diagnostics/],

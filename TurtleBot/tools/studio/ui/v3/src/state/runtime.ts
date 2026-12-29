@@ -1,11 +1,15 @@
 /** Listens to Studio and keeps the stores up to date. */
 import { BAD_TOKEN, api, createSseClient } from '../../../src/api';
 import type { SseClient, StudioEvent } from '../../../src/api';
+import { parseUrlOptions, shouldAutoOpenWizard } from '../../../src/lib/urlOptions';
+import { fmtAlertTime } from '../../../src/screens/events/alerts';
 import { useMap } from '../map/store';
 import { loadAlerts, loadSettings } from './actions';
+import { useSeen } from './alerts';
 import { startHistoryFeed } from './charts';
 import { onDriveEvent } from './drive';
 import { onMappingEvent } from './mapping';
+import { usePrefs } from './prefs';
 import { forgetFiles, refreshRuns } from './programs';
 import { useRuns } from './runs';
 import { loadUpdateStatus, setUpdate } from './settings';
@@ -23,6 +27,10 @@ export function handleEvent(ev: StudioEvent): void {
   onDriveEvent(ev);
   onMappingEvent(ev);
   onTopicEvent(ev);
+  if (ev.ev === 'alert' && ev.severity === 'critical') {
+    const text = `Critical at ${fmtAlertTime(ev.t)}: ${ev.text}`;
+    useStore.setState({ notice: { tone: 'bad', text } });
+  }
   if (ev.ev === 'update') {
     const { ev: _ev, ...info } = ev;
     void _ev;
@@ -65,6 +73,7 @@ export function startRuntime(): () => void {
       useStore.getState().setSse(status);
       if (status.state === 'open') void loadAlerts();
       if (status.state === 'down') {
+        useSeen.setState({ loaded: false });
         useMap.getState().clearRobot();
         useRuns.getState().lost();
         forgetFiles();
@@ -80,7 +89,13 @@ export function startRuntime(): () => void {
     },
   });
   sse.start();
-  void loadSettings();
+  // The first run on this computer opens the setup wizard (?wizard=1 and ?nowizard too).
+  const options = parseUrlOptions(window.location.search, window.location.hash);
+  void loadSettings().then(() => {
+    if (shouldAutoOpenWizard(options, usePrefs.getState().settings.setup_done)) {
+      window.location.hash = '#/robot/setup';
+    }
+  });
   void loadUpdateStatus();
 
   return () => {

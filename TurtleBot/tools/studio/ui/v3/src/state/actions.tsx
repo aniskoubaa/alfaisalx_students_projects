@@ -1,6 +1,8 @@
 /** Everything the screen asks Studio to do. */
 import { api } from '../../../src/api';
+import { latestId } from '../../../src/screens/events/alerts';
 import { EstopSteps } from '../components/EstopSteps';
+import { alertsLoaded } from './alerts';
 import { cancelPendingConfirms, confirm, inform } from './dialogs';
 import { applyAnswer } from './prefs';
 import { useRuns } from './runs';
@@ -100,8 +102,9 @@ async function request(call: () => Promise<{ ok: true } | { ok: false; error: st
   }
 }
 
-export async function connect(host?: string): Promise<void> {
-  await request(() => api().connect(host?.trim() || undefined));
+/** True when Studio accepted the connection. */
+export async function connect(host?: string): Promise<boolean> {
+  return (await request(() => api().connect(host?.trim() || undefined))).ok;
 }
 
 export async function disconnect(): Promise<void> {
@@ -160,5 +163,8 @@ export async function loadSettings(): Promise<void> {
 /** Alerts are not replayed on the event stream, so they are fetched when it opens. */
 export async function loadAlerts(): Promise<void> {
   const r = await api().alerts();
-  if (r.ok && Array.isArray(r.alerts)) st().addAlerts(r.alerts);
+  if (r.ok && Array.isArray(r.alerts)) {
+    st().addAlerts(r.alerts);
+    alertsLoaded(latestId(r.alerts));
+  }
 }

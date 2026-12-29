@@ -1,9 +1,11 @@
 import { Moon, Sun } from 'lucide-react';
 import { useState } from 'react';
+import { unreadCount } from '../../../src/screens/events/alerts';
 import { connectionReport } from '../logic/connection';
 import { isLive, UNKNOWN, vitals } from '../logic/robot';
 import { readTheme, saveTheme } from '../logic/theme';
 import { useNow } from '../logic/useNow';
+import { useSeen } from '../state/alerts';
 import { useStore } from '../state/store';
 import { EStopButton } from './EStop';
 
@@ -17,6 +19,10 @@ export function TopBar() {
   const connected = s.sse.state === 'open' && s.conn?.state === 'connected';
   const name = (connected && (s.hello?.hostname || s.conn?.host)) || UNKNOWN;
   const other = theme === 'dark' ? 'light' : 'dark';
+  const seen = useSeen((x) => x.seen);
+  const loaded = useSeen((x) => x.loaded);
+  // Info is not counted, as in the current interface.
+  const unread = seen === null ? 0 : unreadCount(s.alerts, seen);
 
   return (
     <header className="topbar">
@@ -48,6 +54,14 @@ export function TopBar() {
           <div>
             <dt>Dock</dt>
             <dd data-testid="dock">{v.dock}</dd>
+          </div>
+          <div>
+            <dt>Alerts</dt>
+            <dd data-testid="alerts" className={unread ? 'tone-warn' : undefined}>
+              <a href="#/robot/alerts">
+                {unread ? `${unread} new` : loaded ? 'none new' : UNKNOWN}
+              </a>
+            </dd>
           </div>
         </dl>
         <button

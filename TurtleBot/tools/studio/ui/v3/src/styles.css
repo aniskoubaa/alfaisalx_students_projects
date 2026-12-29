@@ -1219,3 +1219,36 @@ dl.rows dd {
   border-color: var(--accent);
   box-shadow: inset 0 -3px 0 var(--accent);
 }
+
+/* ---------- status, readouts and the setup wizard ---------- */
+.status-panel {
+  display: grid;
+  gap: 8px;
+}
+.readouts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.readouts dt {
+  color: var(--muted);
+}
+.readouts dd {
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.wiz {
+  display: grid;
+  gap: 8px;
+}
+.wiz-step {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.wiz-step p,
+.wiz-step code {
+  overflow-wrap: anywhere;
+}

@@ -11,6 +11,8 @@ export interface Scene {
   robot: Pose | null;
   lidar: { points: Point[]; from: Pose; old: boolean } | null;
   path: readonly Point[];
+  /** Where the robot has been. */
+  trail?: readonly Point[];
   points: ReadonlyArray<Point & { label?: string }>;
   back?: readonly Point[];
   lines?: ReadonlyArray<{ a: Point; b: Point }>;
@@ -86,6 +88,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, view: View, scene: Scen
   // A wide band under the lines marks the leg being driven.
   ctx.globalAlpha = 0.55;
   line(scene.highlight ?? [], [], colour('--warn'), 11);
+  line(scene.trail ?? [], [], accent, 2);
   ctx.globalAlpha = 1;
   line(scene.path, []);
   line(scene.back ?? [], [8, 6]);

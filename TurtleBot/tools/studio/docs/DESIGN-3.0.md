@@ -87,7 +87,8 @@ Dark by default, with a light theme for bright rooms. Keyboard use and a narrow 
 - **Start trip** uses the same checks as the front-panel menu. The navigation stack is only started with the robot on the dock.
 - **One thing drives at a time:** manual driving is refused while a trip runs or starts and while the robot docks or
   undocks. The bridge refuses a trip while a program, dock or undock is moving the robot, and a
-  moving program while a trip runs or waits for navigation. This holds for both interfaces.
+  moving program while a trip runs or waits for navigation, or while the trip state cannot be read. Dock and undock
+  follow the same rule. This holds for both interfaces.
 - **Click to relocate** only sets the position estimate; it never starts motion.
 - The phone page can never send anything to the robot.
 
@@ -127,7 +128,7 @@ The owner left the open points to the builder. Each can be changed.
 | Where route tools run | On the robot, over Studio's connection | The installed Studio has no Python on the computer |
 | Campus test (assumed, not confirmed) | The lab TurtleBot 4. The computer may not reach it over the campus network, so the front-panel menu stays able to run trips alone | On 2026-11-26 the laptop on the student network could not reach the robot |
 | Connecting and mapping problems (not recorded) | The connection panel names the step that failed and the next thing to try | What went wrong was not written down |
-| Jobs not moved yet | Open in the current interface | Nothing from 2.2.4 is lost while 3.0 is being built |
+| Jobs not moved yet | Open in the current interface; [PLAN-3.0.md](PLAN-3.0.md) lists them under Left to do | Nothing from 2.2.4 is lost while 3.0 is being built |
 
 Choices made while building stage 5 (lessons and programs):
 
@@ -191,3 +192,15 @@ Choices made while building stage 6c (maps, Wi-Fi, logs, settings, help, topics 
 | Adding a network | Progress in the panel; after the next connection the stored result is asked for once, with a message on any screen | The connection usually drops during the change |
 | Settings | Only the changed values are sent; unsaved edits are kept and leaving asks | Another screen's setting is never overwritten |
 | Values under a chart | Shown as current only from this connection's status reports; the plotted history stays | An old value must not read as now |
+
+Choices made while building stage 6d (setup, status, readouts and alerts):
+
+| Point | Choice | Why |
+|---|---|---|
+| Setup wizard | A screen at `#/robot/setup`, not a dialog; on a first run Studio's window goes there by itself | A dialog is only used for a yes or no, and the E-stop stays uncovered |
+| First run not known | The wizard opens only when the settings were read and say setup is not done | Unknown is not "not done" |
+| Another address in the wizard | Identity, login and test start over | A result belongs to one robot |
+| Robot password | Typed only in the terminal window, which opens to the address shown | Studio never sees it |
+| Home screen | Its readings are **Robot, Status**; a value not reported in the last 3 s is "unknown" | An old value must not read as now |
+| Drive readouts | Under the Drive panel, with the driven path on the map; reading older than 1.5 s is "unknown" | As the map's own notes |
+| Alerts | A count in the top bar and an **Alerts** tab (the list left **Charts**); a critical one also shows as a message; "unknown" until the list is read | The count must lead to the list |

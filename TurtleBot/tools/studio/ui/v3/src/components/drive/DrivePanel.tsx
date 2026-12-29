@@ -14,10 +14,10 @@ import {
   watchDrive,
 } from '../../state/drive';
 import { usePrefs } from '../../state/prefs';
-import { dock, dockedNow, undock } from '../../state/programs';
 import type { Outcome } from '../../state/programs';
 import { useRuns } from '../../state/runs';
 import { useStore } from '../../state/store';
+import { DockControls } from './DockControls';
 import { Joystick } from './Joystick';
 
 function Speed({
@@ -71,9 +71,9 @@ export function DrivePanel() {
   useNow(500);
   const d = useDrive();
   const beginner = usePrefs((s) => s.beginner);
-  const action = useRuns((s) => s.action);
   const starting = useRuns((s) => s.starting);
   useRuns((s) => s.runs);
+  useRuns((s) => s.action);
   const [refused, setRefused] = useState<string | null>(null);
   const pad = useRef<HTMLDivElement>(null);
 
@@ -85,7 +85,6 @@ export function DrivePanel() {
 
   const armed = d.phase === 'armed';
   const blocker = armed ? null : armBlocker();
-  const docked = dockedNow();
   const limits = effectiveLimits(d, beginner);
   const focusPad = () => pad.current?.focus({ preventScroll: true });
   const run = async (job: (panel: () => HTMLElement | null) => Promise<Outcome>) => {
@@ -180,34 +179,7 @@ export function DrivePanel() {
         onChange={(angular) => changeLimits({ linear: d.limits.linear, angular })}
       />
 
-      <h3>Dock</h3>
-      <div className="actions">
-        <button
-          type="button"
-          className="btn"
-          disabled={docked !== true || action !== null || starting !== null}
-          onClick={() => void run(undock)}
-        >
-          Undock
-        </button>
-        <button
-          type="button"
-          className="btn"
-          disabled={docked !== false || action !== null || starting !== null}
-          onClick={() => void run(dock)}
-        >
-          Dock
-        </button>
-      </div>
-      <p className="muted" role="status">
-        {action === 'dock' || action === 'undock'
-          ? `The robot is ${action}ing. Space, Escape or E-stop stops it.`
-          : docked === undefined
-            ? 'Dock state: unknown.'
-            : docked
-              ? 'The robot is on the dock.'
-              : 'The robot is off the dock.'}
-      </p>
+      <DockControls panel={() => pad.current} />
     </div>
   );
 }

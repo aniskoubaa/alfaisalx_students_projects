@@ -28,8 +28,11 @@ class ProgramsMixin:
             raise BridgeError("motion needs confirmation")
         if motion and os.path.exists(self.stop_file):
             raise BridgeError("e-stop/STOP file present: release first")
-        if motion and (self.trips.missions() or self.trips.launchers()):
-            raise BridgeError("a delivery trip is running or starting: stop the trip first")
+        if motion:
+            busy = self.ros.active_actions()      # not moving_now(): a second program stays allowed, as before
+            why = "The robot is busy with %s." % busy[0] if busy else self.trip_refusal()
+            if why:
+                raise BridgeError("not started: %s" % why)
         d, full = self.resolve_file(c.get("dir"), rel)
         if not os.path.isfile(full):
             raise BridgeError("file not found in %s: %s" % (d, rel))

@@ -3022,14 +3022,20 @@ class TerminalMixin:
             return {'ok': False, 'error': str(e)}
         return {'ok': True}
 
-    def setup_key(self):
+    def setup_key(self, req=None):
         if self.fake:
             return {'ok': True, 'fake': True, 'note': 'fake mode: no terminal'}
         ssh = find_exe('ssh')
         if not ssh:
             return {'ok': False, 'error': 'ssh not found: install the OpenSSH client'}
         try:
-            host = self._terminal_host()
+            # use_host: the 3.0 setup wizard names the robot, else it is the one connected to last.
+            if req and req.get('use_host'):
+                host = strip_user(str(req.get('host') or '').strip())
+                if not valid_host(host):
+                    raise BridgeError('invalid host name or address')
+            else:
+                host = self._terminal_host()
             pub = self.public_key_line()
             q = shlex.quote(pub)
             remote = ("umask 077; mkdir -p ~/.ssh; grep -qxF %s ~/.ssh/authorized_keys 2>/dev/null || "
@@ -4317,7 +4323,7 @@ def make_handler(app):
                 '/api/sync': lambda: app.sync(req),
                 '/api/settings': lambda: app.post_settings(req),
                 '/api/open_terminal': app.open_terminal,
-                '/api/setup_key': app.setup_key,
+                '/api/setup_key': lambda: app.setup_key(req),
                 '/api/setup_status': app.setup_status,
                 '/api/create_key': app.create_key,
                 '/api/scan_host_key': lambda: app.scan_host_key(req),

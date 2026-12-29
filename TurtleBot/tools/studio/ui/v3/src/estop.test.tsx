@@ -4,8 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { estopLines } from './logic/estopSteps';
 import { releaseEstop, triggerEstop } from './state/actions';
-import { confirm } from './state/dialogs';
+import { confirm, useDialogs } from './state/dialogs';
+import { useRuns } from './state/runs';
 import { useStore } from './state/store';
+import { useTripStore } from './state/trip';
 import { connectedStatus, installApi, resetStores } from './test/helpers';
 import type { Call } from './test/helpers';
 
@@ -53,6 +55,26 @@ describe('E-stop button and keys', () => {
     expect(stops(calls)).toBe(0);
     await userEvent.keyboard('{Control>}{Shift>}e{/Shift}{/Control}');
     await waitFor(() => expect(stops(calls)).toBe(1));
+  });
+
+  it('stops on Space even on a button while a program or a trip may be driving', async () => {
+    const { calls } = installApi(answer);
+    render(<App runtime={false} />);
+    const other = screen.getByRole('button', { name: /light theme/i });
+    act(() =>
+      useRuns.getState().addStarted({ id: 'r1', name: 'a.py', motion: true, dryRun: false }),
+    );
+    act(() => other.focus());
+    await userEvent.keyboard(' ');
+    await waitFor(() => expect(stops(calls)).toBe(1));
+    act(() => {
+      useRuns.getState().reset();
+      useDialogs.setState({ stack: [] });
+      useTripStore.setState({ mayRun: true });
+      other.focus();
+    });
+    await userEvent.keyboard(' ');
+    await waitFor(() => expect(stops(calls)).toBe(2));
   });
 
   it('leaves Space to the thing it presses', async () => {

@@ -2,6 +2,8 @@
 import { create } from 'zustand';
 import { api } from '../../../src/api';
 import type { MapMeta, StudioEvent } from '../../../src/api';
+import { pushTrail, scanToPoints } from '../../../src/screens/live/scan';
+import type { Nearest } from '../../../src/screens/live/scan';
 import { parseMapMeta, scanPoints, toMapMeta } from './math';
 import type { Grid, Point, Pose } from './math';
 
@@ -45,14 +47,28 @@ interface MapState {
   pose: Pose | null;
   poseSource: PoseSource | null;
   poseAt: number;
+  /** Position, heading and speed as the wheels report them. */
+  odom: (Pose & { vx: number; wz: number }) | null;
   /** Lidar points in the robot frame and the pose they were taken from. */
-  scan: { points: Point[]; from: Pose; at: number } | null;
+  scan: {
+    points: Point[];
+    from: Pose;
+    at: number;
+    nearest: Nearest | null;
+    count: number;
+    /** Scans per second, from the last few arrivals. */
+    hz: number;
+  } | null;
+  scanTimes: number[];
+  /** Where the robot has been, x and y in turn, in the frame it is drawn in. */
+  trail: number[];
   bridgePid: number | null;
   mapping: string | null;
 
   onEvent(ev: StudioEvent, now?: number): void;
   /** Forget the robot's position and lidar: they are only true while connected. */
   clearRobot(): void;
+  clearTrail(): void;
   clear(): void;
 }
 
@@ -64,8 +80,13 @@ const blank = () => ({
   pose: null as Pose | null,
   poseSource: null as PoseSource | null,
   poseAt: 0,
+  odom: null as MapState['odom'],
   scan: null as MapState['scan'],
+  scanTimes: [] as number[],
+  trail: [] as number[],
 });
+
+const TRAIL_CAP = 4000;
 
 /** One picture is fetched at a time; this is the newest one asked for meanwhile. */
 let pending: MapMeta | null = null;
@@ -104,24 +125,58 @@ export const useMap = create<MapState>()((set, get) => ({
       case 'pose': {
         const m = ev.map;
         const placed = m && Number.isFinite(m.x) && Number.isFinite(m.y) ? m : null;
+        const pose = placed
+          ? { x: placed.x, y: placed.y, yaw: placed.yaw }
+          : { x: ev.x, y: ev.y, yaw: ev.yaw };
+        const source = placed?.source ?? null;
+        // A path counted in one frame says nothing in another.
+        let trail = source === get().poseSource ? get().trail : [];
+        const longer = trail.slice();
+        if (pushTrail(longer, pose.x, pose.y, TRAIL_CAP)) trail = longer;
         set({
-          pose: placed
-            ? { x: placed.x, y: placed.y, yaw: placed.yaw }
-            : { x: ev.x, y: ev.y, yaw: ev.yaw },
-          poseSource: placed?.source ?? null,
+          pose,
+          poseSource: source,
           poseAt: now,
+          odom: { x: ev.x, y: ev.y, yaw: ev.yaw, vx: ev.vx, wz: ev.wz },
+          trail,
         });
         break;
       }
-      case 'scan':
+      case 'scan': {
+        const times = [...get().scanTimes, now].slice(-8);
+        const span = now - (times[0] as number);
+        const { nearest, n } = scanToPoints(ev);
         set({
-          scan: { points: scanPoints(ev), from: get().pose ?? { x: 0, y: 0, yaw: 0 }, at: now },
+          scanTimes: times,
+          scan: {
+            points: scanPoints(ev),
+            from: get().pose ?? { x: 0, y: 0, yaw: 0 },
+            at: now,
+            nearest,
+            count: n,
+            hz: span > 0 ? ((times.length - 1) * 1000) / span : 0,
+          },
         });
         break;
+      }
     }
   },
 
-  clearRobot: () => set({ pose: null, poseSource: null, poseAt: 0, scan: null }),
+  clearRobot: () =>
+    set({
+      pose: null,
+      poseSource: null,
+      poseAt: 0,
+      odom: null,
+      scan: null,
+      scanTimes: [],
+      trail: [],
+    }),
+
+  clearTrail: () => {
+    const p = get().pose;
+    set({ trail: p ? [p.x, p.y] : [] });
+  },
 
   clear: () => {
     generation++;

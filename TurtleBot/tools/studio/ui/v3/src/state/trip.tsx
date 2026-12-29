@@ -19,6 +19,8 @@ interface Data {
   kind: TripKind;
   answer: TripStateAnswer | null;
   askedAt: number;
+  /** A trip may be under way: set by a start or a report, cleared only by "none" or a confirmed stop. */
+  mayRun: boolean;
   /** The selected route as last told. It stays through a start or stop, so the map does not jump. */
   route: string | null;
   starting: boolean;
@@ -40,6 +42,7 @@ const data = (): Data => ({
   kind: 'full',
   answer: null,
   askedAt: 0,
+  mayRun: false,
   route: null,
   starting: false,
   stopping: false,
@@ -83,10 +86,12 @@ export async function pollTrip(): Promise<void> {
     if (!r.ok) set({ answer: null, askedAt: 0 });
     else {
       // The words of an old stop do not belong beside a trip that runs or starts.
+      const phase = tripPhase(r);
       set({
         answer: r,
         askedAt,
         route: r.route,
+        ...(phase === 'unknown' ? {} : { mayRun: phase !== 'idle' }),
         ...(tripPhase(r) === 'idle' ? {} : { stopNote: null }),
       });
     }
@@ -139,7 +144,8 @@ export async function startTrip(): Promise<void> {
     return;
   }
   epoch++;
-  set({ starting: true, answer: null, askedAt: 0, stopNote: null });
+  const before = get().mayRun;
+  set({ starting: true, mayRun: true, answer: null, askedAt: 0, stopNote: null });
   useStore.getState().note('warn', `You started a trip: ${KIND_WORDS[kind].toLowerCase()}.`);
   const r = await api().bridge(
     'trip_start',
@@ -150,6 +156,7 @@ export async function startTrip(): Promise<void> {
   // Only the robot's own refusal says nothing started; a time limit or a lost connection does not.
   const error = r.ok ? null : startFailure(r.error);
   set({ starting: false, answer: null, askedAt: 0, startError: error });
+  if (error?.startsWith('Not started.')) set({ mayRun: before });
   useStore.getState().note(r.ok ? 'info' : 'bad', error ?? 'The robot accepted the start.');
 }
 
@@ -162,7 +169,7 @@ export async function stopTrip(): Promise<void> {
   epoch++;
   set({ answer: null, askedAt: 0 });
   if (r.ok && r.confirmed === true) {
-    set({ stopping: false, stopNote: r.message, startError: null });
+    set({ stopping: false, mayRun: false, stopNote: r.message, startError: null });
     useStore.getState().note('info', r.message);
   } else {
     const why = r.ok ? r.message : r.error;

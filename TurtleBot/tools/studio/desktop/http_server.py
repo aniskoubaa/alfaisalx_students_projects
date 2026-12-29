@@ -261,7 +261,7 @@ def make_handler(app):
                 '/api/sync': lambda: app.sync(req),
                 '/api/settings': lambda: app.post_settings(req),
                 '/api/open_terminal': app.open_terminal,
-                '/api/setup_key': app.setup_key,
+                '/api/setup_key': lambda: app.setup_key(req),
                 '/api/setup_status': app.setup_status,
                 '/api/create_key': app.create_key,
                 '/api/scan_host_key': lambda: app.scan_host_key(req),

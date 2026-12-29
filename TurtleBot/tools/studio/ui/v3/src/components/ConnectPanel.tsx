@@ -1,6 +1,8 @@
 import { CircleCheck, CircleDashed, CircleHelp, CircleX, LoaderCircle } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { FormEvent } from 'react';
+import { routeWords } from '../../../src/lib/connView';
+import { fmtClock } from '../../../src/lib/format';
 import { STEP_WORDS, connectionReport } from '../logic/connection';
 import type { StepState } from '../logic/connection';
 import { isLive } from '../logic/robot';
@@ -36,6 +38,7 @@ export function ConnectPanel() {
   const underWay = state === 'discovering' || state === 'connecting';
   const keyNeeded = report.failure?.kind === 'key_not_set_up';
   const blocked = !studio || s.busy;
+  const found = s.candidates.find((c) => c.host === s.conn?.host && c.reachable);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -88,6 +91,41 @@ export function ConnectPanel() {
         >
           Set up key login
         </button>
+      ) : null}
+
+      {state === 'connected' ? (
+        <dl className="rows readouts" aria-label="Connection">
+          <div>
+            <dt>Robot</dt>
+            <dd className="mono">{s.conn?.host || 'unknown'}</dd>
+          </div>
+          <div>
+            <dt>Reached over</dt>
+            <dd>{routeWords(s.conn?.via) ?? 'unknown'}</dd>
+          </div>
+          <div>
+            <dt>Connected since</dt>
+            <dd>{s.connectedAt ? fmtClock(s.connectedAt / 1000) : 'unknown'}</dd>
+          </div>
+          {found?.ms != null ? (
+            <div>
+              <dt>Answer time</dt>
+              <dd>{Math.round(found.ms)} ms</dd>
+            </div>
+          ) : null}
+          {s.hello ? (
+            <div>
+              <dt>Robot program</dt>
+              <dd>
+                {s.hello.fake
+                  ? 'Simulated robot: nothing real moves'
+                  : s.hello.ros
+                    ? `ROS 2 ${s.hello.ros_distro ?? ''}`.trim()
+                    : 'ROS is not available on the robot'}
+              </dd>
+            </div>
+          ) : null}
+        </dl>
       ) : null}
 
       {state === 'connected' ? (
@@ -148,6 +186,10 @@ export function ConnectPanel() {
                 <span>
                   <span className="mono">{c.host}</span>
                   {c.label ? ' ' + c.label : ''}
+                  {c.via ? <span className="muted"> via {routeWords(c.via)}</span> : null}
+                  {c.ms != null && c.reachable ? (
+                    <span className="muted"> {Math.round(c.ms)} ms</span>
+                  ) : null}
                   {c.reachable ? '' : ' (no answer)'}
                 </span>
                 <button
@@ -166,6 +208,17 @@ export function ConnectPanel() {
           <p role="status">No device with ssh answered.</p>
         )
       ) : null}
+
+      <div className="actions">
+        <a className="btn" href="#/robot/setup">
+          Setup wizard
+        </a>
+        {report.failure ? (
+          <a className="btn" href="#/robot/help">
+            Diagnostics
+          </a>
+        ) : null}
+      </div>
     </div>
   );
 }

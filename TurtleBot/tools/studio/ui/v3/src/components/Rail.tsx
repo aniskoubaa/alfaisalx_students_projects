@@ -13,7 +13,7 @@ const ICONS: Record<TaskId, LucideIcon> = {
 };
 
 /** In a narrow window the panel sits under the map: bring it into view when a task is chosen. */
-function showPanel() {
+export function showPanel() {
   if (!window.matchMedia('(max-width: 900px)').matches) return;
   const area = document.querySelector('.workspace');
   const panel = document.querySelector('.panel');

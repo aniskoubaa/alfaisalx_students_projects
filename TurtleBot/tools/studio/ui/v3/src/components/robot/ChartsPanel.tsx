@@ -1,6 +1,5 @@
-/** Charts of the robot's values over the last minutes, and the alerts Studio raised. */
+/** Charts of the robot's values over the last minutes. */
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import type { AlertSeverity } from '../../../../src/api';
 import { UPlotChart, readChartColors } from '../../../../src/screens/charts/UPlotChart';
 import type { ChartColors } from '../../../../src/screens/charts/UPlotChart';
 import {
@@ -10,14 +9,6 @@ import {
   sampleFromStatus,
 } from '../../../../src/screens/charts/history';
 import type { WindowMinutes } from '../../../../src/screens/charts/history';
-import {
-  SEVERITIES,
-  SEVERITY_WORD,
-  countBySeverity,
-  filterAlerts,
-  fmtAlertTime,
-  latestId,
-} from '../../../../src/screens/events/alerts';
 import { useNow } from '../../logic/useNow';
 import { getBuffer, getVersion, loadHistory, subscribeHistory } from '../../state/charts';
 import { useStore } from '../../state/store';
@@ -31,85 +22,6 @@ function useChartColors(): ChartColors {
     return () => mo.disconnect();
   }, []);
   return colors;
-}
-
-// The current interface keeps the last alert looked at under the same name.
-const SEEN_KEY = 'studio_alerts_seen';
-
-function readSeen(): number | null {
-  try {
-    const v = window.localStorage.getItem(SEEN_KEY);
-    const n = v === null ? NaN : Number(v);
-    return Number.isFinite(n) ? n : null;
-  } catch {
-    return null;
-  }
-}
-
-/** The alerts that came since the list was last looked at stay marked for this visit. */
-function useSeen(latest: number): number {
-  const [seen, setSeen] = useState(readSeen);
-  // The first time on this computer, what is already there counts as read.
-  if (seen === null && latest > 0) setSeen(latest);
-  useEffect(() => {
-    if (latest <= (readSeen() ?? 0)) return;
-    try {
-      window.localStorage.setItem(SEEN_KEY, String(latest));
-    } catch {
-      /* storage blocked: the marks start over on reload */
-    }
-  }, [latest]);
-  return seen ?? latest;
-}
-
-function Events() {
-  const alerts = useStore((s) => s.alerts);
-  const [show, setShow] = useState<AlertSeverity[]>([...SEVERITIES]);
-  const counts = countBySeverity(alerts);
-  const rows = filterAlerts(alerts, new Set(show));
-  const seen = useSeen(latestId(alerts));
-  return (
-    <>
-      <h3>Events</h3>
-      <div className="actions" role="group" aria-label="Show alerts of severity">
-        {SEVERITIES.map((sev) => (
-          <button
-            key={sev}
-            type="button"
-            className="btn"
-            aria-pressed={show.includes(sev)}
-            onClick={() =>
-              setShow((c) => (c.includes(sev) ? c.filter((x) => x !== sev) : [...c, sev]))
-            }
-          >
-            {SEVERITY_WORD[sev]} {counts[sev]}
-          </button>
-        ))}
-      </div>
-      {!alerts.length ? (
-        <p className="muted">
-          No alerts yet. Studio raises one when the battery runs low, the lidar goes quiet, the
-          e-stop is pressed or the connection drops.
-        </p>
-      ) : !rows.length ? (
-        <p className="muted">No alerts match the chosen severities.</p>
-      ) : (
-        <ol className="saved-maps" aria-label="Alerts, newest first">
-          {rows.map((a) => (
-            <li key={a.id}>
-              <span>
-                <strong>{SEVERITY_WORD[a.severity]}</strong>{' '}
-                {a.id > seen && a.severity !== 'info' ? (
-                  <span className="tone-warn">New </span>
-                ) : null}
-                <span className="muted">{fmtAlertTime(a.t)}</span> {a.text}
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
-    </>
-  );
 }
 
 export function ChartsPanel() {
@@ -216,7 +128,6 @@ export function ChartsPanel() {
           {def.hint ? <p className="muted">{def.hint}</p> : null}
         </section>
       ))}
-      <Events />
     </>
   );
 }

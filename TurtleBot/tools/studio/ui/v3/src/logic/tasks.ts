@@ -41,10 +41,7 @@ export const TASKS: readonly Task[] = [
     id: 'learn',
     label: 'Learn',
     blurb: 'First steps with the robot.',
-    links: [
-      { route: '/overview', label: 'Open Home' },
-      { route: '/programs', label: 'Programs' },
-    ],
+    links: [{ route: '/programs', label: 'Programs' }],
   },
   {
     id: 'code',
@@ -56,7 +53,7 @@ export const TASKS: readonly Task[] = [
     id: 'robot',
     label: 'Robot',
     blurb: 'Connection, setup and checks.',
-    links: [{ route: '/overview', label: 'Setup and Home' }],
+    links: [],
   },
 ];
 
@@ -75,6 +72,8 @@ export const VIEWS: Partial<Record<TaskId, readonly { id: string; label: string 
   ],
   robot: [
     { id: '', label: 'Connection' },
+    { id: 'status', label: 'Status' },
+    { id: 'setup', label: 'Setup' },
     { id: 'menu', label: 'Robot menu' },
     { id: 'wifi', label: 'Wi-Fi' },
     { id: 'logs', label: 'Logs' },
@@ -82,6 +81,7 @@ export const VIEWS: Partial<Record<TaskId, readonly { id: string; label: string 
     { id: 'help', label: 'Help and tools' },
     { id: 'topics', label: 'Topics' },
     { id: 'charts', label: 'Charts' },
+    { id: 'alerts', label: 'Alerts' },
   ],
 };
 

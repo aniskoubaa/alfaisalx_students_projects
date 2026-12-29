@@ -163,6 +163,22 @@ if KG:
 else:
     skip('fingerprint equals ssh-keygen -lf', 'ssh-keygen not found')
 
+# ---------------------------------------------------------------- the 3.0 wizard names the robot of the key terminal
+if KG and st.find_exe('ssh'):
+    tapp, _ = new_app('keyterm', {'last_host': '10.0.0.1'})
+    tapp.fake, opened = False, []
+    tapp._launch_terminal = opened.append
+    tapp.setup_key()
+    j = tapp.setup_key({'host': '10.0.0.9'})
+    check('setup_key without use_host keeps the saved robot (2.x)', j['ok'] and len(opened) == 2
+          and all('ubuntu@10.0.0.1' in a for a in opened), str(j))
+    j = tapp.setup_key({'host': '10.0.0.9', 'use_host': True})
+    check('setup_key with use_host opens the terminal to that robot', j['ok'] and 'ubuntu@10.0.0.9' in opened[-1], str(j))
+    j = tapp.setup_key({'host': '-oProxyCommand=x', 'use_host': True})
+    check('setup_key refuses a bad address', j['ok'] is False and len(opened) == 3, str(j))
+else:
+    skip('setup_key with use_host', 'ssh or ssh-keygen not found')
+
 # ---------------------------------------------------------------- S-a: frozen helpers
 had = hasattr(sys, 'frozen')
 old_frozen = getattr(sys, 'frozen', None)

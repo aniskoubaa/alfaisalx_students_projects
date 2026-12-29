@@ -4,7 +4,6 @@ import type { ReactNode } from 'react';
 import { setupApi } from '../../../../src/api/setup';
 import { copyText, saveTextFile } from '../../../../src/lib/clip';
 import { isUpdatePage } from '../../../../src/lib/update';
-import { oldHref } from '../../logic/tasks';
 import { setupKeyLogin } from '../../state/actions';
 import { openVsCode } from '../../state/editor';
 import { usePrefs } from '../../state/prefs';
@@ -210,10 +209,10 @@ export function HelpPanel() {
       </Tool>
       <Tool
         title="Setup wizard"
-        text="Walks you through the first connection: ssh, robot address, robot identity, key and a test login. It is still in the current interface."
+        text="Walks you through the first connection: ssh, robot address, robot identity, key and a test login."
       >
-        <a className="btn" href={oldHref('/tools')}>
-          Open it in the current interface
+        <a className="btn" href="#/robot/setup">
+          Open the setup wizard
         </a>
       </Tool>
       <Tool

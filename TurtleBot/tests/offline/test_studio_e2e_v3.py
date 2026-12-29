@@ -2,12 +2,13 @@
 else Chromium).
 
 It starts `studio.py --fake --no-browser --stay-open` with a NEW temporary STUDIO_CONFIG_DIR, HOME and fake robot home
-(STUDIO_BRIDGE_HOME), then: connects, stops by Space, Escape and the button (also with a dialog open), releases with a
+(STUDIO_BRIDGE_HOME), then: finds the setup wizard open on this first run, walks its six steps, connects, stops by Space, Escape and the button (also with a dialog open), releases with a
 confirmation, draws a route on the fake robot's saved map, plans, rehearses and saves it, makes it the current route, starts and stops
 a simulated delivery trip, takes the lessons, drives by keys and stick, docks and undocks, and runs programs (small stand-ins in the fake robot home: one that works, one
 that fails, one that "moves" and writes a heartbeat file until it is stopped), edits, saves and runs a file in the code
 editor, copies files between a temporary folder and the fake robot, changes the robot menu, builds, saves, renames and
-deletes a map, adds a (simulated) Wi-Fi network, opens the logs, settings, help, topics and charts, and checks narrow windows. Planning runs the
+deletes a map, adds a (simulated) Wi-Fi network, opens the logs, settings, help, topics and charts, reads the status and
+Drive readouts, starts the lidar motor, reads the alerts, and checks narrow windows. Planning runs the
 repository's delivery tools (PyYAML needed). No robot, no ROS, nothing outside
 the temporary folder is touched.
 
@@ -338,6 +339,58 @@ def steps(page):
               stops() == before + 1 and len(sent(forbidden)) == done)
         close_estop_result()
 
+    # ---------------------------------------------------------------- the first run
+    def step_word(n):
+        return page.get_by_test_id('step-%d' % n)
+
+    with section('first run: the setup wizard opens by itself'):
+        page.set_viewport_size({'width': 390, 'height': 780})
+        page.goto('%s/v3/?token=%s#/deliver' % (BASE, TOKEN))
+        expect(page).to_have_url(re.compile(r'#/robot/setup$'))
+        expect(step_word(1)).to_have_text('Done')
+        check('the wizard opened by itself on the first run', True)
+        expect(page.get_by_role('button', name='Skip setup')).to_be_in_viewport()
+        check('in a narrow window the wizard is scrolled into view', True)
+        no_overflow('wizard, narrow')
+        uncovered('wizard on the first run, narrow')
+        shot('narrow-wizard')
+        page.set_viewport_size({'width': 1366, 'height': 860})
+        page.wait_for_timeout(300)
+        uncovered('wizard on the first run')
+        shot('wizard')
+        axe('setup wizard')
+        clean('wizard opened')
+        before = stops()
+        on_page()
+        with page.expect_response('**/api/estop'):
+            page.keyboard.press('Escape')
+        check('E-stop by Escape with the wizard open, before any connection', stops() == before + 1)
+        dialog().get_by_role('button', name='Close', exact=True).first.click()
+        del errors[:]
+        button('Discover').click()
+        expect(page.locator('#setup-address')).to_have_value('fake')
+        check('test login is off before the steps before it', button('Test login').is_disabled())
+        button('Use this address').click()
+        expect(step_word(2)).to_have_text('Done')
+        button('Check robot identity').click()
+        expect(step_word(3)).to_have_text('Waiting for you')
+        check('trusting needs the box ticked', button('Trust this robot').is_disabled())
+        page.get_by_role('checkbox', name='I compared them and they are the same').check()
+        button('Trust this robot').click()
+        expect(step_word(3)).to_have_text('Done')
+        if step_word(4).inner_text() != 'Done':
+            button('Create key').click()
+        expect(step_word(4)).to_have_text('Done')
+        button('Open terminal').click()
+        expect(step_word(5)).to_have_text('Waiting for you')
+        button('Test login').click()
+        expect(step_word(6)).to_have_text('Done')
+        check('a passed login is saved as setup done', api('GET', '/api/settings').get('setup_done') is True)
+        button('Connect').click()
+        expect(page.get_by_test_id('robot-name')).to_contain_text('(simulated)')
+        check('the wizard connects and closes', page.url.endswith('#/robot'), page.url)
+        clean('wizard')
+
     # ---------------------------------------------------------------- open and connect
     with section('open /v3/ and connect'):
         page.goto('%s/v3/?token=%s#/robot' % (BASE, TOKEN))
@@ -350,6 +403,7 @@ def steps(page):
         expect(page.get_by_test_id('robot-name')).to_contain_text('(simulated)')
         expect(button('Disconnect')).to_be_visible()
         check('connected to the simulated robot', True)
+        check('the wizard does not open again', page.url.endswith('#/robot'), page.url)
         uncovered('connected')
         clean('connect')
 
@@ -1297,15 +1351,75 @@ def steps(page):
         release()
         clean('logs, settings, help, topics and charts')
 
+    with section('Status, readouts, setup and alerts'):
+        robot_tab('Setup')
+        expect(step_word(1)).to_have_text('Done')
+        for how, press in (('Space', lambda: (on_page(), page.keyboard.press('Space'))),
+                           ('Escape', lambda: page.keyboard.press('Escape')),
+                           ('the button', lambda: estop_button().click())):
+            uncovered('wizard open')
+            stops_by(how + ' with the wizard open', press)
+            close_estop_result()
+        release()
+
+        robot_tab('Status')
+        charge = page.get_by_label('Battery').locator('dd').first
+        expect(charge).to_contain_text('%')
+        button('Run health check').click()
+        expect(page.get_by_role('list', name='Health check results')).to_be_visible()
+        check('lidar off from the test', bridge('lidar', on=False).get('ok') is True)
+        dock_state = page.get_by_label('Dock and E-stop').locator('dd').first
+        expect(dock_state).to_have_text(re.compile('^(docked|not docked)$'))
+        if dock_state.inner_text() == 'docked':
+            button('Undock').click()
+            dialog().get_by_role('button', name='Undock').click()
+            expect(dock_state).to_have_text('not docked', timeout=30_000)
+        start = button('Start lidar motor')
+        expect(start).to_be_visible(timeout=30_000)
+        shot('status')
+        axe('status')
+        start.click()
+        expect(start).to_have_count(0, timeout=30_000)
+        check('Start lidar motor brings the scans back', len(sent('lidar')) == 1, str(sent('lidar')))
+        uncovered('status')
+
+        tasks().get_by_role('link', name='Drive', exact=True).click()
+        readout = lambda name: page.locator('.panel dl[aria-label="Readouts"] div', has_text=name).locator('dd')
+        expect(readout('Nearest obstacle')).to_contain_text(' m')
+        expect(readout('Lidar')).to_contain_text('points')
+        expect(readout('Position')).to_contain_text(' m')
+        expect(readout('Heading')).to_contain_text('\u00b0')
+        expect(readout('Speed')).to_contain_text('m/s')
+        check('the Drive readouts show the lidar and the wheels', True)
+        button('Clear trail').click()
+        expect(readout('Path')).to_have_text(re.compile('^(0 points|1 point)$'))
+        shot('readouts')
+        axe('drive readouts')
+        uncovered('drive readouts')
+
+        count = page.get_by_test_id('alerts')
+        expect(count).to_have_text(re.compile('new'))
+        count.get_by_role('link').click()
+        expect(page.get_by_role('list', name='Alerts, newest first')).to_be_visible()
+        expect(count).to_have_text('none new')
+        check('showing the alerts clears the unread count', True)
+        axe('alerts')
+        uncovered('alerts')
+        clean('status, readouts, setup and alerts')
+
     with section('Remaining screens: narrow window'):
         page.set_viewport_size({'width': 390, 'height': 780})
         page.wait_for_timeout(300)
-        for name in ('Connection', 'Wi-Fi', 'Logs', 'Settings', 'Help and tools', 'Topics', 'Charts'):
+        for name in ('Connection', 'Status', 'Setup', 'Alerts', 'Wi-Fi', 'Logs', 'Settings', 'Help and tools', 'Topics', 'Charts'):
             robot_tab(name)
             page.wait_for_timeout(500)
             no_overflow(name)
             uncovered(name + ', narrow')
             shot('narrow-' + re.sub(r'\W+', '-', name))
+        tasks().get_by_role('link', name='Drive', exact=True).click()
+        no_overflow('Drive readouts')
+        uncovered('Drive readouts, narrow')
+        shot('narrow-readouts')
         tasks().get_by_role('link', name='Maps and routes').click()
         tab('Build and save maps').click()
         expect(page.get_by_test_id('mapping-state')).to_be_visible()

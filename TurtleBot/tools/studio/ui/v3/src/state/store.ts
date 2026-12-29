@@ -22,6 +22,8 @@ export interface State {
   refused: boolean;
   /** null until Studio says. */
   conn: ConnEvent | null;
+  /** Epoch milliseconds when this window saw the connection come up, 0 when not connected. */
+  connectedAt: number;
   hello: HelloEvent | null;
   status: StatusEvent | null;
   statusAt: number;
@@ -63,6 +65,7 @@ export const initialState = (): State => ({
   stopped: false,
   refused: false,
   conn: null,
+  connectedAt: 0,
   hello: null,
   status: null,
   statusAt: 0,
@@ -105,7 +108,9 @@ export function reduce(s: State, ev: StudioEvent, now: number): Partial<State> {
         patch.statusAt = 0;
       } else {
         patch.requestError = null;
+        if (s.conn?.state !== 'connected' || !s.connectedAt) patch.connectedAt = now;
       }
+      if (ev.state !== 'connected' && ev.state !== 'reconnecting') patch.connectedAt = 0;
       if (ev.state === 'disconnected') patch.hello = null;
       patch.reconnectAt = ev.state === 'reconnecting' ? now + (ev.next_in ?? 0) * 1000 : 0;
       return add(patch);
@@ -161,7 +166,7 @@ export const useStore = create<State & Actions>()((set, get) => ({
     if (sse.state === 'open' && was !== 'open')
       set({ skipStatus: true, refused: false, applog: [] });
     if (sse.state === 'down') {
-      set({ conn: null, status: null, statusAt: 0 });
+      set({ conn: null, connectedAt: 0, status: null, statusAt: 0 });
       if (sse.attempt === 1)
         get().note('bad', 'Lost the link between this window and Studio.', now);
     }

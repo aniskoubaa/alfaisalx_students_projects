@@ -6,14 +6,18 @@ import { FilesPanel } from './code/FilesPanel';
 import { ConnectPanel } from './ConnectPanel';
 import { DeliverPanel } from './deliver/DeliverPanel';
 import { DrivePanel } from './drive/DrivePanel';
+import { Readouts } from './drive/Readouts';
 import { LearnPanel } from './LearnPanel';
 import { MapsPanel } from './maps/MapsPanel';
 import { MenuPanel } from './menu/MenuPanel';
 import { OldLinks } from './OldLinks';
 import { ProgramsPanel } from './programs/ProgramsPanel';
+import { AlertsPanel } from './robot/AlertsPanel';
 import { HelpPanel } from './robot/HelpPanel';
 import { LogsPanel } from './robot/LogsPanel';
 import { SettingsPanel } from './robot/SettingsPanel';
+import { SetupPanel } from './robot/SetupPanel';
+import { StatusPanel } from './robot/StatusPanel';
 import { TopicsPanel } from './robot/TopicsPanel';
 import { WifiPanel } from './robot/WifiPanel';
 import { RoutesPanel } from './routes/RoutesPanel';
@@ -88,15 +92,23 @@ function Body({ task, view }: { task: Task; view: string }) {
       return (
         <>
           <DrivePanel />
+          <Readouts />
           <h3>In the current interface</h3>
           <p className="muted">
-            Readouts of the robot. Charts are under <a href="#/robot/charts">Robot, Charts</a>.
+            It can also turn the map with the robot, draw distance rings and mark the nearest
+            obstacle.
           </p>
           <OldLinks task={task} primary={false} />
         </>
       );
     default:
-      return view === 'menu' ? (
+      return view === 'status' ? (
+        <StatusPanel />
+      ) : view === 'setup' ? (
+        <SetupPanel />
+      ) : view === 'alerts' ? (
+        <AlertsPanel />
+      ) : view === 'menu' ? (
         <MenuPanel />
       ) : view === 'wifi' ? (
         <WifiPanel />
@@ -113,10 +125,7 @@ function Body({ task, view }: { task: Task; view: string }) {
           <ChartsPanel />
         </Suspense>
       ) : (
-        <>
-          <ConnectPanel />
-          <Old task={task} />
-        </>
+        <ConnectPanel />
       );
   }
 }

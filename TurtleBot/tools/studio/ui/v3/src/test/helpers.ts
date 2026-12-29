@@ -1,5 +1,6 @@
 import { StudioClient, setApi } from '../../../src/api';
 import { useMap } from '../map/store';
+import { resetSeen } from '../state/alerts';
 import { useDialogs } from '../state/dialogs';
 import { resetDrive } from '../state/drive';
 import { resetEditor } from '../state/editor';
@@ -10,6 +11,7 @@ import { resetPrograms } from '../state/programs';
 import { useRuns } from '../state/runs';
 import { useRouteStore } from '../state/routes';
 import { resetSettings } from '../state/settings';
+import { closeSetup } from '../state/setup';
 import { useStore } from '../state/store';
 import { resetSync } from '../state/sync';
 import { resetHistory } from '../state/charts';
@@ -63,6 +65,8 @@ export function resetStores(): void {
   resetSettings();
   resetTopics();
   resetHistory();
+  closeSetup();
+  resetSeen();
   sessionStorage.clear();
   useMap.getState().clear();
   useMap.setState({ bridgePid: null, mapping: null });

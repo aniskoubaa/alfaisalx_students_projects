@@ -88,7 +88,7 @@ export function nextStep(kind: FailureKind, hotspot = HOTSPOT): string {
     case 'studio':
       return 'Check that Studio is still running, then press Retry. If it was closed, open it again from its shortcut.';
     case 'no_ssh':
-      return 'Install the OpenSSH client on this computer, then start Studio again. The setup steps in the current interface show how.';
+      return 'Install the OpenSSH client on this computer, then start Studio again. The setup wizard under Robot, Setup shows how.';
     case 'unreachable':
       return `Check that the robot is on. Read its address from the screen on its front panel, type it in the address box and press Connect. With no known Wi-Fi in range the robot starts its own hotspot: join "${hotspot.ssid}" on this computer and connect to ${hotspot.addr}.`;
     case 'no_answer':
@@ -96,15 +96,15 @@ export function nextStep(kind: FailureKind, hotspot = HOTSPOT): string {
     case 'key_not_set_up':
       return 'Press Set up key login. A terminal window opens and you type the robot password there, never in Studio.';
     case 'key_missing':
-      return 'This computer has no key for the robot yet. Run the setup steps in the current interface.';
+      return 'This computer has no key for the robot yet. Run the setup wizard under Robot, Setup.';
     case 'host_key':
-      return "The robot's identity key is not one you trusted, or it changed. Ask the person who looks after the robot, then compare and trust it in the setup steps of the current interface.";
+      return "The robot's identity key is not one you trusted, or it changed. Ask the person who looks after the robot, then compare and trust it in the setup wizard under Robot, Setup.";
     case 'gave_up':
       return 'Check that the robot is on and on the same network as this computer, then press Connect.';
     case 'no_ros':
-      return 'Restart the robot, wait for its start-up chime, then connect again. The health check in the current interface says more.';
+      return 'Restart the robot, wait for its start-up chime, then connect again. The health check under Robot, Status says more.';
     default:
-      return 'Press Connect again. If it fails the same way, run the diagnostics under Settings and help in the current interface.';
+      return 'Press Connect again. If it fails the same way, run the diagnostics under Robot, Help and tools.';
   }
 }
 

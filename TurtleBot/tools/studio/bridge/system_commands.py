@@ -53,6 +53,11 @@ class SystemMixin:
         if os.path.exists(self.stop_file):
             raise BridgeError("e-stop/STOP file present: release first")
         self.need_ros()
+        other = self.moving_now()                 # one thing drives at a time
+        why = "%s is still moving the robot." % other if other else self.trip_refusal()
+        if why:
+            raise BridgeError("not started: %s" % why)
+        self.teleop_disarm("the robot is about to %s" % name)
         r = self.ros.start_action(name)
         r["fake"] = self.fake
         return r

@@ -1,4 +1,4 @@
-/** Logs, Settings, Help and tools, Topics and Charts. */
+/** Logs, Settings, Help and tools, Topics, Charts and Alerts. */
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -177,13 +177,20 @@ describe('charts', () => {
     expect(now).not.toHaveTextContent('76 %');
   });
 
-  it('has the five minute window, pause and the alerts', async () => {
+  it('has the five minute window and pause', async () => {
     open('charts');
     await screen.findByRole('button', { name: '5 min' });
     await click('5 min');
     expect(button('5 min')).toHaveAttribute('aria-pressed', 'true');
     await click('Pause');
     expect(screen.getByText(/Paused\./)).toBeInTheDocument();
+  });
+});
+
+describe('alerts', () => {
+  it('lists them, filters them and says when the list was not read', async () => {
+    open('alerts');
+    expect(screen.getByText(/has not been read/)).toBeInTheDocument();
     act(() =>
       handleEvent({ ev: 'alert', id: 1, t: 1, severity: 'warn', text: 'Battery low' } as never),
     );

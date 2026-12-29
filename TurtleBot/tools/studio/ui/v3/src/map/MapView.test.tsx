@@ -2,7 +2,14 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { connectedStatus, installApi, resetStores } from '../test/helpers';
+import * as draw from './draw';
 import { MapView } from './MapView';
+import { useMap } from './store';
+
+vi.mock('./draw', async (load) => ({
+  ...(await load<typeof draw>()),
+  drawScene: vi.fn(),
+}));
 
 const picture = {
   source: {} as CanvasImageSource,
@@ -46,6 +53,27 @@ describe('map view', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Fit' }));
     press(400 + 75.2, 250);
     expect(onMapClick.mock.calls[0]?.[0].x).toBeCloseTo(6);
+  });
+
+  it('draws the driven path only where the robot is shown', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      setTransform: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    const pose = { x: 1, y: 1, yaw: 0 };
+    const trail = [
+      { x: 0, y: 0 },
+      { x: 1, y: 1 },
+    ];
+    // The live map: a picture given as a prop is a saved map, which never shows the robot.
+    const before = useMap.getState();
+    const live = { ...picture, seq: 1, close: () => {} };
+    useMap.setState({ picture: live, pose, poseSource: 'odom' });
+    const { rerender } = render(<MapView overlays={{ trail }} />);
+    expect(vi.mocked(draw.drawScene).mock.lastCall?.[2].trail).toBeUndefined();
+    useMap.setState({ poseSource: 'slam' });
+    rerender(<MapView overlays={{ trail }} />);
+    expect(vi.mocked(draw.drawScene).mock.lastCall?.[2].trail).toBe(trail);
+    useMap.setState(before);
   });
 
   it('says why there is nothing to see', () => {

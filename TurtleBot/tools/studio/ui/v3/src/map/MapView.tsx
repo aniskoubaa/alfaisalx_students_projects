@@ -24,6 +24,8 @@ export interface MapOverlays {
   circles?: ReadonlyArray<Point & { r: number }>;
   /** Directions: yaw in radians, counter-clockwise from +x. */
   arrows?: ReadonlyArray<Point & { yaw: number }>;
+  /** Where the robot has been. */
+  trail?: readonly Point[];
   /** A wide band under the lines, for the part being driven. */
   highlight?: readonly Point[];
   /** A place the robot was reported at, drawn apart from the live robot. */
@@ -153,6 +155,8 @@ export function MapView({ overlays, picture: given }: MapViewProps) {
       arrows: overlays?.arrows,
       highlight: overlays?.highlight,
       reported: overlays?.reported,
+      // The path is in the same frame as the robot: it is hidden with it.
+      trail: showRobot ? overlays?.trail : undefined,
     });
   });
 

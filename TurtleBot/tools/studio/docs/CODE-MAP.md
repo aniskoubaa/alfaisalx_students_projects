@@ -26,6 +26,8 @@ match their source ([ADR-0008](adr/0008-small-source-modules-joined-into-single-
 | The 3.0 Code and Files screens | `ui/v3/src/components/code/`, `ui/v3/src/state/editor.tsx` (open, save, new, run), `ui/v3/src/state/sync.tsx` (copying); the editor itself is `ui/src/components/CodeEditor.tsx` |
 | The 3.0 Build and save maps screen | `ui/v3/src/components/maps/`, `ui/v3/src/state/mapping.tsx`; the calls and rules are `ui/src/features/mapping/` (`api.ts`, `model.ts`) |
 | The 3.0 Wi-Fi, Logs, Settings, Help, Topics and Charts screens | `ui/v3/src/components/robot/`, `ui/v3/src/state/` (`wifi.tsx`, `settings.tsx`, `topics.ts`, `charts.ts`); the pure parts are imported from `ui/src/` |
+| The 3.0 setup wizard | `ui/v3/src/components/robot/SetupPanel.tsx`, `ui/v3/src/state/setup.ts`; the step rules are `ui/src/lib/wizard.ts`; it opens by itself from `ui/v3/src/state/runtime.ts` |
+| The 3.0 Status screen, Drive readouts and unread alerts | `ui/v3/src/components/robot/StatusPanel.tsx` and `AlertsPanel.tsx`, `ui/v3/src/components/drive/Readouts.tsx` and `DockControls.tsx`, `ui/v3/src/state/alerts.ts`, the trail and scan figures in `ui/v3/src/map/store.ts` |
 | The 3.0 Robot menu screen | `ui/v3/src/components/menu/`, `ui/v3/src/state/menu.tsx`; the rules of the file are `ui/src/features/menu/model.ts` |
 | Which tabs a 3.0 task has, and asking before unsaved work is left | `ui/v3/src/logic/tasks.ts` (`VIEWS`), `ui/v3/src/components/LeaveGuard.ts` |
 | Which programs count as moving, and their example arguments | `programs.json` (the catalog) |

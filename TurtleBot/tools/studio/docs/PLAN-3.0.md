@@ -14,7 +14,7 @@ Design: [DESIGN-3.0.md](DESIGN-3.0.md). Nothing here has been tried on the real 
 | 6a. Move over: Drive | Built 2026-12-28, tested with the simulated robot |
 | 6b. Move over: code, files, robot menu | Built 2026-12-28, tested with the simulated robot |
 | 6c. Move over: maps, Wi-Fi, logs, settings, help and tools, topics, charts | Built 2026-12-29, tested with the simulated robot |
-| 6d. Move over: setup wizard, Home, the Drive readouts | Not started; opened in the current interface |
+| 6d. Move over: setup wizard, Home, the Drive readouts, unread alerts | Built 2026-12-29, tested with the simulated robot |
 | 7. Extras: phone page, ghost drive, practice, relocate | Not started |
 | 8. Release 3.0.0 | Not started |
 
@@ -72,7 +72,6 @@ Not tried on the robot: planning time and memory on the robot's computer, starti
 - Stage 6a: if the robot never reports the end of a dock or undock, arming stays refused until Studio reconnects.
 - Stage 6a: the 0.15 m/s beginner limit is enforced by the 3.0 interface only; Studio and the bridge allow the saved
   limit. Outside beginner mode the limits are those of the current interface (up to 0.30 m/s and 1.2 rad/s).
-- Stage 6a: the readouts and charts stay in the current interface.
 - Stage 6b: nothing on the Code, Files and Robot menu screens has been tried on the real robot. First try, with a
   person next to the robot: open a file in **Code**, change a comment, **Save to robot**; in **Files**, **Preview upload**
   before **Upload changes**; in **Robot menu**, hide Help, save, look at the robot's screen, then show it again.
@@ -88,14 +87,33 @@ Not tried on the robot: planning time and memory on the robot's computer, starti
 - Stage 6c, built: **Maps and routes, Build and save maps** (start, save, stop, clear error, follow robot, drive and
   dock, saved maps with preview, rename, download and delete); under **Robot**: **Wi-Fi**, **Logs**, **Settings**
   (with driving limits and trusted robots), **Help and tools** (terminal, key login, diagnostics, updates, VS Code,
-  quit, app log, about), **Topics** and **Charts** (with the alerts), and the new-version banner.
-- Stage 6c, not moved: the setup wizard (it also no longer opens by itself in 3.0 on a first run), the Home screen
-  (health and status panels, **Start lidar motor**) and the readouts of the Drive screen. The current interface's count of unread
-  alerts in the top bar has no counterpart; **Charts** marks the new ones in its list.
+  quit, app log, about), **Topics** and **Charts** (the alerts moved to their own tab in 6d), and the new-version banner.
 - Stage 6c: nothing on these screens has been tried on the real robot, and the simulated robot cannot show a real
   mapping run, a real network change, a real journal or removing a saved network. First try, with a person next to the
   robot: **Build and save maps**, undock, **Start mapping**, drive a few metres, **Save map**, then **Stop mapping**.
   For **Wi-Fi**, have the Ethernet cable at hand before adding a network with **Switch the robot to it now**.
 - Stage 6c: joining the hotspot, opening a terminal, key login, VS Code and the update check were not run from the
   new screens against a real computer setup.
-- Stages 6d to 8 as above.
+- Stage 6d, built: **Robot, Setup** (the wizard, which opens by itself on a first run), **Robot, Status** (the Home
+  screen's readings, health check and **Start lidar motor**, with dock and undock), the readouts, **Clear trail** and
+  the driven path on **Drive**, and the unread-alert count in the top bar with its own **Alerts** tab.
+- Stage 6d: nothing on these screens has been tried on the real robot, and the wizard has only run with the simulated
+  robot (no real search, identity key, terminal window or login). First try, on a computer that has not used Studio:
+  `python TurtleBot/tools/studio/studio.py`, then open `/v3/?token=<token>&wizard=1`; follow the six steps and type the
+  robot password only in the terminal window. Then, undocked and with nothing moving, check **Status** and the Drive
+  readouts against the robot, and press **Start lidar motor** if the lidar is off.
+- Stage 6d: the wizard sends the robot's address with the key terminal request (`use_host`). The current interface does
+  not, so its terminal logs in to the robot Studio connected to last, also when the wizard shows another address.
+- Still only in the current interface (compared screen by screen, 2026-12-29):
+  - **Drive:** turning the map with the robot (robot up / north up), distance rings, the compass, and the mark on the
+    nearest obstacle.
+  - **Programs:** **Edit code** on a program; a ready-made program's examples, how to stop it, its notes and docs
+    link, and the text written in the file; arguments that have no field in its form (the Code screen takes them);
+    clearing the shown output and switching off following new lines.
+  - **Routes:** a saved route's waypoint count and save time in the list, **Check** a saved route, upload a planned
+    route folder from this computer, and the menu / trip / navigation state with the last lines of `menu.log`.
+  - **Everywhere:** the command list (Ctrl+K), the list of keyboard shortcuts (?), a theme that follows the computer
+    (and `?theme=` / `?tab=` in the address), and the robot's Wi-Fi signal in the top bar (it is on **Status**).
+  - **Connection:** choosing another robot while connected (3.0 asks for **Disconnect** first), and pressing
+    **Connect** on a found address that did not answer.
+- Stages 7 and 8 as above.

@@ -173,6 +173,7 @@ const NOT_STARTED = [
   'only .py and .sh files',
   'cannot start:',
   'args must be',
+  'not started:',
   'not connected',
 ];
 
@@ -391,7 +392,9 @@ async function checkedMove(move: Move, panel: () => HTMLElement | null): Promise
   const r = await api().bridge(move.name, { confirmed: true });
   if (!r.ok) {
     return refuse(
-      `${move.confirmLabel} may not have started (${r.error}). Watch the robot; if it moves, press E-stop.`,
+      r.error.startsWith('not started:')
+        ? `${move.confirmLabel} ${r.error}`
+        : `${move.confirmLabel} may not have started (${r.error}). Watch the robot; if it moves, press E-stop.`,
     );
   }
   useStore.getState().note('warn', `You asked the robot to ${move.name}.`);
