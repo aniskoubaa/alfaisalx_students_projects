@@ -35,7 +35,7 @@ STUDIO_DIR = os.path.normpath(os.path.join(HERE, '..', '..', 'tools', 'studio'))
 AXE_JS = os.path.join(STUDIO_DIR, 'ui', 'node_modules', 'axe-core', 'axe.min.js')
 
 try:
-    from playwright.sync_api import sync_playwright, expect
+    from playwright.sync_api import Error as PlaywrightError, sync_playwright, expect
 except Exception as e:  # not installed: nothing to test
     print('SKIP end-to-end test: Playwright is not importable (%s)' % e)
     sys.exit(0)
@@ -396,11 +396,20 @@ def steps(page):
         page.goto('%s/v3/?token=%s#/robot' % (BASE, TOKEN))
         expect(page.get_by_role('heading', name='Robot', exact=True)).to_be_visible()
         check('the token is removed from the address bar', 'token=' not in page.url, page.url)
+        # After a reload the button can show for a moment before the page learns it is already connected, so
+        # click it only until the robot's name appears instead of waiting on a button that goes away.
+        robot = page.get_by_test_id('robot-name')
         connect = button('Connect')
-        if connect.count():
-            expect(connect).to_be_enabled()
-            connect.click()
-        expect(page.get_by_test_id('robot-name')).to_contain_text('(simulated)')
+        for _ in range(40):
+            if robot.count() and '(simulated)' in robot.inner_text():
+                break
+            try:
+                if connect.count() and connect.is_enabled():
+                    connect.click(timeout=1000)
+            except PlaywrightError:
+                pass
+            page.wait_for_timeout(500)
+        expect(robot).to_contain_text('(simulated)')
         expect(button('Disconnect')).to_be_visible()
         check('connected to the simulated robot', True)
         check('the wizard does not open again', page.url.endswith('#/robot'), page.url)
