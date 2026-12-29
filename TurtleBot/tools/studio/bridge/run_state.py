@@ -13,6 +13,7 @@ class Run:
         self.exit_sent = False
         self.code = None
         self.needle = os.path.basename(path)
+        self.gone = False               # no process of this run is left: stop looking
 
     def info(self, alive):
         return {"run_id": self.run_id, "name": self.name, "pid": self.pid, "alive": alive,

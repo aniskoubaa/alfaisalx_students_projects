@@ -321,6 +321,40 @@ def pid_alive(pid, needle, reader=read_cmdline, linux=None):
     return cmdline_matches(reader(pid), needle)
 
 
+def session_members(sid, run_id, root="/proc", linux=None):
+    """[(pid, program name)] of the live processes a Studio run started: same session, carrying the run's marker.
+    A shell script's `timeout` puts each step in its own process group, so the group alone misses them. The marker
+    keeps a reused pid from matching, and the daemon `ros2` leaves behind is not part of the program."""
+    if linux is None:
+        linux = sys.platform.startswith("linux")
+    if not linux:
+        return []
+    mark, out = b"STUDIO_RUN=" + str(run_id).encode(), []
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return []
+    for n in names:
+        if not n.isdigit():
+            continue
+        try:
+            with open(os.path.join(root, n, "stat"), "rb") as f:
+                fields = f.read().rsplit(b")", 1)[1].split()        # state ppid pgrp session ...
+            if fields[0] == b"Z" or int(fields[3]) != int(sid):
+                continue
+            with open(os.path.join(root, n, "environ"), "rb") as f:
+                if mark not in f.read().split(b"\0"):
+                    continue
+            with open(os.path.join(root, n, "cmdline"), "rb") as f:
+                argv = f.read().split(b"\0")
+        except (OSError, ValueError, IndexError):
+            continue
+        if any(b"ros2-daemon" in a or b"_ros2_daemon" in a for a in argv):
+            continue
+        out.append((int(n), os.path.basename(argv[0].decode("utf-8", "replace"))))
+    return out
+
+
 def collect_net(run=run_cmd, reader=read_text):
     """Network facts for the status event (called at most every 10 s, in a worker thread)."""
     info = {"wifi_mode": None, "ssid": None, "signal_dbm": None, "link_quality": None, "addresses": {},

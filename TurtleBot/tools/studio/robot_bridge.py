@@ -507,6 +507,40 @@ def pid_alive(pid, needle, reader=read_cmdline, linux=None):
     return cmdline_matches(reader(pid), needle)
 
 
+def session_members(sid, run_id, root="/proc", linux=None):
+    """[(pid, program name)] of the live processes a Studio run started: same session, carrying the run's marker.
+    A shell script's `timeout` puts each step in its own process group, so the group alone misses them. The marker
+    keeps a reused pid from matching, and the daemon `ros2` leaves behind is not part of the program."""
+    if linux is None:
+        linux = sys.platform.startswith("linux")
+    if not linux:
+        return []
+    mark, out = b"STUDIO_RUN=" + str(run_id).encode(), []
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return []
+    for n in names:
+        if not n.isdigit():
+            continue
+        try:
+            with open(os.path.join(root, n, "stat"), "rb") as f:
+                fields = f.read().rsplit(b")", 1)[1].split()        # state ppid pgrp session ...
+            if fields[0] == b"Z" or int(fields[3]) != int(sid):
+                continue
+            with open(os.path.join(root, n, "environ"), "rb") as f:
+                if mark not in f.read().split(b"\0"):
+                    continue
+            with open(os.path.join(root, n, "cmdline"), "rb") as f:
+                argv = f.read().split(b"\0")
+        except (OSError, ValueError, IndexError):
+            continue
+        if any(b"ros2-daemon" in a or b"_ros2_daemon" in a for a in argv):
+            continue
+        out.append((int(n), os.path.basename(argv[0].decode("utf-8", "replace"))))
+    return out
+
+
 def collect_net(run=run_cmd, reader=read_text):
     """Network facts for the status event (called at most every 10 s, in a worker thread)."""
     info = {"wifi_mode": None, "ssid": None, "signal_dbm": None, "link_quality": None, "addresses": {},
@@ -2424,6 +2458,7 @@ class Run:
         self.exit_sent = False
         self.code = None
         self.needle = os.path.basename(path)
+        self.gone = False               # no process of this run is left: stop looking
 
     def info(self, alive):
         return {"run_id": self.run_id, "name": self.name, "pid": self.pid, "alive": alive,
@@ -4697,7 +4732,7 @@ class ProgramsMixin:
         os.makedirs(self.logdir, exist_ok=True)
         name = os.path.basename(full)
         log_path = self._unique_log(name)
-        env = dict(os.environ, PYTHONUNBUFFERED="1")
+        env = dict(os.environ, PYTHONUNBUFFERED="1", STUDIO_RUN=os.path.basename(log_path)[:-4])
         # Studio asked the person to confirm this moving program (a `confirmed` motion run is the only way to get here
         # with motion set), so tell the program: the one-program-per-shape wrappers then skip their terminal "area clear?"
         # question, which cannot be answered here (stdin is closed). Never inherited: removed first, set only now.
@@ -4759,10 +4794,18 @@ class ProgramsMixin:
             except (OSError, ValueError, KeyError, TypeError):
                 continue
 
+    def members(self, r):
+        return [] if r.gone else session_members(r.pid, r.run_id)
+
     def run_alive(self, r):
-        if r.proc is not None:
-            return r.proc.poll() is None
-        return pid_alive(r.pid, r.needle)
+        """The program or anything it started is still running: a script's last step can outlive the script."""
+        if (r.proc.poll() is None) if r.proc is not None else pid_alive(r.pid, r.needle):
+            return True
+        if self.members(r):
+            return True
+        if os.name == "posix":
+            r.gone = True
+        return False
 
     def h_runs(self, c):
         self.rediscover()
@@ -4773,6 +4816,14 @@ class ProgramsMixin:
         try:
             if os.name == "posix":
                 s = getattr(signal, sig)
+                found = self.members(r)
+                for pid, _ in found:
+                    try:
+                        os.kill(pid, s)
+                    except OSError:
+                        pass
+                if found:
+                    return
                 try:
                     pg = os.getpgid(r.pid)
                 except OSError:
@@ -4795,6 +4846,8 @@ class ProgramsMixin:
         """SIGINT to the process group, wait 3 s, SIGTERM, wait 2 s, SIGKILL."""
         if not self.run_alive(r):
             return "already_exited"
+        if self._stop_script(r, waits[0]):
+            return "SIGINT"
         for sig, wait in zip(("SIGINT", "SIGTERM", "SIGKILL"), waits):
             self._signal_run(r, sig)
             end = time.monotonic() + wait
@@ -4803,6 +4856,34 @@ class ProgramsMixin:
                     return sig
                 time.sleep(0.05)
         return "SIGKILL" if not self.run_alive(r) else "SIGKILL_failed"
+
+    def _stop_script(self, r, wait):
+        """A shell would go on to its next step when the current one is interrupted (and the robot would move again),
+        so hold its shells still, stop everything they started, then end them. True when nothing is left."""
+        shells = [pid for pid, name in self.members(r) if name in ("bash", "sh", "dash")]
+        if not shells:
+            return False
+
+        def tell(pids, sig):
+            for pid in pids:
+                try:
+                    os.kill(pid, sig)
+                except OSError:
+                    pass
+        tell(shells, signal.SIGSTOP)
+        steps = [pid for pid, name in self.members(r) if name not in ("bash", "sh", "dash", "tee")]
+        tell(steps, signal.SIGINT)
+        end = time.monotonic() + wait
+        while time.monotonic() < end and any(pid in steps for pid, _ in self.members(r)):
+            time.sleep(0.05)
+        tell(shells, signal.SIGTERM)    # waiting for it when the shell continues: it ends, or runs its own stop trap
+        tell(shells, signal.SIGCONT)
+        end = time.monotonic() + 1.0
+        while time.monotonic() < end:
+            if not self.run_alive(r):
+                return True
+            time.sleep(0.05)
+        return False
 
     def stop_many(self, runs):
         how, threads = {}, []

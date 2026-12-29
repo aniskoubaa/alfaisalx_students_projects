@@ -433,6 +433,48 @@ else:
 r = b.send('stop', run_id='nope')
 check('stop: unknown run id -> ok false', r and r['ok'] is False)
 
+# which processes belong to a run: a made-up /proc
+proc_root = tempfile.mkdtemp()
+
+
+def fake_proc(pid, session, env, argv, state=b'S'):
+    d = os.path.join(proc_root, str(pid))
+    os.makedirs(d)
+    for name, data in (('stat', b'%d (x y) %s 1 %d %d 0' % (pid, state, pid, session)),
+                       ('environ', env), ('cmdline', b'\0'.join(argv) + b'\0')):
+        with open(os.path.join(d, name), 'wb') as f:
+            f.write(data)
+
+
+mine = b'A=1\0STUDIO_RUN=r1\0'
+fake_proc(10, 10, mine, [b'/usr/bin/bash', b'x.sh'])
+fake_proc(11, 10, mine, [b'timeout', b'60', b'ros2'])                     # its own process group, same session
+fake_proc(12, 10, b'STUDIO_RUN=r10\0', [b'sleep'])                       # another run's marker
+fake_proc(13, 99, mine, [b'sleep'])                                       # left the session
+fake_proc(14, 10, mine, [b'python3', b'-c', b'x', b'--name', b'ros2-daemon'])
+fake_proc(15, 10, mine, [b'sleep'], state=b'Z')
+got = sorted(rb.session_members(10, 'r1', root=proc_root, linux=True))
+check('run members: the script and its steps, not another run, the ros2 daemon or a zombie',
+      got == [(10, 'bash'), (11, 'timeout')], str(got))
+
+# Stop must end what a script's `timeout` started and must not let the script go on to its next step
+if sys.platform.startswith('linux'):
+    code_dir = os.path.join(b.home, 'robot_code')
+    with open(os.path.join(code_dir, 'steps.sh'), 'w', newline='\n') as f:
+        f.write('echo moving\ntimeout 30 sleep 30\ntouch next_step\necho next\ntimeout 30 sleep 30\n')
+    r = b.send('run', path='steps.sh')
+    xid = r['run_id']
+    b.wait_ev(lambda e: e.get('ev') == 'run_output' and e.get('run_id') == xid)
+    time.sleep(0.5)
+    before = rb.session_members(r['pid'], xid)
+    st = b.send('stop', run_id=xid, timeout=30)
+    time.sleep(0.5)
+    check('stop: a script step in its own process group is stopped too',
+          any(n == 'sleep' for _, n in before) and rb.session_members(r['pid'], xid) == [], str((before, st)))
+    check('stop: the script does not start its next step', not os.path.exists(os.path.join(code_dir, 'next_step')))
+else:
+    skip('stop a script with its own-group steps', 'Linux only (/proc and process groups)')
+
 # estop
 r = b.send('run', path='sleeper.py')
 eid = r['run_id']
