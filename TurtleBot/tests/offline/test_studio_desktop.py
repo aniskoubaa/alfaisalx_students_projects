@@ -433,7 +433,7 @@ for line in sys.stdin:
             threading.Thread(target=status_loop, args=(c.get("period", 1.0) / 4,), daemon=True).start()
     elif cmd == "estop":
         ESTOP[0] = True
-        r["steps"] = {"stop_file": "ok", "fake": True}
+        r["steps"] = {"stop_file": "ok", "fake": True, "e_stop_service": {"success": True}}
     elif cmd == "run":
         r["echo"] = c
     elif cmd == "ls":

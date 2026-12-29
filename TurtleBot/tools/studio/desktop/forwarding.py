@@ -42,6 +42,8 @@ class ForwardingMixin:
         name = cmd.get('cmd')
         if not isinstance(name, str) or not name:
             return {'ok': False, 'error': 'missing cmd'}
+        if name == 'estop':     # always the checked path, with the ssh fallback
+            return self.estop()
         reasons = None
         if name == 'run':
             reasons = self.motion_for_run(cmd)
@@ -126,7 +128,10 @@ class ForwardingMixin:
         try:
             r = self.bridge.request({'cmd': 'estop'}, 8)
             out['bridge'] = r
-            out['ok'] = bool(r.get('ok'))
+            # "ok" only says that the bridge answered: a stop is real when the motors' e-stop step succeeded
+            steps = r.get('steps')
+            service = steps.get('e_stop_service') if isinstance(steps, dict) else None
+            out['ok'] = bool(r.get('ok')) and isinstance(service, dict) and service.get('success') is True
         except BridgeError as e:
             out['bridge'] = {'ok': False, 'error': str(e)}
         if not out['ok']:
@@ -147,7 +152,7 @@ class ForwardingMixin:
         if not host or not ssh or not valid_host(host):
             return {'ok': False, 'error': 'no known robot address or no ssh'}
         # The Create 3 can answer success=False although it stopped (bridge/estop_commands.py), so then ask the wheels.
-        cmd = ("touch ~/STOP; pkill -INT -f '%s'; source /etc/turtlebot4/setup.bash >/dev/null 2>&1; "
+        cmd = ("touch ~/STOP; pkill -INT -f '%s'; pkill -INT -f '[d]elivery_mission[.]py'; source /etc/turtlebot4/setup.bash >/dev/null 2>&1; "
                "out=$(timeout 5 ros2 service call /e_stop irobot_create_msgs/srv/EStop '{e_stop_on: true}'); echo \"$out\"; "
                "case $out in *success=True*) ;; *) timeout 4 ros2 topic echo --once /wheel_status "
                "irobot_create_msgs/msg/WheelStatus ;; esac" % MOTION_PKILL_REGEX)

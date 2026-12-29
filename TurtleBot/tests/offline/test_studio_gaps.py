@@ -895,6 +895,31 @@ check('e-stop sends one SIGINT to the running trip mission', kills == [(4242, rb
 check('e-stop cancels the navigation goals', len(navs) == 1 and res['steps'].get('nav_goals', {}).get('ok') is True, str(navs))
 check('release works once the mission has ended', br.h_estop_release({})['all_ok'] is True)
 
+# the desktop: a bridge that answers is not a robot that stopped
+class AnswerBridge:
+    def __init__(self, success):
+        self.success = success
+
+    def request(self, msg, timeout):
+        return {'ok': True, 'steps': {'e_stop_service': {'success': self.success}}, 'all_ok': self.success}
+
+
+def desktop_estop(success, fallback_ok):
+    calls = []
+    app = type('S', (st.ForwardingMixin,), {'log': lambda self, *a: None, '_estop_fallback':
+                                              lambda self: calls.append(1) or {'ok': fallback_ok}})()
+    app.bridge = AnswerBridge(success)
+    return app.estop(), calls
+
+
+res, calls = desktop_estop(False, False)
+check('desktop e-stop: a failed /e_stop step runs the ssh fallback and is not ok', res['ok'] is False and calls == [1]
+      and res.get('error'), str(res))
+res, calls = desktop_estop(False, True)
+check('desktop e-stop: ok again when the ssh fallback stops the robot', res['ok'] is True and calls == [1], str(res))
+res, calls = desktop_estop(True, False)
+check('desktop e-stop: a confirmed stop needs no fallback', res['ok'] is True and calls == [], str(res))
+
 shutil.rmtree(OUT, ignore_errors=True)
 print('\n%s' % ('ALL PASSED' if not fails else '%d FAILED' % fails))
 sys.exit(fails)
