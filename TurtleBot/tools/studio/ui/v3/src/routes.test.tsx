@@ -160,7 +160,10 @@ describe('maps and routes', { timeout: 40_000 }, () => {
   it('says so when there is no saved map, with the way to make one', async () => {
     await open({ maps: [] });
     expect(await screen.findByText('There are no saved maps yet.')).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: 'Open Maps' }).length).toBeGreaterThan(0);
+    expect(screen.getByRole('link', { name: 'Build a map' })).toHaveAttribute(
+      'href',
+      '#/maps/build',
+    );
   });
 
   it('plans what was drawn, rehearses it and saves it after a confirmation', async () => {

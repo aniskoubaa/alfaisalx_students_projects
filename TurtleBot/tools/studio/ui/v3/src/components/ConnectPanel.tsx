@@ -1,6 +1,5 @@
 import { CircleCheck, CircleDashed, CircleHelp, CircleX, LoaderCircle } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { STEP_WORDS, connectionReport } from '../logic/connection';
 import type { StepState } from '../logic/connection';
@@ -14,6 +13,7 @@ import {
   setupKeyLogin,
   stopReconnecting,
 } from '../state/actions';
+import { usePrefs } from '../state/prefs';
 import { retryEventStream } from '../state/runtime';
 import { useStore } from '../state/store';
 
@@ -28,7 +28,8 @@ const ICONS: Record<StepState, LucideIcon> = {
 export function ConnectPanel() {
   const s = useStore();
   const now = useNow(500);
-  const [host, setHost] = useState('');
+  const host = usePrefs((p) => p.hostBox);
+  const setHost = (hostBox: string) => usePrefs.setState({ hostBox });
   const report = connectionReport({ ...s, live: isLive(s, now) });
   const studio = s.sse.state === 'open' && !s.refused;
   const state = studio ? s.conn?.state : undefined;

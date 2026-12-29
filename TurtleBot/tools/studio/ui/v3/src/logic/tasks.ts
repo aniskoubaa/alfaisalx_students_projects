@@ -29,19 +29,13 @@ export const TASKS: readonly Task[] = [
     id: 'drive',
     label: 'Drive',
     blurb: 'Joystick and keyboard driving.',
-    links: [
-      { route: '/live', label: 'Open Drive' },
-      { route: '/charts', label: 'Charts' },
-    ],
+    links: [{ route: '/live', label: 'Open Drive' }],
   },
   {
     id: 'maps',
     label: 'Maps and routes',
     blurb: 'Build and save maps, and manage delivery routes.',
-    links: [
-      { route: '/maps', label: 'Open Maps' },
-      { route: '/routes', label: 'Open Routes' },
-    ],
+    links: [{ route: '/routes', label: 'Open Routes' }],
   },
   {
     id: 'learn',
@@ -62,14 +56,7 @@ export const TASKS: readonly Task[] = [
     id: 'robot',
     label: 'Robot',
     blurb: 'Connection, setup and checks.',
-    links: [
-      { route: '/overview', label: 'Setup and Home' },
-      { route: '/tools', label: 'Settings and help' },
-      { route: '/wifi', label: 'Wi-Fi' },
-      { route: '/logs', label: 'Logs' },
-      { route: '/topics', label: 'Topics' },
-      { route: '/charts', label: 'Charts' },
-    ],
+    links: [{ route: '/overview', label: 'Setup and Home' }],
   },
 ];
 
@@ -77,6 +64,10 @@ export const DEFAULT_TASK: TaskId = 'robot';
 
 /** The screens inside a task, shown as tabs. The first one is at the task's own address. */
 export const VIEWS: Partial<Record<TaskId, readonly { id: string; label: string }[]>> = {
+  maps: [
+    { id: '', label: 'Routes' },
+    { id: 'build', label: 'Build and save maps' },
+  ],
   code: [
     { id: '', label: 'Programs' },
     { id: 'edit', label: 'Code' },
@@ -85,6 +76,12 @@ export const VIEWS: Partial<Record<TaskId, readonly { id: string; label: string 
   robot: [
     { id: '', label: 'Connection' },
     { id: 'menu', label: 'Robot menu' },
+    { id: 'wifi', label: 'Wi-Fi' },
+    { id: 'logs', label: 'Logs' },
+    { id: 'settings', label: 'Settings' },
+    { id: 'help', label: 'Help and tools' },
+    { id: 'topics', label: 'Topics' },
+    { id: 'charts', label: 'Charts' },
   ],
 };
 

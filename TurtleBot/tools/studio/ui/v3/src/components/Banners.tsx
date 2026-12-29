@@ -1,10 +1,13 @@
 import { Info, OctagonAlert, TriangleAlert, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { BAD_TOKEN } from '../../../src/api';
+import { isUpdatePage } from '../../../src/lib/update';
 import { stopView } from '../logic/robot';
 import type { StopView } from '../logic/robot';
 import { useNow } from '../logic/useNow';
 import { releaseEstop, stopReconnecting } from '../state/actions';
+import { usePrefs } from '../state/prefs';
+import { dismissUpdate, useSettings } from '../state/settings';
 import { retryEventStream } from '../state/runtime';
 import { useStore } from '../state/store';
 import { dismissStopAlert, useTripStore } from '../state/trip';
@@ -55,6 +58,9 @@ export function Banners() {
   const s = useStore();
   const stopAlert = useTripStore((t) => t.stopAlert);
   const now = useNow(500);
+  const update = useSettings((u) => u.update);
+  const dismissed = usePrefs((p) => p.settings.update_dismissed);
+  const newer = update?.latest && update.newer !== false && dismissed !== update.latest;
   const stop = stopView(s, now);
   const retryIn = s.sse.retryAt ? secondsTo(s.sse.retryAt, now) : 0;
   const nextIn = secondsTo(s.reconnectAt, now);
@@ -134,6 +140,27 @@ export function Banners() {
         >
           <strong>Connection lost.</strong> Reconnecting (attempt {s.conn.attempt ?? 1},{' '}
           {nextIn ? `next in ${nextIn} s` : 'trying now'}).
+        </Banner>
+      ) : null}
+      {newer && update ? (
+        <Banner
+          tone="info"
+          role="status"
+          icon={<Info size={18} />}
+          actions={
+            <>
+              {isUpdatePage(update.page) ? (
+                <a className="btn" href={update.page} target="_blank" rel="noopener noreferrer">
+                  How to update
+                </a>
+              ) : null}
+              <button type="button" className="btn" onClick={() => void dismissUpdate()}>
+                Dismiss
+              </button>
+            </>
+          }
+        >
+          <strong>A new version of Studio is out:</strong> {update.latest}.
         </Banner>
       ) : null}
       {s.notice ? (

@@ -52,8 +52,8 @@ export function App({ runtime = true }: { runtime?: boolean }) {
           <div className="workspace">
             <Rail current={task} />
             {/* Code, files and the menu need more room than the other screens. */}
-            <main className={view ? 'wide' : undefined}>
-              <MapStage task={task} />
+            <main className={view && task !== 'maps' ? 'wide' : undefined}>
+              <MapStage task={task} view={view} />
               <TaskPanel task={task} view={view} />
             </main>
             <Timeline />

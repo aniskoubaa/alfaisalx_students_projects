@@ -52,10 +52,12 @@ function MapStep({ connected }: { connected: boolean }) {
       ) : maps.length === 0 ? (
         <>
           <p>
-            <strong>There are no saved maps yet.</strong> Make one in the current interface: start
-            mapping, drive around, then save the map.
+            <strong>There are no saved maps yet.</strong> Start mapping, drive around, then save the
+            map.
           </p>
-          <OldLinks task={task()} primary />
+          <a className="btn primary" href="#/maps/build">
+            Build a map
+          </a>
         </>
       ) : (
         <ul className="pick" aria-label="Saved maps">
@@ -193,7 +195,7 @@ export function RoutesPanel() {
       {step === 'plan' ? <PlanStep connected={connected} /> : null}
 
       <RouteList connected={connected} />
-      <h3>Maps in the current interface</h3>
+      <h3>Routes in the current interface</h3>
       <OldLinks task={task()} primary={false} />
     </>
   );

@@ -4,8 +4,9 @@ import { MapView } from './MapView';
 import { useRouteMap } from './routeOverlays';
 import { useTripMap } from './tripOverlays';
 
-export function MapStage({ task }: { task: TaskId }) {
-  const routeMap = useRouteMap(task === 'maps');
+export function MapStage({ task, view }: { task: TaskId; view: string }) {
+  // Building a map shows the live one, not the saved map a route is drawn on.
+  const routeMap = useRouteMap(task === 'maps' && view === '');
   const tripMap = useTripMap(task === 'deliver');
   return <MapView {...(task === 'deliver' ? tripMap : routeMap)} />;
 }

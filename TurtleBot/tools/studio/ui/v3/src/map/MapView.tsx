@@ -67,6 +67,8 @@ export function MapView({ overlays, picture: given }: MapViewProps) {
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const moved = useRef(0);
 
+  const [follow, setFollow] = useState(false);
+
   const placed = liveMap.poseSource === 'slam';
   const showRobot = !saved && liveMap.pose && (!picture || placed);
 
@@ -77,7 +79,9 @@ export function MapView({ overlays, picture: given }: MapViewProps) {
         cy: (!saved && liveMap.pose?.y) || 0,
         scale: DEFAULT_SCALE,
       };
-  const view: View = { ...(camera ?? auto), ...size };
+  const base = camera ?? auto;
+  const robot = follow && showRobot ? liveMap.pose : null;
+  const view: View = { ...base, ...(robot ? { cx: robot.x, cy: robot.y } : null), ...size };
   const viewRef = useRef(view);
   useEffect(() => {
     viewRef.current = view;
@@ -154,7 +158,15 @@ export function MapView({ overlays, picture: given }: MapViewProps) {
 
   const zoom = (factor: number) =>
     setCamera(zoomAt(viewRef.current, factor, size.width / 2, size.height / 2));
-  const pan = (dx: number, dy: number) => setCamera(panBy(viewRef.current, dx, dy));
+  const pan = (dx: number, dy: number) => {
+    setFollow(false);
+    setCamera(panBy(viewRef.current, dx, dy));
+  };
+
+  const fit = () => {
+    setFollow(false);
+    setCamera(null);
+  };
 
   const at = (e: PointerEvent) => ({ x: e.clientX, y: e.clientY });
   const down = (e: PointerEvent<HTMLCanvasElement>) => {
@@ -204,7 +216,7 @@ export function MapView({ overlays, picture: given }: MapViewProps) {
     const step = 40;
     if (e.key === '+' || e.key === '=') zoom(1.25);
     else if (e.key === '-' || e.key === '_') zoom(0.8);
-    else if (e.key === '0') setCamera(null);
+    else if (e.key === '0') fit();
     else if (e.key === 'ArrowLeft') pan(step, 0);
     else if (e.key === 'ArrowRight') pan(-step, 0);
     else if (e.key === 'ArrowUp') pan(0, step);
@@ -249,10 +261,20 @@ export function MapView({ overlays, picture: given }: MapViewProps) {
         >
           <ZoomIn size={18} aria-hidden="true" />
         </button>
-        <button type="button" className="btn" onClick={() => setCamera(null)}>
+        <button type="button" className="btn" onClick={fit}>
           <Maximize size={16} aria-hidden="true" />
           Fit
         </button>
+        {showRobot ? (
+          <button
+            type="button"
+            className="btn"
+            aria-pressed={follow}
+            onClick={() => setFollow(!follow)}
+          >
+            Follow robot
+          </button>
+        ) : null}
       </div>
       <div
         ref={box}

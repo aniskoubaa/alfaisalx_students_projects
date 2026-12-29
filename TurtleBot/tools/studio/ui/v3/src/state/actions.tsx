@@ -2,7 +2,7 @@
 import { api } from '../../../src/api';
 import { EstopSteps } from '../components/EstopSteps';
 import { cancelPendingConfirms, confirm, inform } from './dialogs';
-import { applySettings } from './prefs';
+import { applyAnswer } from './prefs';
 import { useRuns } from './runs';
 import { useStore } from './store';
 import { useTripStore } from './trip';
@@ -152,7 +152,7 @@ export async function setupKeyLogin(): Promise<void> {
 export async function loadSettings(): Promise<void> {
   const r = await api().settings();
   if (!r.ok) return;
-  applySettings(r.settings);
+  applyAnswer(r);
   const { hotspot_ssid: ssid, hotspot_addr: addr } = r.settings;
   if (ssid && addr) set({ hotspot: { ssid, addr } });
 }

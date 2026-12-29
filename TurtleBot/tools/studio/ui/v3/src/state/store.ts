@@ -9,6 +9,7 @@ import type {
   StatusEvent,
   StudioEvent,
 } from '../../../src/api';
+import { mergeAlerts } from '../../../src/screens/events/alerts';
 import type { StopRequest } from '../logic/robot';
 import { alertEntry, eventSentences, mergeEntries } from '../logic/timeline';
 import type { Entry, EntryTone } from '../logic/timeline';
@@ -42,6 +43,10 @@ export interface State {
   requestError: string | null;
   notice: { tone: EntryTone; text: string } | null;
   entries: Entry[];
+  /** What Studio itself has logged, newest last. */
+  applog: Array<{ at: number; level: string; text: string }>;
+  /** The alerts Studio raised, oldest first. */
+  alerts: Alert[];
 }
 
 export interface Actions {
@@ -73,6 +78,8 @@ export const initialState = (): State => ({
   requestError: null,
   notice: null,
   entries: [],
+  applog: [],
+  alerts: [],
 });
 
 let seq = 0;
@@ -128,7 +135,16 @@ export function reduce(s: State, ev: StudioEvent, now: number): Partial<State> {
     case 'deep_progress':
       return { search: { done: ev.done, total: ev.total } };
     case 'alert':
-      return { entries: mergeEntries(s.entries, [alertEntry(ev)]) };
+      return {
+        entries: mergeEntries(s.entries, [alertEntry(ev)]),
+        alerts: mergeAlerts(s.alerts, [ev]),
+      };
+    case 'log':
+      return {
+        applog: s.applog
+          .concat({ at: now, level: ev.level ?? 'info', text: ev.text ?? '' })
+          .slice(-300),
+      };
     case 'quit':
       return { stopped: true };
     default:
@@ -142,14 +158,19 @@ export const useStore = create<State & Actions>()((set, get) => ({
   setSse: (sse, now = Date.now()) => {
     const was = get().sse.state;
     set({ sse });
-    if (sse.state === 'open' && was !== 'open') set({ skipStatus: true, refused: false });
+    if (sse.state === 'open' && was !== 'open')
+      set({ skipStatus: true, refused: false, applog: [] });
     if (sse.state === 'down') {
       set({ conn: null, status: null, statusAt: 0 });
       if (sse.attempt === 1)
         get().note('bad', 'Lost the link between this window and Studio.', now);
     }
   },
-  addAlerts: (list) => set({ entries: mergeEntries(get().entries, list.map(alertEntry)) }),
+  addAlerts: (list) =>
+    set({
+      entries: mergeEntries(get().entries, list.map(alertEntry)),
+      alerts: mergeAlerts(get().alerts, list),
+    }),
   note: (tone, text, now = Date.now()) =>
     set({ entries: mergeEntries(get().entries, [{ key: `ui:${++seq}`, at: now, tone, text }]) }),
   notify: (tone, text) => {

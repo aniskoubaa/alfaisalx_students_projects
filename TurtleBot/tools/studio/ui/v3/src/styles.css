@@ -16,6 +16,9 @@
   --ok: #62c97f;
   --lidar: #f0b429;
   --map-bg: #3b424a;
+  --signal: var(--accent);
+  --green: var(--ok);
+  --amber: var(--warn);
 }
 :root[data-theme='light'] {
   color-scheme: light;
@@ -1100,4 +1103,119 @@ code {
 .folders .row input {
   flex: 1;
   min-width: 0;
+}
+
+/* ---------- maps ---------- */
+.saved-maps {
+  display: grid;
+  gap: 10px;
+}
+.saved-maps li {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.map-preview {
+  max-width: 100%;
+  border: 1px solid var(--line);
+  image-rendering: pixelated;
+}
+.map-bar [aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+dl.rows > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+dl.rows dt {
+  color: var(--muted);
+}
+dl.rows dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- robot journal ---------- */
+.logbox {
+  height: 45vh;
+  min-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font:
+    12px/22px 'IBM Plex Mono',
+    ui-monospace,
+    Consolas,
+    monospace;
+}
+.logline {
+  display: flex;
+  gap: 8px;
+  width: max-content;
+  padding: 0 8px;
+  white-space: pre;
+}
+.logline-n,
+.logline-mark {
+  color: var(--muted);
+}
+.logline-mark {
+  width: 5ch;
+}
+.logline-error .logline-mark,
+.logline-error .logline-text {
+  color: var(--danger);
+  font-weight: 600;
+}
+.logline-warn .logline-mark {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+/* ---------- charts ---------- */
+.chart {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.chart-host {
+  width: 100%;
+  min-width: 0;
+}
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.chart-swatch {
+  display: inline-block;
+  width: 14px;
+  margin-right: 4px;
+  border-top: 3px solid var(--sw);
+  vertical-align: middle;
+}
+.chart-swatch.is-dashed {
+  border-top-style: dashed;
+}
+.chart-tip {
+  position: absolute;
+  z-index: 5;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  pointer-events: none;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.chart-tip-row {
+  display: flex;
+  gap: 6px;
+}
+[aria-pressed='true'].btn {
+  border-color: var(--accent);
+  box-shadow: inset 0 -3px 0 var(--accent);
 }

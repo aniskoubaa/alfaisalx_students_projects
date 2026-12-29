@@ -24,6 +24,8 @@ match their source ([ADR-0008](adr/0008-small-source-modules-joined-into-single-
 | The 3.0 Drive screen | `ui/v3/src/components/drive/`, `ui/v3/src/state/drive.tsx` (arming, the send loop, every stop); the speed rules are `ui/src/features/teleop/controller.ts`; the robot side is `bridge/teleop_commands.py` |
 | The 3.0 Programs and code and Learn screens | `ui/v3/src/components/programs/`, `ui/v3/src/components/LearnPanel.tsx`, `ui/v3/src/state/programs.tsx` (the checks before a run), `ui/v3/src/logic/` (`programs.ts`, `runResult.ts` with `runErrors.json`, `lessons.ts`) |
 | The 3.0 Code and Files screens | `ui/v3/src/components/code/`, `ui/v3/src/state/editor.tsx` (open, save, new, run), `ui/v3/src/state/sync.tsx` (copying); the editor itself is `ui/src/components/CodeEditor.tsx` |
+| The 3.0 Build and save maps screen | `ui/v3/src/components/maps/`, `ui/v3/src/state/mapping.tsx`; the calls and rules are `ui/src/features/mapping/` (`api.ts`, `model.ts`) |
+| The 3.0 Wi-Fi, Logs, Settings, Help, Topics and Charts screens | `ui/v3/src/components/robot/`, `ui/v3/src/state/` (`wifi.tsx`, `settings.tsx`, `topics.ts`, `charts.ts`); the pure parts are imported from `ui/src/` |
 | The 3.0 Robot menu screen | `ui/v3/src/components/menu/`, `ui/v3/src/state/menu.tsx`; the rules of the file are `ui/src/features/menu/model.ts` |
 | Which tabs a 3.0 task has, and asking before unsaved work is left | `ui/v3/src/logic/tasks.ts` (`VIEWS`), `ui/v3/src/components/LeaveGuard.ts` |
 | Which programs count as moving, and their example arguments | `programs.json` (the catalog) |

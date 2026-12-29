@@ -175,3 +175,19 @@ Choices made while building stage 6b (code, files and the robot menu):
 | Unsaved changes | Leaving the Code or Robot menu screen asks, and so does closing the window; the text is kept either way | Asked for; nothing is lost by moving around |
 | After a new connection | A file with no changes is read again. Unsaved text and menu changes are kept and marked; the robot's menu is read again beside them | Nothing from before is shown as current |
 | New program and menu entry | Forms in the panel, not dialogs | A dialog is only used for a yes or no |
+
+Choices made while building stage 6c (maps, Wi-Fi, logs, settings, help, topics and charts):
+
+| Point | Choice | Why |
+|---|---|---|
+| Addresses | `#/maps/build` for building maps; `#/robot/wifi`, `/logs`, `/settings`, `/help`, `/topics`, `/charts` as tabs | One place for each job; the rail stays as it was |
+| Map while building | The live map, with **Follow robot**; drawing a route keeps showing the saved map | They are different maps |
+| Driving while mapping | The Drive panel itself, under the mapping buttons | One way to drive, with the same checks |
+| Mapping changes state | Driving ends and cannot be armed while the robot starts, saves or stops mapping, on the Drive screen too | New robot processes can stall the base |
+| A save with no answer | The state is read again; a map counts as saved only when the robot reports it | Never shown as done when not known |
+| Mapping state after a new connection | Unknown, and the buttons are off, until the robot answers | Nothing from before is shown as current |
+| Names | Typed in the panel, not in a dialog | A dialog is only used for a yes or no |
+| Joining the hotspot | Asks first (the current interface does not) | It can cut the connection to the robot |
+| Adding a network | Progress in the panel; after the next connection the stored result is asked for once, with a message on any screen | The connection usually drops during the change |
+| Settings | Only the changed values are sent; unsaved edits are kept and leaving asks | Another screen's setting is never overwritten |
+| Values under a chart | Shown as current only from this connection's status reports; the plotted history stays | An old value must not read as now |

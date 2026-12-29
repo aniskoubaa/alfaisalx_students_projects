@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react';
 import { TASKS, VIEWS, viewHref } from '../logic/tasks';
 import type { Task, TaskId } from '../logic/tasks';
 import { CodePanel } from './code/CodePanel';
@@ -6,10 +7,21 @@ import { ConnectPanel } from './ConnectPanel';
 import { DeliverPanel } from './deliver/DeliverPanel';
 import { DrivePanel } from './drive/DrivePanel';
 import { LearnPanel } from './LearnPanel';
+import { MapsPanel } from './maps/MapsPanel';
 import { MenuPanel } from './menu/MenuPanel';
 import { OldLinks } from './OldLinks';
 import { ProgramsPanel } from './programs/ProgramsPanel';
+import { HelpPanel } from './robot/HelpPanel';
+import { LogsPanel } from './robot/LogsPanel';
+import { SettingsPanel } from './robot/SettingsPanel';
+import { TopicsPanel } from './robot/TopicsPanel';
+import { WifiPanel } from './robot/WifiPanel';
 import { RoutesPanel } from './routes/RoutesPanel';
+
+// Loaded when first opened: the chart library is only needed there.
+const ChartsPanel = lazy(() =>
+  import('./robot/ChartsPanel').then((m) => ({ default: m.ChartsPanel })),
+);
 
 function Tabs({ task, view }: { task: Task; view: string }) {
   const views = VIEWS[task.id];
@@ -56,7 +68,7 @@ function Body({ task, view }: { task: Task; view: string }) {
         </>
       );
     case 'maps':
-      return <RoutesPanel />;
+      return view === 'build' ? <MapsPanel /> : <RoutesPanel />;
     case 'learn':
       return (
         <>
@@ -77,13 +89,29 @@ function Body({ task, view }: { task: Task; view: string }) {
         <>
           <DrivePanel />
           <h3>In the current interface</h3>
-          <p className="muted">Readouts and charts of the robot.</p>
+          <p className="muted">
+            Readouts of the robot. Charts are under <a href="#/robot/charts">Robot, Charts</a>.
+          </p>
           <OldLinks task={task} primary={false} />
         </>
       );
     default:
       return view === 'menu' ? (
         <MenuPanel />
+      ) : view === 'wifi' ? (
+        <WifiPanel />
+      ) : view === 'logs' ? (
+        <LogsPanel />
+      ) : view === 'settings' ? (
+        <SettingsPanel />
+      ) : view === 'help' ? (
+        <HelpPanel />
+      ) : view === 'topics' ? (
+        <TopicsPanel />
+      ) : view === 'charts' ? (
+        <Suspense fallback={<p className="muted">Loading the charts.</p>}>
+          <ChartsPanel />
+        </Suspense>
       ) : (
         <>
           <ConnectPanel />

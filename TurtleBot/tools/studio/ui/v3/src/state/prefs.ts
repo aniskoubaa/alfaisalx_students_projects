@@ -1,7 +1,9 @@
 /** Studio's settings that decide what may run, and the program list that ships with Studio. */
 import { create } from 'zustand';
 import { api } from '../../../src/api';
-import type { CatalogEntry, CatalogTemplate, Settings } from '../../../src/api';
+import type { CatalogEntry, CatalogTemplate, Settings, SettingsAnswer } from '../../../src/api';
+import { defaultFor } from '../../../src/lib/settingsForm';
+import type { TextKey } from '../../../src/lib/settingsForm';
 import { useStore } from './store';
 
 interface State {
@@ -11,6 +13,13 @@ interface State {
   /** The folder on this computer for copying files, or ''. */
   localDir: string;
   motionFiles: string[];
+  /** Everything Studio has saved, and what an empty value means. */
+  settings: Settings;
+  defaults: Record<string, string>;
+  trusted: NonNullable<SettingsAnswer['trusted']>;
+  labKey: string | null;
+  /** What is typed in the robot address box. */
+  hostBox: string;
   catalog: Record<string, CatalogEntry> | null;
   templates: CatalogTemplate[];
 }
@@ -20,6 +29,11 @@ const initial = (): State => ({
   remoteDir: '',
   localDir: '',
   motionFiles: [],
+  settings: {},
+  defaults: {},
+  trusted: [],
+  labKey: null,
+  hostBox: '',
   catalog: null,
   templates: [],
 });
@@ -28,8 +42,28 @@ export const usePrefs = create<State>()(initial);
 
 export const resetPrefs = (): void => usePrefs.setState(initial());
 
+/** A robot name or address from the settings, else Studio's default. */
+export function nameOf(
+  s: Pick<State, 'settings' | 'defaults'>,
+  key: TextKey | 'robot_user',
+): string {
+  const v = s.settings[key];
+  return typeof v === 'string' && v ? v : defaultFor(s.defaults, key);
+}
+
+/** The rest of a settings answer: defaults and trusted robots. */
+export function applyAnswer(a: SettingsAnswer): void {
+  applySettings(a.settings);
+  usePrefs.setState((s) => ({
+    defaults: a.defaults ?? s.defaults,
+    trusted: a.trusted ?? s.trusted,
+    labKey: a.lab_host_key === undefined ? s.labKey : a.lab_host_key,
+  }));
+}
+
 export function applySettings(s: Settings): void {
   usePrefs.setState({
+    settings: s,
     beginner: s.beginner === true,
     remoteDir: s.remote_dir || '',
     localDir: s.local_dir || '',

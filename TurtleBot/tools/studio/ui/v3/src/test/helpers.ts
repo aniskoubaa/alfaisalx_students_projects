@@ -3,14 +3,19 @@ import { useMap } from '../map/store';
 import { useDialogs } from '../state/dialogs';
 import { resetDrive } from '../state/drive';
 import { resetEditor } from '../state/editor';
+import { resetMappingStore } from '../state/mapping';
 import { resetMenu } from '../state/menu';
 import { resetPrefs } from '../state/prefs';
 import { resetPrograms } from '../state/programs';
 import { useRuns } from '../state/runs';
 import { useRouteStore } from '../state/routes';
+import { resetSettings } from '../state/settings';
 import { useStore } from '../state/store';
 import { resetSync } from '../state/sync';
+import { resetHistory } from '../state/charts';
+import { resetTopics } from '../state/topics';
 import { useTripStore } from '../state/trip';
+import { resetWifi } from '../state/wifi';
 
 export interface Call {
   method: string;
@@ -53,6 +58,12 @@ export function resetStores(): void {
   resetEditor();
   resetSync();
   resetMenu();
+  resetMappingStore();
+  resetWifi();
+  resetSettings();
+  resetTopics();
+  resetHistory();
+  sessionStorage.clear();
   useMap.getState().clear();
   useMap.setState({ bridgePid: null, mapping: null });
 }

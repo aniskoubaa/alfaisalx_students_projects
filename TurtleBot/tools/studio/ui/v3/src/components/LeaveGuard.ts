@@ -7,6 +7,8 @@ import { taskFromHash, viewFromHash } from '../logic/tasks';
 import { confirm } from '../state/dialogs';
 import { isDirty, useEditor } from '../state/editor';
 import { menuUnsaved, useMenuDoc } from '../state/menu';
+import { usePrefs } from '../state/prefs';
+import { settingsUnsaved, useSettings } from '../state/settings';
 
 function subscribeHash(cb: () => void): () => void {
   window.addEventListener('hashchange', cb);
@@ -20,6 +22,7 @@ function unsavedOn(screen: string): string | null {
   const editor = useEditor.getState();
   if (screen === 'code/edit' && isDirty(editor)) return `Your changes in ${editor.name}`;
   if (screen === 'robot/menu' && menuUnsaved(useMenuDoc.getState())) return 'Your menu changes';
+  if (screen === 'robot/settings' && settingsUnsaved()) return 'Your settings changes';
   return null;
 }
 
@@ -53,7 +56,9 @@ export function useGuardedHash(): string {
 export function useCloseGuard(): void {
   const editor = useEditor(isDirty);
   const menu = useMenuDoc(menuUnsaved);
-  const dirty = editor || menu;
+  usePrefs((s) => s.settings);
+  const settings = useSettings(settingsUnsaved);
+  const dirty = editor || menu || settings;
   useEffect(() => {
     if (!dirty) return;
     const guard = (e: BeforeUnloadEvent) => {

@@ -13,7 +13,8 @@ Design: [DESIGN-3.0.md](DESIGN-3.0.md). Nothing here has been tried on the real 
 | 5. Learn: lessons, beginner mode, forms, plain errors | Built 2026-12-28, tested with the simulated robot |
 | 6a. Move over: Drive | Built 2026-12-28, tested with the simulated robot |
 | 6b. Move over: code, files, robot menu | Built 2026-12-28, tested with the simulated robot |
-| 6c. Move over: logs, topics, charts, Wi-Fi, settings, setup | Not started |
+| 6c. Move over: maps, Wi-Fi, logs, settings, help and tools, topics, charts | Built 2026-12-29, tested with the simulated robot |
+| 6d. Move over: setup wizard, Home, the Drive readouts | Not started; opened in the current interface |
 | 7. Extras: phone page, ghost drive, practice, relocate | Not started |
 | 8. Release 3.0.0 | Not started |
 
@@ -84,4 +85,17 @@ Not tried on the robot: planning time and memory on the robot's computer, starti
   deleted without having been listed (as in the current interface; needs a change in `desktop/file_sync.py`). A real
   delete has not been run end to end: the browser test only cancels it.
 - Stage 6b: the programs list has no **Edit** button that opens a file in the editor.
-- Stages 6c to 8 as above.
+- Stage 6c, built: **Maps and routes, Build and save maps** (start, save, stop, clear error, follow robot, drive and
+  dock, saved maps with preview, rename, download and delete); under **Robot**: **Wi-Fi**, **Logs**, **Settings**
+  (with driving limits and trusted robots), **Help and tools** (terminal, key login, diagnostics, updates, VS Code,
+  quit, app log, about), **Topics** and **Charts** (with the alerts), and the new-version banner.
+- Stage 6c, not moved: the setup wizard (it also no longer opens by itself in 3.0 on a first run), the Home screen
+  (health and status panels, **Start lidar motor**) and the readouts of the Drive screen. The current interface's count of unread
+  alerts in the top bar has no counterpart; **Charts** marks the new ones in its list.
+- Stage 6c: nothing on these screens has been tried on the real robot, and the simulated robot cannot show a real
+  mapping run, a real network change, a real journal or removing a saved network. First try, with a person next to the
+  robot: **Build and save maps**, undock, **Start mapping**, drive a few metres, **Save map**, then **Stop mapping**.
+  For **Wi-Fi**, have the Ethernet cable at hand before adding a network with **Switch the robot to it now**.
+- Stage 6c: joining the hotspot, opening a terminal, key login, VS Code and the update check were not run from the
+  new screens against a real computer setup.
+- Stages 6d to 8 as above.

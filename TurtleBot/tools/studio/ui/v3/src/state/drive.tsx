@@ -22,8 +22,10 @@ import {
   clampLimits,
 } from '../../../src/features/teleop/controller';
 import type { DriveDir, Limits, TeleopCommand } from '../../../src/features/teleop/controller';
+import { isBusy } from '../../../src/features/mapping/model';
 import { isLive } from '../logic/robot';
 import { confirm, useDialogs } from './dialogs';
+import { currentInfo, useMapping } from './mapping';
 import { applySettings, usePrefs } from './prefs';
 import { alone, connected, dockedNow, motionBlocker, refuse, robotBusy, watch } from './programs';
 import type { Outcome } from './programs';
@@ -247,7 +249,16 @@ export function armBlocker(now = Date.now()): string | null {
   const docked = dockedNow(now);
   if (docked === undefined) return 'Studio does not know whether the robot is on the dock.';
   if (docked) return 'The robot is on the dock. Undock it first.';
-  return motionBlocker();
+  return mappingBlocker() ?? motionBlocker();
+}
+
+const MAPPING_BUSY = 'Driving is off while the robot starts, saves or stops mapping.';
+
+/** New robot processes can stall the base, so nothing is driven while mapping changes state. */
+function mappingBlocker(): string | null {
+  const { pending } = useMapping.getState();
+  const asking = pending !== null && pending !== 'reset';
+  return asking || isBusy(currentInfo()) ? MAPPING_BUSY : null;
 }
 
 async function checkedArm(pad: () => HTMLElement | null): Promise<Outcome> {
@@ -378,6 +389,9 @@ export function watchDrive(): () => void {
       if (s.stack.length && useDrive.getState().phase !== 'off') endDrive('A message opened.');
     }),
     usePrefs.subscribe(applyLimits),
+    useMapping.subscribe(() => {
+      if (mappingBlocker()) endDrive(MAPPING_BUSY);
+    }),
   ];
   window.addEventListener('blur', onBlur);
   window.addEventListener('pagehide', onLeave);
