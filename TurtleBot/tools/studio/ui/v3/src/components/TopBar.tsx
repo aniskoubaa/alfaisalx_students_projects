@@ -5,6 +5,7 @@ import { connectionReport } from '../logic/connection';
 import { isLive, UNKNOWN, vitals } from '../logic/robot';
 import { readTheme, saveTheme } from '../logic/theme';
 import { useNow } from '../logic/useNow';
+import { disconnect } from '../state/actions';
 import { useSeen } from '../state/alerts';
 import { useStore } from '../state/store';
 import { EStopButton } from './EStop';
@@ -28,6 +29,14 @@ export function TopBar() {
     <header className="topbar">
       <div className="topbar-info">
         <h1>TurtleBot Studio</h1>
+        {s.conn?.practice ? (
+          <p className="practice" data-testid="practice">
+            <strong>Practice: simulated robot</strong>
+            <button type="button" className="btn" onClick={() => void disconnect()}>
+              Leave practice
+            </button>
+          </p>
+        ) : null}
         <dl className="facts">
           <div>
             <dt>Robot</dt>

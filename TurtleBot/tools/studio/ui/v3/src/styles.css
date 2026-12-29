@@ -187,6 +187,14 @@ input[type='radio'] {
   min-width: 0;
   min-height: 44px;
 }
+.practice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px 2px 10px;
+  border: 2px solid var(--warn);
+  border-radius: 8px;
+}
 .facts {
   display: flex;
   flex: 1;

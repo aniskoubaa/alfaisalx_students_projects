@@ -111,6 +111,11 @@ export async function disconnect(): Promise<void> {
   await request(() => api().disconnect());
 }
 
+/** A simulated robot for planning and rehearsing. Leaving it is an ordinary disconnect. */
+export async function startPractice(): Promise<void> {
+  await request(() => api().post('/api/practice', {}, { timeoutMs: 40_000 }));
+}
+
 export async function stopReconnecting(): Promise<void> {
   await request(() => api().reconnectCancel());
 }

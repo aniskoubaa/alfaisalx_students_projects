@@ -103,7 +103,11 @@ export function LearnPanel() {
   const runs = useRuns((r) => r.runs);
   const heard = useMemo(() => heardRuns(runs), [runs]);
   const now = useNow(500);
-  const steps = lessonSteps(isLive(s, now), dockedNow(now), heard);
+  // The simulated robot of practice ticks nothing.
+  const practice = s.conn?.practice === true;
+  const steps = practice
+    ? lessonSteps(false, undefined, [])
+    : lessonSteps(isLive(s, now), dockedNow(now), heard);
 
   return (
     <>
@@ -122,6 +126,7 @@ export function LearnPanel() {
         to be off the dock, and advanced programs are hidden. The current (2.x) interface, opened by
         the links in Studio, does not follow beginner mode.
       </p>
+      {practice ? <p>Practice with a simulated robot does not tick any step.</p> : null}
       <ol className="lessons">
         <Lesson title="1. Connect" state={steps.connect}>
           {steps.connect === 'done' ? (

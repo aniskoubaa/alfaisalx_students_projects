@@ -1,0 +1,702 @@
+[
+  {
+    "program": "motion_shapes.py",
+    "args": ["square"],
+    "segments": [
+      ["straight", 0.4],
+      ["turn", 1.570796],
+      ["straight", 0.4],
+      ["turn", 1.570796],
+      ["straight", 0.4],
+      ["turn", 1.570796],
+      ["straight", 0.4],
+      ["turn", 1.570796]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.5657
+  },
+  {
+    "program": "motion_shapes.py",
+    "args": ["square", "--side", "0.6"],
+    "segments": [
+      ["straight", 0.6],
+      ["turn", 1.570796],
+      ["straight", 0.6],
+      ["turn", 1.570796],
+      ["straight", 0.6],
+      ["turn", 1.570796],
+      ["straight", 0.6],
+      ["turn", 1.570796]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.8485
+  },
+  {
+    "program": "motion_shapes.py",
+    "args": ["rectangle"],
+    "segments": [
+      ["straight", 0.4],
+      ["turn", 1.570796],
+      ["straight", 0.25],
+      ["turn", 1.570796],
+      ["straight", 0.4],
+      ["turn", 1.570796],
+      ["straight", 0.25],
+      ["turn", 1.570796]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.4717
+  },
+  {
+    "program": "motion_shapes.py",
+    "args": ["rectangle", "--side", "0.5", "--width", "0.2"],
+    "segments": [
+      ["straight", 0.5],
+      ["turn", 1.570796],
+      ["straight", 0.2],
+      ["turn", 1.570796],
+      ["straight", 0.5],
+      ["turn", 1.570796],
+      ["straight", 0.2],
+      ["turn", 1.570796]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.5385
+  },
+  {
+    "program": "motion_shapes.py",
+    "args": ["triangle", "--side", "3"],
+    "segments": [
+      ["straight", 1.0],
+      ["turn", 2.094395],
+      ["straight", 1.0],
+      ["turn", 2.094395],
+      ["straight", 1.0],
+      ["turn", 2.094395]
+    ],
+    "end": [0.0, 0.0],
+    "far": 1.0
+  },
+  {
+    "program": "motion_shapes.py",
+    "args": ["rotate"],
+    "segments": [["turn", 6.283185]],
+    "end": [0.0, 0.0],
+    "far": 0.0
+  },
+  {
+    "program": "motion_shapes.py",
+    "args": ["back_and_forth", "--side", "0.01"],
+    "segments": [
+      ["straight", 0.05],
+      ["turn", 3.141593],
+      ["straight", 0.05],
+      ["turn", 3.141593]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.05
+  },
+  {
+    "program": "motion_shapes.py",
+    "args": ["figure_eight", "--speed", "0.05"],
+    "segments": [
+      ["arc", 6.283185, 0.2],
+      ["arc", -6.283185, 0.2]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.4
+  },
+  {
+    "program": "more_shapes.py",
+    "args": ["polygon"],
+    "segments": [
+      ["straight", 0.3],
+      ["turn", 1.256637],
+      ["straight", 0.3],
+      ["turn", 1.256637],
+      ["straight", 0.3],
+      ["turn", 1.256637],
+      ["straight", 0.3],
+      ["turn", 1.256637],
+      ["straight", 0.3],
+      ["turn", 1.256637]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.4854
+  },
+  {
+    "program": "more_shapes.py",
+    "args": ["polygon", "--sides", "8", "--side", "0.2"],
+    "segments": [
+      ["straight", 0.2],
+      ["turn", 0.785398],
+      ["straight", 0.2],
+      ["turn", 0.785398],
+      ["straight", 0.2],
+      ["turn", 0.785398],
+      ["straight", 0.2],
+      ["turn", 0.785398],
+      ["straight", 0.2],
+      ["turn", 0.785398],
+      ["straight", 0.2],
+      ["turn", 0.785398],
+      ["straight", 0.2],
+      ["turn", 0.785398],
+      ["straight", 0.2],
+      ["turn", 0.785398]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.5226
+  },
+  {
+    "program": "more_shapes.py",
+    "args": ["star"],
+    "segments": [
+      ["straight", 0.3],
+      ["turn", 2.513274],
+      ["straight", 0.3],
+      ["turn", 2.513274],
+      ["straight", 0.3],
+      ["turn", 2.513274],
+      ["straight", 0.3],
+      ["turn", 2.513274],
+      ["straight", 0.3],
+      ["turn", 2.513274]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.3
+  },
+  {
+    "program": "more_shapes.py",
+    "args": ["star", "--side", "0.5"],
+    "segments": [
+      ["straight", 0.5],
+      ["turn", 2.513274],
+      ["straight", 0.5],
+      ["turn", 2.513274],
+      ["straight", 0.5],
+      ["turn", 2.513274],
+      ["straight", 0.5],
+      ["turn", 2.513274],
+      ["straight", 0.5],
+      ["turn", 2.513274]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.5
+  },
+  {
+    "program": "more_shapes.py",
+    "args": ["circle"],
+    "segments": [["arc", 6.283185, 0.25]],
+    "end": [0.0, 0.0],
+    "far": 0.5
+  },
+  {
+    "program": "more_shapes.py",
+    "args": ["circle", "--radius", "0.9"],
+    "segments": [["arc", 6.283185, 0.45]],
+    "end": [0.0, 0.0],
+    "far": 0.9
+  },
+  {
+    "program": "more_shapes.py",
+    "args": ["square_spiral"],
+    "segments": [
+      ["straight", 0.1],
+      ["turn", 1.570796],
+      ["straight", 0.1],
+      ["turn", 1.570796],
+      ["straight", 0.2],
+      ["turn", 1.570796],
+      ["straight", 0.2],
+      ["turn", 1.570796],
+      ["straight", 0.3],
+      ["turn", 1.570796],
+      ["straight", 0.3],
+      ["turn", 1.570796],
+      ["straight", 0.4],
+      ["turn", 1.570796],
+      ["straight", 0.4],
+      ["turn", 1.570796],
+      ["straight", 0.5],
+      ["turn", 1.570796],
+      ["straight", 0.5]
+    ],
+    "end": [0.3, 0.3],
+    "far": 0.4243
+  },
+  {
+    "program": "more_shapes.py",
+    "args": ["square_spiral", "--step", "0.15", "--max-leg", "0.1"],
+    "segments": [
+      ["straight", 0.15],
+      ["turn", 1.570796],
+      ["straight", 0.15]
+    ],
+    "end": [0.15, 0.15],
+    "far": 0.2121
+  },
+  {
+    "program": "more_shapes.py",
+    "args": ["zigzag"],
+    "segments": [
+      ["turn", 0.523599],
+      ["straight", 0.25],
+      ["turn", -1.047198],
+      ["straight", 0.25],
+      ["turn", 1.047198],
+      ["straight", 0.25],
+      ["turn", -1.047198],
+      ["straight", 0.25],
+      ["turn", 0.523599]
+    ],
+    "end": [0.866, 0.0],
+    "far": 0.866
+  },
+  {
+    "program": "more_shapes.py",
+    "args": ["zigzag", "--legs", "5", "--side", "0.4"],
+    "segments": [
+      ["turn", 0.523599],
+      ["straight", 0.4],
+      ["turn", -1.047198],
+      ["straight", 0.4],
+      ["turn", 1.047198],
+      ["straight", 0.4],
+      ["turn", -1.047198],
+      ["straight", 0.4],
+      ["turn", 1.047198],
+      ["straight", 0.4],
+      ["turn", -0.523599]
+    ],
+    "end": [1.7321, 0.2],
+    "far": 1.7436
+  },
+  {
+    "program": "more_shapes.py",
+    "args": ["repeatability"],
+    "segments": [
+      ["straight", 0.3],
+      ["turn", 1.570796],
+      ["straight", 0.3],
+      ["turn", 1.570796],
+      ["straight", 0.3],
+      ["turn", 1.570796],
+      ["straight", 0.3],
+      ["turn", 1.570796]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.4243
+  },
+  {
+    "program": "more_shapes.py",
+    "args": ["repeatability", "--shape", "figure_eight", "--loops", "2"],
+    "segments": [
+      ["arc", 6.283185, 0.2],
+      ["arc", -6.283185, 0.2]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.4
+  },
+  {
+    "program": "more_shapes.py",
+    "args": ["repeatability", "--shape", "rectangle"],
+    "segments": [
+      ["straight", 0.3],
+      ["turn", 1.570796],
+      ["straight", 0.25],
+      ["turn", 1.570796],
+      ["straight", 0.3],
+      ["turn", 1.570796],
+      ["straight", 0.25],
+      ["turn", 1.570796]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.3905
+  },
+  {
+    "program": "more_shapes.py",
+    "args": ["polygon", "--sides", "12", "--side", "0.6"],
+    "segments": [
+      ["straight", 0.6],
+      ["turn", 0.523599],
+      ["straight", 0.6],
+      ["turn", 0.523599],
+      ["straight", 0.6],
+      ["turn", 0.523599],
+      ["straight", 0.6],
+      ["turn", 0.523599],
+      ["straight", 0.6],
+      ["turn", 0.523599],
+      ["straight", 0.6],
+      ["turn", 0.523599],
+      ["straight", 0.6],
+      ["turn", 0.523599],
+      ["straight", 0.6],
+      ["turn", 0.523599],
+      ["straight", 0.6],
+      ["turn", 0.523599],
+      ["straight", 0.6],
+      ["turn", 0.523599],
+      ["straight", 0.6],
+      ["turn", 0.523599],
+      ["straight", 0.6],
+      ["turn", 0.523599]
+    ],
+    "end": [0.0, 0.0],
+    "far": 2.3182
+  },
+  {
+    "program": "shape_square.py",
+    "args": [],
+    "segments": [
+      ["straight", 0.4],
+      ["turn", 1.570796],
+      ["straight", 0.4],
+      ["turn", 1.570796],
+      ["straight", 0.4],
+      ["turn", 1.570796],
+      ["straight", 0.4],
+      ["turn", 1.570796]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.5657
+  },
+  {
+    "program": "shape_square.py",
+    "args": ["--side", "0.3"],
+    "segments": [
+      ["straight", 0.3],
+      ["turn", 1.570796],
+      ["straight", 0.3],
+      ["turn", 1.570796],
+      ["straight", 0.3],
+      ["turn", 1.570796],
+      ["straight", 0.3],
+      ["turn", 1.570796]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.4243
+  },
+  {
+    "program": "shape_rectangle.py",
+    "args": [],
+    "segments": [
+      ["straight", 0.4],
+      ["turn", 1.570796],
+      ["straight", 0.25],
+      ["turn", 1.570796],
+      ["straight", 0.4],
+      ["turn", 1.570796],
+      ["straight", 0.25],
+      ["turn", 1.570796]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.4717
+  },
+  {
+    "program": "shape_rectangle.py",
+    "args": ["--length", "0.7", "--width", "0.3", "--no-lidar"],
+    "segments": [
+      ["straight", 0.7],
+      ["turn", 1.570796],
+      ["straight", 0.3],
+      ["turn", 1.570796],
+      ["straight", 0.7],
+      ["turn", 1.570796],
+      ["straight", 0.3],
+      ["turn", 1.570796]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.7616
+  },
+  {
+    "program": "shape_triangle.py",
+    "args": [],
+    "segments": [
+      ["straight", 0.4],
+      ["turn", 2.094395],
+      ["straight", 0.4],
+      ["turn", 2.094395],
+      ["straight", 0.4],
+      ["turn", 2.094395]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.4
+  },
+  {
+    "program": "shape_triangle.py",
+    "args": ["--side", "0.5"],
+    "segments": [
+      ["straight", 0.5],
+      ["turn", 2.094395],
+      ["straight", 0.5],
+      ["turn", 2.094395],
+      ["straight", 0.5],
+      ["turn", 2.094395]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.5
+  },
+  {
+    "program": "shape_figure_eight.py",
+    "args": [],
+    "segments": [
+      ["arc", 6.283185, 0.2],
+      ["arc", -6.283185, 0.2]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.4
+  },
+  {
+    "program": "shape_spin.py",
+    "args": [],
+    "segments": [["turn", 6.283185]],
+    "end": [0.0, 0.0],
+    "far": 0.0
+  },
+  {
+    "program": "shape_spin.py",
+    "args": ["--turn-speed", "1"],
+    "segments": [["turn", 6.283185]],
+    "end": [0.0, 0.0],
+    "far": 0.0
+  },
+  {
+    "program": "shape_hexagon.py",
+    "args": [],
+    "segments": [
+      ["straight", 0.3],
+      ["turn", 1.047198],
+      ["straight", 0.3],
+      ["turn", 1.047198],
+      ["straight", 0.3],
+      ["turn", 1.047198],
+      ["straight", 0.3],
+      ["turn", 1.047198],
+      ["straight", 0.3],
+      ["turn", 1.047198],
+      ["straight", 0.3],
+      ["turn", 1.047198]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.6
+  },
+  {
+    "program": "shape_hexagon.py",
+    "args": ["--side", "0.2"],
+    "segments": [
+      ["straight", 0.2],
+      ["turn", 1.047198],
+      ["straight", 0.2],
+      ["turn", 1.047198],
+      ["straight", 0.2],
+      ["turn", 1.047198],
+      ["straight", 0.2],
+      ["turn", 1.047198],
+      ["straight", 0.2],
+      ["turn", 1.047198],
+      ["straight", 0.2],
+      ["turn", 1.047198]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.4
+  },
+  {
+    "program": "shape_star.py",
+    "args": [],
+    "segments": [
+      ["straight", 0.3],
+      ["turn", 2.513274],
+      ["straight", 0.3],
+      ["turn", 2.513274],
+      ["straight", 0.3],
+      ["turn", 2.513274],
+      ["straight", 0.3],
+      ["turn", 2.513274],
+      ["straight", 0.3],
+      ["turn", 2.513274]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.3
+  },
+  {
+    "program": "shape_star.py",
+    "args": ["--side", "0.2"],
+    "segments": [
+      ["straight", 0.2],
+      ["turn", 2.513274],
+      ["straight", 0.2],
+      ["turn", 2.513274],
+      ["straight", 0.2],
+      ["turn", 2.513274],
+      ["straight", 0.2],
+      ["turn", 2.513274],
+      ["straight", 0.2],
+      ["turn", 2.513274]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.2
+  },
+  {
+    "program": "shape_circle.py",
+    "args": [],
+    "segments": [["arc", 6.283185, 0.25]],
+    "end": [0.0, 0.0],
+    "far": 0.5
+  },
+  {
+    "program": "shape_circle.py",
+    "args": ["--radius", "0.4"],
+    "segments": [["arc", 6.283185, 0.4]],
+    "end": [0.0, 0.0],
+    "far": 0.8
+  },
+  {
+    "program": "shape_spiral.py",
+    "args": [],
+    "segments": [
+      ["straight", 0.1],
+      ["turn", 1.570796],
+      ["straight", 0.1],
+      ["turn", 1.570796],
+      ["straight", 0.2],
+      ["turn", 1.570796],
+      ["straight", 0.2],
+      ["turn", 1.570796],
+      ["straight", 0.3],
+      ["turn", 1.570796],
+      ["straight", 0.3],
+      ["turn", 1.570796],
+      ["straight", 0.4],
+      ["turn", 1.570796],
+      ["straight", 0.4],
+      ["turn", 1.570796],
+      ["straight", 0.5],
+      ["turn", 1.570796],
+      ["straight", 0.5]
+    ],
+    "end": [0.3, 0.3],
+    "far": 0.4243
+  },
+  {
+    "program": "shape_spiral.py",
+    "args": ["--step", "0.2", "--max-leg", "0.4"],
+    "segments": [
+      ["straight", 0.2],
+      ["turn", 1.570796],
+      ["straight", 0.2],
+      ["turn", 1.570796],
+      ["straight", 0.4],
+      ["turn", 1.570796],
+      ["straight", 0.4]
+    ],
+    "end": [-0.2, -0.2],
+    "far": 0.2828
+  },
+  {
+    "program": "shape_zigzag.py",
+    "args": [],
+    "segments": [
+      ["turn", 0.523599],
+      ["straight", 0.25],
+      ["turn", -1.047198],
+      ["straight", 0.25],
+      ["turn", 1.047198],
+      ["straight", 0.25],
+      ["turn", -1.047198],
+      ["straight", 0.25],
+      ["turn", 0.523599]
+    ],
+    "end": [0.866, 0.0],
+    "far": 0.866
+  },
+  {
+    "program": "shape_zigzag.py",
+    "args": ["--legs", "3", "--side", "0.3"],
+    "segments": [
+      ["turn", 0.523599],
+      ["straight", 0.3],
+      ["turn", -1.047198],
+      ["straight", 0.3],
+      ["turn", 1.047198],
+      ["straight", 0.3],
+      ["turn", -0.523599]
+    ],
+    "end": [0.7794, 0.15],
+    "far": 0.7937
+  },
+  {
+    "program": "spin_in_place.py",
+    "args": [],
+    "segments": [["turn", 6.283185]],
+    "end": [0.0, 0.0],
+    "far": 0.0
+  },
+  {
+    "program": "spin_in_place.py",
+    "args": ["--turns", "-2"],
+    "segments": [["turn", -12.566371]],
+    "end": [0.0, 0.0],
+    "far": 0.0
+  },
+  {
+    "program": "spin_in_place.py",
+    "args": ["--turns", "9"],
+    "segments": [["turn", 31.415927]],
+    "end": [0.0, 0.0],
+    "far": 0.0
+  },
+  {
+    "program": "drive_circle.py",
+    "args": [],
+    "segments": [["arc", 6.283185, 0.3]],
+    "end": [0.0, 0.0],
+    "far": 0.6
+  },
+  {
+    "program": "drive_circle.py",
+    "args": ["--radius", "0.2", "--laps", "-0.5"],
+    "segments": [["arc", -3.141593, 0.2]],
+    "end": [0.0, -0.4],
+    "far": 0.4
+  },
+  {
+    "program": "drive_circle.py",
+    "args": ["--radius", "2"],
+    "segments": [["arc", 6.283185, 0.5]],
+    "end": [0.0, 0.0],
+    "far": 1.0
+  },
+  {
+    "program": "drive_forward_and_back.py",
+    "args": [],
+    "segments": [
+      ["straight", 0.3],
+      ["turn", 3.141593],
+      ["straight", 0.3],
+      ["turn", 3.141593]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.3
+  },
+  {
+    "program": "drive_forward_and_back.py",
+    "args": ["--distance", "0.8"],
+    "segments": [
+      ["straight", 0.8],
+      ["turn", 3.141593],
+      ["straight", 0.8],
+      ["turn", 3.141593]
+    ],
+    "end": [0.0, 0.0],
+    "far": 0.8
+  },
+  {
+    "program": "drive_test.py",
+    "args": [],
+    "segments": [["straight", 0.2]],
+    "end": [0.2, 0.0],
+    "far": 0.2
+  }
+]

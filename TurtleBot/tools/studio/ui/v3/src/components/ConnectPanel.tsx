@@ -13,6 +13,7 @@ import {
   findRobot,
   searchNetwork,
   setupKeyLogin,
+  startPractice,
   stopReconnecting,
 } from '../state/actions';
 import { usePrefs } from '../state/prefs';
@@ -39,11 +40,34 @@ export function ConnectPanel() {
   const keyNeeded = report.failure?.kind === 'key_not_set_up';
   const blocked = !studio || s.busy;
   const found = s.candidates.find((c) => c.host === s.conn?.host && c.reachable);
+  const noPractice = usePrefs((p) => p.settings.practice_unavailable);
+  // Not while a stop is unanswered: the simulated robot's reports would replace that warning.
+  const offerPractice =
+    (state === 'disconnected' || state === 'error') && s.stop === null && s.reportedStop !== true;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void connect(host || (state === 'reconnecting' ? (s.conn?.host ?? '') : ''));
   };
+
+  if (s.conn?.practice) {
+    return (
+      <div className="connect">
+        <p>
+          <strong>This is practice with a simulated robot.</strong> Nothing real moves, and the
+          E-stop here stops only the simulated robot.
+        </p>
+        <p>
+          Draw, plan and rehearse routes on a sample map under <a href="#/maps">Maps and routes</a>.
+          Programs, files, driving and trips are off. What you plan stays in a practice folder on
+          this computer and is not sent to a robot.
+        </p>
+        <button type="button" className="btn" disabled={blocked} onClick={() => void disconnect()}>
+          Leave practice
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="connect">
@@ -207,6 +231,30 @@ export function ConnectPanel() {
         ) : (
           <p role="status">No device with ssh answered.</p>
         )
+      ) : null}
+
+      {offerPractice ? (
+        <section aria-label="Practice with no robot">
+          <h3>No robot here?</h3>
+          {noPractice ? (
+            <p className="muted">{noPractice}</p>
+          ) : (
+            <>
+              <p className="muted">
+                Plan and rehearse routes on a sample map with a simulated robot. Its E-stop cannot
+                reach a real robot, so do this only when no robot is running.
+              </p>
+              <button
+                type="button"
+                className="btn"
+                disabled={blocked}
+                onClick={() => void startPractice()}
+              >
+                Practise with no robot
+              </button>
+            </>
+          )}
+        </section>
       ) : null}
 
       <div className="actions">

@@ -5532,9 +5532,20 @@ class TelemetryMixin:
 # ================================================================================================
 
 
+# Practice with no robot: what the simulated robot answers. Planning, rehearsing, looking and stopping; anything not
+# listed is refused here, so nothing is run, copied, written or driven whatever window asks.
+PRACTICE_COMMANDS = frozenset((
+    "ping", "shutdown", "status_on", "status_off", "scan_on", "scan_off", "pose_on", "pose_off", "map_on", "map_off",
+    "maps_list", "map_preview", "routes_list", "route_set_current", "route_check", "route_upload_cleanup", "route_plan",
+    "route_plan_save", "route_rehearse", "trip_status", "trip_state", "trip_history", "runs", "topics", "watch",
+    "unwatch", "health", "mapping_status", "estop", "estop_release", "stop", "cancel_action"))
+PRACTICE_REFUSAL = "not available in practice, which only plans and rehearses routes on a simulated robot"
+
+
 class Bridge(BasicCommandsMixin, FilesMixin, WifiMixin, ProgramsMixin, EstopMixin, StreamsMixin, TeleopMixin, ServiceHandlersMixin, SystemMixin, TelemetryMixin):
     def __init__(self, ros, writer, home, fake):
         self.ros, self.writer, self.home, self.fake = ros, writer, home, fake
+        self.practice = False
         self.stop = threading.Event()
         self.runs = collections.OrderedDict()
         self.runs_lock = threading.Lock()
@@ -5632,6 +5643,11 @@ class Bridge(BasicCommandsMixin, FilesMixin, WifiMixin, ProgramsMixin, EstopMixi
         if fn is None:
             self.reply(cid, False, error="unknown command: %s" % name[:40])
             return
+        disarm = name == "teleop_arm" and cmd.get("on") is not True
+        if self.practice and name not in PRACTICE_COMMANDS and not disarm:
+            motion = name in ("run", "dock", "undock", "trip_start")     # "not started:" is what the page looks for
+            self.reply(cid, False, error=("not started: " if motion else "") + PRACTICE_REFUSAL)
+            return
         try:
             res = fn(cmd) or {}
             self.reply(cid, True, **res)
@@ -5678,14 +5694,16 @@ def hello(ros, fake, home):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="TurtleBot Studio robot bridge")
     ap.add_argument("--fake", action="store_true", help="no ROS, simulated data")
+    ap.add_argument("--practice", action="store_true", help="simulated robot for planning only: runs and drives nothing")
     ns, _ = ap.parse_known_args(sys.argv[1:] if argv is None else argv)
-    fake = ns.fake or os.environ.get("STUDIO_BRIDGE_FAKE", "") not in ("", "0")
+    fake = ns.fake or ns.practice or os.environ.get("STUDIO_BRIDGE_FAKE", "") not in ("", "0")
     home = os.environ.get("STUDIO_BRIDGE_HOME") or (tempfile.mkdtemp(prefix="studio_fake_") if fake else os.path.expanduser("~"))
     stdin = sys.stdin.buffer
     stop = threading.Event()
     writer = Writer(sys.stdout.buffer, on_broken=stop.set)
     ros = FakeRos() if fake else RosReal()
     bridge = Bridge(ros, writer, home, fake)
+    bridge.practice = ns.practice
     bridge.stop = stop
     for s in ("SIGTERM", "SIGINT", "SIGHUP"):
         if hasattr(signal, s):

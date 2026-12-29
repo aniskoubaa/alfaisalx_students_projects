@@ -41,6 +41,8 @@ export interface ConnEvent {
   attempt?: number;
   next_in?: number;
   since?: number;
+  /** The connection is the simulated robot of "practice with no robot". */
+  practice?: boolean;
 }
 
 export interface HelloEvent {
@@ -552,6 +554,8 @@ export type EventOf<K extends EventName> = Extract<StudioEvent, { ev: K }>;
 /* ---------- settings ---------- */
 
 export interface Settings {
+  /** Why this Studio cannot offer practice with no robot; null or missing when it can. */
+  practice_unavailable?: string | null;
   last_host?: string;
   key_path?: string;
   local_dir?: string;

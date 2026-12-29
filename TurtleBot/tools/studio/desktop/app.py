@@ -57,6 +57,7 @@ class Studio(ProgramsMixin, ConnectionMixin, ForwardingMixin, TelemetryMixin, Fi
             pass
         self.write_known_hosts()
         self.sync_lock = threading.Lock()
+        self.practice_lock = threading.Lock()
         self._ssh_ver = None
         self.wifi_jobs = collections.OrderedDict()  # nonce -> ssid of the Wi-Fi joins started from this process
         self.closing = False

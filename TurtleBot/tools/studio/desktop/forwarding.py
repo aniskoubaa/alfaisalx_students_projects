@@ -138,6 +138,8 @@ class ForwardingMixin:
         return out
 
     def _estop_fallback(self):
+        if self.bridge.practice:    # ssh must never reach a real robot from practice
+            return {'ok': False, 'error': 'no real robot in practice'}
         if self.fake:
             return {'ok': False, 'error': 'no robot in fake mode'}
         host = self.bridge.host or self.settings.get('last_host') or self.args.host_override

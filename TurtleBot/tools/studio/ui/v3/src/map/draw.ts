@@ -20,6 +20,8 @@ export interface Scene {
   arrows?: ReadonlyArray<Point & { yaw: number }>;
   highlight?: readonly Point[];
   reported?: Point;
+  /** A motion program's approximate path; one point for a turn on the spot. */
+  ghost?: readonly Point[];
 }
 
 export function drawScene(ctx: CanvasRenderingContext2D, view: View, scene: Scene): void {
@@ -92,6 +94,21 @@ export function drawScene(ctx: CanvasRenderingContext2D, view: View, scene: Scen
   ctx.globalAlpha = 1;
   line(scene.path, []);
   line(scene.back ?? [], [8, 6]);
+
+  const [first] = scene.ghost ?? [];
+  if (scene.ghost && first) {
+    // Dotted: a guess about what has not happened.
+    const last = scene.ghost[scene.ghost.length - 1]!;
+    if (scene.ghost.length > 1) line(scene.ghost, [2, 5]);
+    const [x, y] = worldToScreen(view, last);
+    ctx.setLineDash([2, 5]);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, y, Math.max(16, 0.25 * view.scale), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
 
   for (const a of scene.arrows ?? []) {
     const [x, y] = worldToScreen(view, a);

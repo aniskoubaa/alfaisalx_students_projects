@@ -123,6 +123,8 @@ class SettingsMixin:
             return  # an automatic reconnect is running: the banner shows it, not every failed try
         ev = {'ev': 'conn', 'state': state, 'host': host, 'via': via, 'error': error}
         ev.update(extra)
+        if state in ('connecting', 'connected') and getattr(getattr(self, 'bridge', None), 'practice', False):
+            ev['practice'] = True     # also on a replay, so a reloaded window still says so
         self.bus.publish(ev)
 
     def get_settings(self):
@@ -130,7 +132,7 @@ class SettingsMixin:
         s.update({'ok': True, 'default_key': self.default_key(), 'config_dir': self.cfg, 'fake': self.fake,
                   'version': VERSION, 'motion_defaults': MOTION_FILES, 'pinned_host_key': LAB_HOST_KEY,
                   'lab_host_key': LAB_HOST_KEY, 'defaults': dict(DEFAULT_SETTINGS), 'trusted': self.trusted_list(),
-                  'default_remote_dir': DEFAULT_REMOTE_DIR})
+                  'default_remote_dir': DEFAULT_REMOTE_DIR, 'practice_unavailable': self.practice_blocker()})
         return s
 
     def post_settings(self, req):

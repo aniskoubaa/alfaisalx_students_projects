@@ -15,7 +15,10 @@ Design: [DESIGN-3.0.md](DESIGN-3.0.md). Nothing here has been tried on the real 
 | 6b. Move over: code, files, robot menu | Built 2026-12-28, tested with the simulated robot |
 | 6c. Move over: maps, Wi-Fi, logs, settings, help and tools, topics, charts | Built 2026-12-29, tested with the simulated robot |
 | 6d. Move over: setup wizard, Home, the Drive readouts, unread alerts | Built 2026-12-29, tested with the simulated robot |
-| 7. Extras: phone page, ghost drive, practice, relocate | Not started |
+| 7a. Extras: practice with no robot | Built 2026-12-30, tested with the simulated robot |
+| 7b. Extras: ghost drive | Built 2026-12-30, tested with the simulated robot |
+| 7c. Extras: phone page | Not started |
+| 7d. Extras: click to relocate | Not started |
 | 8. Release 3.0.0 | Not started |
 
 ## Layout
@@ -116,4 +119,20 @@ Not tried on the robot: planning time and memory on the robot's computer, starti
     (and `?theme=` / `?tab=` in the address), and the robot's Wi-Fi signal in the top bar (it is on **Status**).
   - **Connection:** choosing another robot while connected (3.0 asks for **Disconnect** first), and pressing
     **Connect** on a found address that did not answer.
-- Stages 7 and 8 as above.
+- Stage 7a, built: **Practise with no robot** on the connection panel, offered while no robot is connected. A sample
+  map and the simulated robot, for planning and rehearsing routes; the top bar says "Practice: simulated robot" and
+  has **Leave practice**. Nothing is run, copied, written to a robot or driven.
+- Stage 7a: practice needs Studio run from the source code, the whole repository folder and PyYAML. The installed
+  app has no Python and does not carry the route tools, so it says why practice is not offered. Offering it there
+  needs those tools and PyYAML inside the build (`packaging/`).
+- Stage 7a: only the 3.0 interface has the button and the label. A 2.x window opened on a Studio that is in
+  practice shows an ordinary connection to "practice robot"; runs, copies and drives are still refused.
+- Stage 7a: maps and routes made in practice stay in `practice_home` in the Studio settings folder; nothing clears
+  them or moves them to a robot.
+- Stage 7b, built: with a built-in shape program's form open, a dotted **approximate** path on the map from where
+  the robot is drawn. It sends nothing and does not look for obstacles. Programs that steer by sensors, and
+  `campaign.sh` and `motion_test.sh`, say that no path is drawn.
+- Stage 7b: the path has not been compared with the real robot's motion (drift, overshoot). It needs a robot
+  position on the map; without one nothing is drawn. Delivery routes are drawn as before (straight lines between
+  their points). Your own programs have no path.
+- Stages 7c, 7d and 8 as above.

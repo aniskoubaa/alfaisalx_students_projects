@@ -1,11 +1,12 @@
 import { Maximize, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import type { Ghost } from '../logic/ghost';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import { isLive } from '../logic/robot';
 import { useNow } from '../logic/useNow';
 import { useStore } from '../state/store';
 import { drawScene } from './draw';
-import { DEFAULT_SCALE, fitCamera, panBy, screenToWorld, zoomAt } from './math';
+import { DEFAULT_SCALE, fitCamera, panBy, robotToWorld, screenToWorld, zoomAt } from './math';
 import type { Camera, Point, View } from './math';
 import { SCAN_STALE_MS, mapNotes } from './notes';
 import { useMap } from './store';
@@ -28,6 +29,8 @@ export interface MapOverlays {
   trail?: readonly Point[];
   /** A wide band under the lines, for the part being driven. */
   highlight?: readonly Point[];
+  /** Where a motion program would go from where the robot is drawn. Approximate. */
+  ghost?: Ghost;
   /** A place the robot was reported at, drawn apart from the live robot. */
   reported?: Point;
   /** A click or tap on the map, in map metres. Never called for a drag. */
@@ -155,6 +158,10 @@ export function MapView({ overlays, picture: given }: MapViewProps) {
       arrows: overlays?.arrows,
       highlight: overlays?.highlight,
       reported: overlays?.reported,
+      ghost:
+        showRobot && overlays?.ghost
+          ? overlays.ghost.points.map((p) => robotToWorld(liveMap.pose!, p))
+          : undefined,
       // The path is in the same frame as the robot: it is hidden with it.
       trail: showRobot ? overlays?.trail : undefined,
     });
@@ -242,6 +249,15 @@ export function MapView({ overlays, picture: given }: MapViewProps) {
         placed,
       });
   if (!saved && liveMap.error) notes.push('Could not load the map picture. ' + liveMap.error);
+  if (overlays?.ghost) {
+    const what = `Approximate path of ${overlays.ghost.name}`;
+    notes.push(
+      showRobot
+        ? `${what} (dotted). It does not look for obstacles.` +
+            (docked ? ' The robot is on the dock: after undocking it starts somewhere else.' : '')
+        : `${what} is not drawn: the robot's position on this map is not known.`,
+    );
+  }
 
   return (
     <section className="map" aria-labelledby="map-title">

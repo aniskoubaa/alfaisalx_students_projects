@@ -204,3 +204,16 @@ Choices made while building stage 6d (setup, status, readouts and alerts):
 | Home screen | Its readings are **Robot, Status**; a value not reported in the last 3 s is "unknown" | An old value must not read as now |
 | Drive readouts | Under the Drive panel, with the driven path on the map; reading older than 1.5 s is "unknown" | As the map's own notes |
 | Alerts | A count in the top bar and an **Alerts** tab (the list left **Charts**); a critical one also shows as a message; "unknown" until the list is read | The count must lead to the list |
+
+Choices made while building stages 7a and 7b (practice and ghost drive):
+
+| Point | Choice | Why |
+|---|---|---|
+| Where practice works | Only Studio run from source; elsewhere the panel says why | The installed app has no Python for the route tools |
+| When it is offered | Only while no robot is connected, being searched for or reconnecting | Its E-stop reaches only the simulated robot |
+| What practice refuses | Everything not on two allow-lists, one in Studio and one in the bridge: running, copying, driving, docking, Wi-Fi, key login, terminals | A new command is refused until someone allows it |
+| Files of practice | Its own folder, `practice_home` in the Studio settings folder | The simulated bridge would otherwise use the person's home |
+| What practice leaves alone | Saved and trusted robots, the last robot address, lesson ticks, the Wi-Fi result check | It is not a robot |
+| Ghost geometry | Written again in `ui/v3/src/logic/ghost.ts`; `ghostCases.json` is produced from the Python programs and checked by both test sets | The interface cannot run Python, and a silent difference must fail a test |
+| When the ghost shows | While the form is open with values the program accepts, and nothing is moving or starting | It is a preview, not a progress view |
+| What the ghost claims | "Approximate", and that it does not look for obstacles; a path the program would refuse says so | It never says the way is clear |

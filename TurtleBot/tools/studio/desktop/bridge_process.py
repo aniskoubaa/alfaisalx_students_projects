@@ -38,11 +38,19 @@ class Bridge:
         self.host = None
         self.via = None
         self.gen = 0
+        self.practice = False       # this process is the simulated robot of "practice with no robot"
+        self.before = (None, None)  # the robot's host and via, put back when practice ends
+
+    def end_practice(self):
+        """Forget the practice "address", so that nothing later takes it for the robot's."""
+        if self.practice:
+            self.practice = False
+            self.host, self.via = self.before
 
     def alive(self):
         return self.proc is not None and self.proc.poll() is None
 
-    def start(self, argv, host, via, payload=None, env=None):
+    def start(self, argv, host, via, payload=None, env=None, practice=False):
         self.stop(quiet=True)
         self.gen += 1
         gen = self.gen
@@ -54,18 +62,22 @@ class Bridge:
         maps = getattr(self.app, 'maps', None)     # test doubles of the app have none
         if maps is not None:
             maps.clear()    # no map or mapping state from another robot or bridge process
+        if practice:
+            self.before = (self.host, self.via)
+        self.practice = practice
         self.host, self.via = host, via
         self.app.conn('connecting', host, via)
         try:
             self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                          env=env, **hide_flags())
         except OSError as e:
+            self.end_practice()
             self.app.conn('error', host, via, 'cannot start: %s' % e, kind='other')
             return False
         proc = self.proc
         threading.Thread(target=self._read_out, args=(proc, gen), daemon=True).start()
         threading.Thread(target=self._read_err, args=(proc,), daemon=True).start()
-        threading.Thread(target=self._wait, args=(proc, gen), daemon=True).start()
+        threading.Thread(target=self._wait, args=(proc, gen, host, via), daemon=True).start()
         if payload is not None:
             try:
                 proc.stdin.write(b'%d\n' % len(payload) + payload)
@@ -104,7 +116,7 @@ class Bridge:
                     self.app.conn('connected', self.host, self.via)
                     self._send({'id': 0, 'cmd': 'status_on', 'period': 1.0})
                     continue
-                if ev.get('ev') == 'status':
+                if ev.get('ev') == 'status' and not self.practice:    # simulated values are not history
                     self.app.on_status(ev)
                 if ev.get('ev') == 'map':
                     self.app.on_map(ev)     # decoded into the MapStore; the page gets the slim event
@@ -124,7 +136,7 @@ class Bridge:
         except (OSError, ValueError):
             pass
 
-    def _wait(self, proc, gen):
+    def _wait(self, proc, gen, host, via):
         code = proc.wait()
         time.sleep(0.2)  # let the stderr reader finish
         if gen != self.gen:
@@ -137,16 +149,18 @@ class Bridge:
         was = self.connected
         self.connected = False
         self.hello_evt.set()
+        self.end_practice()
         if self.user_stop:
-            self.app.conn('disconnected', self.host, self.via)
+            self.app.conn('disconnected', host, via)
             return
         kind, msg = map_ssh_error('\n'.join(self.stderr_tail), code)
         if was and kind == 'other':
             msg = 'connection lost (%s)' % msg
         self.app.log('error', 'bridge ended (exit %s): %s' % (code, msg))
-        if was and self.app.bridge_lost(self.host, self.via, msg, kind):
+        # practice never reconnects: that would go looking for a real robot
+        if was and host != PRACTICE_HOST and self.app.bridge_lost(host, via, msg, kind):
             return  # v1.3: the app reconnects by itself and shows the 'reconnecting' state instead of an error
-        self.app.conn('error', self.host, self.via, msg, kind=kind, detail=list(self.stderr_tail)[-5:])
+        self.app.conn('error', host, via, msg, kind=kind, detail=list(self.stderr_tail)[-5:])
 
     def _send(self, obj):
         data = (json.dumps(obj) + '\n').encode()
@@ -186,6 +200,7 @@ class Bridge:
     def stop(self, quiet=False):
         p = self.proc
         if p is None:
+            self.end_practice()
             return
         self.user_stop = True
         if p.poll() is None:
@@ -205,3 +220,4 @@ class Bridge:
                     p.kill()
         self.connected = False
         self.proc = None
+        self.end_practice()

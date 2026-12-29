@@ -31,14 +31,16 @@ def hello(ros, fake, home):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="TurtleBot Studio robot bridge")
     ap.add_argument("--fake", action="store_true", help="no ROS, simulated data")
+    ap.add_argument("--practice", action="store_true", help="simulated robot for planning only: runs and drives nothing")
     ns, _ = ap.parse_known_args(sys.argv[1:] if argv is None else argv)
-    fake = ns.fake or os.environ.get("STUDIO_BRIDGE_FAKE", "") not in ("", "0")
+    fake = ns.fake or ns.practice or os.environ.get("STUDIO_BRIDGE_FAKE", "") not in ("", "0")
     home = os.environ.get("STUDIO_BRIDGE_HOME") or (tempfile.mkdtemp(prefix="studio_fake_") if fake else os.path.expanduser("~"))
     stdin = sys.stdin.buffer
     stop = threading.Event()
     writer = Writer(sys.stdout.buffer, on_broken=stop.set)
     ros = FakeRos() if fake else RosReal()
     bridge = Bridge(ros, writer, home, fake)
+    bridge.practice = ns.practice
     bridge.stop = stop
     for s in ("SIGTERM", "SIGINT", "SIGHUP"):
         if hasattr(signal, s):

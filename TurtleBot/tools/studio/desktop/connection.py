@@ -21,6 +21,8 @@ from .bridge_process import *  # bundle: skip
 class ConnectionMixin:
     # ---------------------------------------------------------------- connect
     def connect(self, host=None, auto=False):
+        if self.bridge.practice:
+            return {'ok': False, 'error': 'Leave practice first.'}
         if not auto:
             self.reconnect_cancel(quiet=True)  # the user takes over
         self.teleop_off('reconnecting' if auto else 'connecting')  # a new bridge process always starts disarmed
@@ -62,15 +64,51 @@ class ConnectionMixin:
         except (OSError, BridgeError) as e:
             self.conn('error', 'fake', 'custom', str(e), kind='other')
             return {'ok': False, 'error': str(e)}
-        # STUDIO_BRIDGE_HOME: the fake robot keeps maps, routes and logs in the fake home, where the fake tar helper looks
-        env = dict(os.environ, HOME=self.fake_home, USERPROFILE=self.fake_home, STUDIO_BRIDGE_HOME=self.fake_home,
-                   PYTHONDONTWRITEBYTECODE='1')
+        self.bridge.start(fake_bridge_argv(self.bridge_script), 'fake', 'custom', env=self._fake_env(self.fake_home))
+        return self._await_hello('fake', 'custom')
+
+    def _fake_env(self, home):
+        # STUDIO_BRIDGE_HOME: the fake robot keeps maps, routes and logs in this home, where the fake tar helper looks
+        env = dict(os.environ, HOME=home, USERPROFILE=home, STUDIO_BRIDGE_HOME=home, PYTHONDONTWRITEBYTECODE='1')
         checker = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'delivery',
                                                 'menu_config.py'))
         if 'STUDIO_MENU_CHECKER' not in env and os.path.isfile(checker):
             env['STUDIO_MENU_CHECKER'] = checker
-        self.bridge.start(fake_bridge_argv(self.bridge_script), 'fake', 'custom', env=env)
-        return self._await_hello('fake', 'custom')
+        return env
+
+    # ---------------------------------------------------------------- 3.0: practice with no robot
+    def practice_blocker(self):
+        """Why this Studio cannot offer practice, as a sentence, or None."""
+        if is_frozen():
+            return ('Practice needs Studio run from the source code (python studio.py): the installed app has no Python '
+                    'to plan and rehearse routes with.')
+        tools = os.path.join(HERE, '..', '..', 'delivery', 'tools')
+        if not all(os.path.isfile(os.path.join(tools, f)) for f in ('plan_route.py', 'rehearse.py', 'route_check.py')):
+            return 'Practice needs the whole repository folder: the route tools in TurtleBot/delivery/tools were not found.'
+        if importlib.util.find_spec('yaml') is None:
+            return 'Practice needs the Python package PyYAML to plan routes: pip install pyyaml'
+        return None
+
+    def start_practice(self):
+        """A simulated robot with its own folder, only while nothing is connected. The bridge it starts refuses to run,
+        copy or drive anything (bridge/bridge_core.py), and do_POST refuses the rest."""
+        why = self.practice_blocker()
+        if why:
+            return {'ok': False, 'error': why}
+        with self.practice_lock:
+            busy = self.bus.last_conn.get('state') in ('discovering', 'connecting', 'reconnecting', 'connected')
+            if busy or self.bridge.alive() or self.reconn is not None:
+                return {'ok': False, 'error': 'Disconnect first: practice is only offered while no robot is connected.'}
+            home = os.path.join(self.cfg, 'practice_home')
+            try:
+                os.makedirs(home, exist_ok=True)
+            except OSError as e:
+                return {'ok': False, 'error': 'cannot make the practice folder: %s' % e}
+            # the changed HOME must not hide packages installed for this user (PyYAML, for the planner)
+            env = dict(self._fake_env(home), PYTHONUSERBASE=site.getuserbase())
+            self.bridge.start(fake_bridge_argv(self.bridge_script) + ['--practice'], PRACTICE_HOST, 'custom', env=env,
+                              practice=True)
+        return self._await_hello(PRACTICE_HOST, 'custom')
 
     def _bridge_bytes(self):
         try:
@@ -82,7 +120,7 @@ class ConnectionMixin:
     def _await_hello(self, host, via):
         ok = self.bridge.hello_evt.wait(25) and self.bridge.connected
         if ok:
-            if not self.fake:
+            if not self.fake and host != PRACTICE_HOST:
                 self.settings['last_host'], self.settings['last_via'] = host, via
                 self.save_settings()
             return {'ok': True, 'host': host, 'via': via, 'hello': self.bridge.hello}
@@ -97,8 +135,9 @@ class ConnectionMixin:
     def disconnect(self):
         self.teleop_off('Disconnected.')
         self.reconnect_cancel(quiet=True)
+        host, via = self.bridge.host, self.bridge.via    # leaving practice puts the robot's address back
         self.bridge.stop()
-        self.conn('disconnected', self.bridge.host, self.bridge.via)
+        self.conn('disconnected', host, via)
         return {'ok': True}
 
     # ---------------------------------------------------------------- discovery

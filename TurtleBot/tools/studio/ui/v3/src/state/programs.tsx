@@ -114,6 +114,7 @@ export function watch(): () => string | null {
 /** Why nothing that moves may start right now. */
 export function motionBlocker(): string | null {
   const s = useStore.getState();
+  if (s.conn?.practice) return 'Practice only plans and rehearses: nothing is started.';
   if (s.stop !== null || s.reportedStop === true || s.status?.estop?.on === true) {
     return 'The E-stop is on or being sent. Release it first.';
   }

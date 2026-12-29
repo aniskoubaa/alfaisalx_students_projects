@@ -20,6 +20,7 @@ import concurrent.futures
 import hashlib
 import hmac
 import http.server
+import importlib.util
 import io
 import ipaddress
 import json
@@ -31,6 +32,7 @@ import secrets
 import shlex
 import shutil
 import signal
+import site
 import socket
 import struct
 import subprocess
@@ -66,6 +68,13 @@ DNS_LABEL_RE = re.compile(r'^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$')
 USER_RE = re.compile(r'^[a-z_][a-z0-9_-]{0,31}$')
 NONCE_RE = re.compile(r'^[0-9a-f]{32}$')
 DEFAULT_REMOTE_DIR = '~/robot_code'
+# 3.0 practice with no robot. The host is a name no robot can have (it has a space).
+PRACTICE_HOST = 'practice robot'
+PRACTICE_REFUSAL = 'Not available in practice. Leave practice first.'
+# what may still be POSTed in practice (/api/bridge is filtered by the practice bridge itself) and saved as a setting
+PRACTICE_POSTS = ('/api/bridge', '/api/estop', '/api/disconnect', '/api/practice', '/api/settings', '/api/quit',
+                  '/api/setup_status', '/api/check_updates')
+PRACTICE_SETTINGS = {'beginner', 'update_dismissed'}
 BOOT = ("source /etc/turtlebot4/setup.bash >/dev/null 2>&1; exec python3 -u -c "
         "\"import sys;b=sys.stdin.buffer;n=int(b.readline());exec(compile(b.read(n).decode(),'robot_bridge','exec'))\"")
 MOTION_FILES = ['drive_test.py', 'motion_shapes.py', 'motion_test.sh', 'more_shapes.py', 'wall_approach.py',
@@ -2048,11 +2057,19 @@ class Bridge:
         self.host = None
         self.via = None
         self.gen = 0
+        self.practice = False       # this process is the simulated robot of "practice with no robot"
+        self.before = (None, None)  # the robot's host and via, put back when practice ends
+
+    def end_practice(self):
+        """Forget the practice "address", so that nothing later takes it for the robot's."""
+        if self.practice:
+            self.practice = False
+            self.host, self.via = self.before
 
     def alive(self):
         return self.proc is not None and self.proc.poll() is None
 
-    def start(self, argv, host, via, payload=None, env=None):
+    def start(self, argv, host, via, payload=None, env=None, practice=False):
         self.stop(quiet=True)
         self.gen += 1
         gen = self.gen
@@ -2064,18 +2081,22 @@ class Bridge:
         maps = getattr(self.app, 'maps', None)     # test doubles of the app have none
         if maps is not None:
             maps.clear()    # no map or mapping state from another robot or bridge process
+        if practice:
+            self.before = (self.host, self.via)
+        self.practice = practice
         self.host, self.via = host, via
         self.app.conn('connecting', host, via)
         try:
             self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                          env=env, **hide_flags())
         except OSError as e:
+            self.end_practice()
             self.app.conn('error', host, via, 'cannot start: %s' % e, kind='other')
             return False
         proc = self.proc
         threading.Thread(target=self._read_out, args=(proc, gen), daemon=True).start()
         threading.Thread(target=self._read_err, args=(proc,), daemon=True).start()
-        threading.Thread(target=self._wait, args=(proc, gen), daemon=True).start()
+        threading.Thread(target=self._wait, args=(proc, gen, host, via), daemon=True).start()
         if payload is not None:
             try:
                 proc.stdin.write(b'%d\n' % len(payload) + payload)
@@ -2114,7 +2135,7 @@ class Bridge:
                     self.app.conn('connected', self.host, self.via)
                     self._send({'id': 0, 'cmd': 'status_on', 'period': 1.0})
                     continue
-                if ev.get('ev') == 'status':
+                if ev.get('ev') == 'status' and not self.practice:    # simulated values are not history
                     self.app.on_status(ev)
                 if ev.get('ev') == 'map':
                     self.app.on_map(ev)     # decoded into the MapStore; the page gets the slim event
@@ -2134,7 +2155,7 @@ class Bridge:
         except (OSError, ValueError):
             pass
 
-    def _wait(self, proc, gen):
+    def _wait(self, proc, gen, host, via):
         code = proc.wait()
         time.sleep(0.2)  # let the stderr reader finish
         if gen != self.gen:
@@ -2147,16 +2168,18 @@ class Bridge:
         was = self.connected
         self.connected = False
         self.hello_evt.set()
+        self.end_practice()
         if self.user_stop:
-            self.app.conn('disconnected', self.host, self.via)
+            self.app.conn('disconnected', host, via)
             return
         kind, msg = map_ssh_error('\n'.join(self.stderr_tail), code)
         if was and kind == 'other':
             msg = 'connection lost (%s)' % msg
         self.app.log('error', 'bridge ended (exit %s): %s' % (code, msg))
-        if was and self.app.bridge_lost(self.host, self.via, msg, kind):
+        # practice never reconnects: that would go looking for a real robot
+        if was and host != PRACTICE_HOST and self.app.bridge_lost(host, via, msg, kind):
             return  # v1.3: the app reconnects by itself and shows the 'reconnecting' state instead of an error
-        self.app.conn('error', self.host, self.via, msg, kind=kind, detail=list(self.stderr_tail)[-5:])
+        self.app.conn('error', host, via, msg, kind=kind, detail=list(self.stderr_tail)[-5:])
 
     def _send(self, obj):
         data = (json.dumps(obj) + '\n').encode()
@@ -2196,6 +2219,7 @@ class Bridge:
     def stop(self, quiet=False):
         p = self.proc
         if p is None:
+            self.end_practice()
             return
         self.user_stop = True
         if p.poll() is None:
@@ -2215,6 +2239,7 @@ class Bridge:
                     p.kill()
         self.connected = False
         self.proc = None
+        self.end_practice()
 
 # ================================================================================================
 # desktop/connection.py
@@ -2226,6 +2251,8 @@ class Bridge:
 class ConnectionMixin:
     # ---------------------------------------------------------------- connect
     def connect(self, host=None, auto=False):
+        if self.bridge.practice:
+            return {'ok': False, 'error': 'Leave practice first.'}
         if not auto:
             self.reconnect_cancel(quiet=True)  # the user takes over
         self.teleop_off('reconnecting' if auto else 'connecting')  # a new bridge process always starts disarmed
@@ -2267,15 +2294,51 @@ class ConnectionMixin:
         except (OSError, BridgeError) as e:
             self.conn('error', 'fake', 'custom', str(e), kind='other')
             return {'ok': False, 'error': str(e)}
-        # STUDIO_BRIDGE_HOME: the fake robot keeps maps, routes and logs in the fake home, where the fake tar helper looks
-        env = dict(os.environ, HOME=self.fake_home, USERPROFILE=self.fake_home, STUDIO_BRIDGE_HOME=self.fake_home,
-                   PYTHONDONTWRITEBYTECODE='1')
+        self.bridge.start(fake_bridge_argv(self.bridge_script), 'fake', 'custom', env=self._fake_env(self.fake_home))
+        return self._await_hello('fake', 'custom')
+
+    def _fake_env(self, home):
+        # STUDIO_BRIDGE_HOME: the fake robot keeps maps, routes and logs in this home, where the fake tar helper looks
+        env = dict(os.environ, HOME=home, USERPROFILE=home, STUDIO_BRIDGE_HOME=home, PYTHONDONTWRITEBYTECODE='1')
         checker = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'delivery',
                                                 'menu_config.py'))
         if 'STUDIO_MENU_CHECKER' not in env and os.path.isfile(checker):
             env['STUDIO_MENU_CHECKER'] = checker
-        self.bridge.start(fake_bridge_argv(self.bridge_script), 'fake', 'custom', env=env)
-        return self._await_hello('fake', 'custom')
+        return env
+
+    # ---------------------------------------------------------------- 3.0: practice with no robot
+    def practice_blocker(self):
+        """Why this Studio cannot offer practice, as a sentence, or None."""
+        if is_frozen():
+            return ('Practice needs Studio run from the source code (python studio.py): the installed app has no Python '
+                    'to plan and rehearse routes with.')
+        tools = os.path.join(HERE, '..', '..', 'delivery', 'tools')
+        if not all(os.path.isfile(os.path.join(tools, f)) for f in ('plan_route.py', 'rehearse.py', 'route_check.py')):
+            return 'Practice needs the whole repository folder: the route tools in TurtleBot/delivery/tools were not found.'
+        if importlib.util.find_spec('yaml') is None:
+            return 'Practice needs the Python package PyYAML to plan routes: pip install pyyaml'
+        return None
+
+    def start_practice(self):
+        """A simulated robot with its own folder, only while nothing is connected. The bridge it starts refuses to run,
+        copy or drive anything (bridge/bridge_core.py), and do_POST refuses the rest."""
+        why = self.practice_blocker()
+        if why:
+            return {'ok': False, 'error': why}
+        with self.practice_lock:
+            busy = self.bus.last_conn.get('state') in ('discovering', 'connecting', 'reconnecting', 'connected')
+            if busy or self.bridge.alive() or self.reconn is not None:
+                return {'ok': False, 'error': 'Disconnect first: practice is only offered while no robot is connected.'}
+            home = os.path.join(self.cfg, 'practice_home')
+            try:
+                os.makedirs(home, exist_ok=True)
+            except OSError as e:
+                return {'ok': False, 'error': 'cannot make the practice folder: %s' % e}
+            # the changed HOME must not hide packages installed for this user (PyYAML, for the planner)
+            env = dict(self._fake_env(home), PYTHONUSERBASE=site.getuserbase())
+            self.bridge.start(fake_bridge_argv(self.bridge_script) + ['--practice'], PRACTICE_HOST, 'custom', env=env,
+                              practice=True)
+        return self._await_hello(PRACTICE_HOST, 'custom')
 
     def _bridge_bytes(self):
         try:
@@ -2287,7 +2350,7 @@ class ConnectionMixin:
     def _await_hello(self, host, via):
         ok = self.bridge.hello_evt.wait(25) and self.bridge.connected
         if ok:
-            if not self.fake:
+            if not self.fake and host != PRACTICE_HOST:
                 self.settings['last_host'], self.settings['last_via'] = host, via
                 self.save_settings()
             return {'ok': True, 'host': host, 'via': via, 'hello': self.bridge.hello}
@@ -2302,8 +2365,9 @@ class ConnectionMixin:
     def disconnect(self):
         self.teleop_off('Disconnected.')
         self.reconnect_cancel(quiet=True)
+        host, via = self.bridge.host, self.bridge.via    # leaving practice puts the robot's address back
         self.bridge.stop()
-        self.conn('disconnected', self.bridge.host, self.bridge.via)
+        self.conn('disconnected', host, via)
         return {'ok': True}
 
     # ---------------------------------------------------------------- discovery
@@ -2627,6 +2691,8 @@ class ForwardingMixin:
         return out
 
     def _estop_fallback(self):
+        if self.bridge.practice:    # ssh must never reach a real robot from practice
+            return {'ok': False, 'error': 'no real robot in practice'}
         if self.fake:
             return {'ok': False, 'error': 'no robot in fake mode'}
         host = self.bridge.host or self.settings.get('last_host') or self.args.host_override
@@ -3188,6 +3254,8 @@ class SettingsMixin:
             return  # an automatic reconnect is running: the banner shows it, not every failed try
         ev = {'ev': 'conn', 'state': state, 'host': host, 'via': via, 'error': error}
         ev.update(extra)
+        if state in ('connecting', 'connected') and getattr(getattr(self, 'bridge', None), 'practice', False):
+            ev['practice'] = True     # also on a replay, so a reloaded window still says so
         self.bus.publish(ev)
 
     def get_settings(self):
@@ -3195,7 +3263,7 @@ class SettingsMixin:
         s.update({'ok': True, 'default_key': self.default_key(), 'config_dir': self.cfg, 'fake': self.fake,
                   'version': VERSION, 'motion_defaults': MOTION_FILES, 'pinned_host_key': LAB_HOST_KEY,
                   'lab_host_key': LAB_HOST_KEY, 'defaults': dict(DEFAULT_SETTINGS), 'trusted': self.trusted_list(),
-                  'default_remote_dir': DEFAULT_REMOTE_DIR})
+                  'default_remote_dir': DEFAULT_REMOTE_DIR, 'practice_unavailable': self.practice_blocker()})
         return s
 
     def post_settings(self, req):
@@ -3880,6 +3948,7 @@ class Studio(ProgramsMixin, ConnectionMixin, ForwardingMixin, TelemetryMixin, Fi
             pass
         self.write_known_hosts()
         self.sync_lock = threading.Lock()
+        self.practice_lock = threading.Lock()
         self._ssh_ver = None
         self.wifi_jobs = collections.OrderedDict()  # nonce -> ssid of the Wi-Fi joins started from this process
         self.closing = False
@@ -4164,6 +4233,8 @@ def make_handler(app):
             if u.path.startswith('/api/'):
                 if not self._token_ok(q):
                     return self._deny('bad token')
+                if app.bridge.practice and u.path == '/api/maps/download':     # would copy over ssh
+                    return self._json({'ok': False, 'error': PRACTICE_REFUSAL}, 409)
                 if u.path == '/api/events':
                     return self._events()
                 if u.path == '/api/settings':
@@ -4317,6 +4388,7 @@ def make_handler(app):
                 '/api/discover': lambda: {'ok': True, 'candidates': app.discover(req.get('host'))},
                 '/api/connect': lambda: app.connect(req.get('host')),
                 '/api/disconnect': app.disconnect,
+                '/api/practice': app.start_practice,
                 '/api/bridge': lambda: app.forward(req),
                 '/api/routes/upload': lambda: app.route_upload(req),
                 '/api/estop': app.estop,
@@ -4349,6 +4421,10 @@ def make_handler(app):
             fn = routes.get(u.path)
             if not fn:
                 return self._json({'ok': False, 'error': 'not found'}, 404)
+            # everything else on this list could reach a real robot, this computer or a saved setting
+            if app.bridge.practice and (u.path not in PRACTICE_POSTS
+                                        or (u.path == '/api/settings' and set(req) - PRACTICE_SETTINGS)):
+                return self._json({'ok': False, 'error': PRACTICE_REFUSAL})
             try:
                 res = fn()
             except Exception as e:  # never kill the handler thread silently

@@ -28,6 +28,8 @@ match their source ([ADR-0008](adr/0008-small-source-modules-joined-into-single-
 | The 3.0 Wi-Fi, Logs, Settings, Help, Topics and Charts screens | `ui/v3/src/components/robot/`, `ui/v3/src/state/` (`wifi.tsx`, `settings.tsx`, `topics.ts`, `charts.ts`); the pure parts are imported from `ui/src/` |
 | The 3.0 setup wizard | `ui/v3/src/components/robot/SetupPanel.tsx`, `ui/v3/src/state/setup.ts`; the step rules are `ui/src/lib/wizard.ts`; it opens by itself from `ui/v3/src/state/runtime.ts` |
 | The 3.0 Status screen, Drive readouts and unread alerts | `ui/v3/src/components/robot/StatusPanel.tsx` and `AlertsPanel.tsx`, `ui/v3/src/components/drive/Readouts.tsx` and `DockControls.tsx`, `ui/v3/src/state/alerts.ts`, the trail and scan figures in `ui/v3/src/map/store.ts` |
+| Practice with no robot | `desktop/connection.py` (`start_practice`, `practice_blocker`), the allow-lists `PRACTICE_POSTS` in `desktop/config.py` and `PRACTICE_COMMANDS` in `bridge/bridge_core.py`; the button and label are `ui/v3/src/components/ConnectPanel.tsx` and `TopBar.tsx` |
+| Ghost drive (the dotted path of a program) | `ui/v3/src/logic/ghost.ts` (geometry, checked against the programs through `ghostCases.json`), `ui/v3/src/state/ghost.ts`, `components/programs/ProgramRunner.tsx`, `ui/v3/src/map/draw.ts` |
 | The 3.0 Robot menu screen | `ui/v3/src/components/menu/`, `ui/v3/src/state/menu.tsx`; the rules of the file are `ui/src/features/menu/model.ts` |
 | Which tabs a 3.0 task has, and asking before unsaved work is left | `ui/v3/src/logic/tasks.ts` (`VIEWS`), `ui/v3/src/components/LeaveGuard.ts` |
 | Which programs count as moving, and their example arguments | `programs.json` (the catalog) |

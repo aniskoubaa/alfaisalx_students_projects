@@ -102,6 +102,8 @@ def make_handler(app):
             if u.path.startswith('/api/'):
                 if not self._token_ok(q):
                     return self._deny('bad token')
+                if app.bridge.practice and u.path == '/api/maps/download':     # would copy over ssh
+                    return self._json({'ok': False, 'error': PRACTICE_REFUSAL}, 409)
                 if u.path == '/api/events':
                     return self._events()
                 if u.path == '/api/settings':
@@ -255,6 +257,7 @@ def make_handler(app):
                 '/api/discover': lambda: {'ok': True, 'candidates': app.discover(req.get('host'))},
                 '/api/connect': lambda: app.connect(req.get('host')),
                 '/api/disconnect': app.disconnect,
+                '/api/practice': app.start_practice,
                 '/api/bridge': lambda: app.forward(req),
                 '/api/routes/upload': lambda: app.route_upload(req),
                 '/api/estop': app.estop,
@@ -287,6 +290,10 @@ def make_handler(app):
             fn = routes.get(u.path)
             if not fn:
                 return self._json({'ok': False, 'error': 'not found'}, 404)
+            # everything else on this list could reach a real robot, this computer or a saved setting
+            if app.bridge.practice and (u.path not in PRACTICE_POSTS
+                                        or (u.path == '/api/settings' and set(req) - PRACTICE_SETTINGS)):
+                return self._json({'ok': False, 'error': PRACTICE_REFUSAL})
             try:
                 res = fn()
             except Exception as e:  # never kill the handler thread silently

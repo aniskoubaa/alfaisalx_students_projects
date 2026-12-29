@@ -19,6 +19,7 @@ import concurrent.futures
 import hashlib
 import hmac
 import http.server
+import importlib.util
 import io
 import ipaddress
 import json
@@ -30,6 +31,7 @@ import secrets
 import shlex
 import shutil
 import signal
+import site
 import socket
 import struct
 import subprocess
@@ -65,6 +67,13 @@ DNS_LABEL_RE = re.compile(r'^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$')
 USER_RE = re.compile(r'^[a-z_][a-z0-9_-]{0,31}$')
 NONCE_RE = re.compile(r'^[0-9a-f]{32}$')
 DEFAULT_REMOTE_DIR = '~/robot_code'
+# 3.0 practice with no robot. The host is a name no robot can have (it has a space).
+PRACTICE_HOST = 'practice robot'
+PRACTICE_REFUSAL = 'Not available in practice. Leave practice first.'
+# what may still be POSTed in practice (/api/bridge is filtered by the practice bridge itself) and saved as a setting
+PRACTICE_POSTS = ('/api/bridge', '/api/estop', '/api/disconnect', '/api/practice', '/api/settings', '/api/quit',
+                  '/api/setup_status', '/api/check_updates')
+PRACTICE_SETTINGS = {'beginner', 'update_dismissed'}
 BOOT = ("source /etc/turtlebot4/setup.bash >/dev/null 2>&1; exec python3 -u -c "
         "\"import sys;b=sys.stdin.buffer;n=int(b.readline());exec(compile(b.read(n).decode(),'robot_bridge','exec'))\"")
 MOTION_FILES = ['drive_test.py', 'motion_shapes.py', 'motion_test.sh', 'more_shapes.py', 'wall_approach.py',

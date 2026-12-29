@@ -12,9 +12,11 @@ import { onMappingEvent } from './mapping';
 import { usePrefs } from './prefs';
 import { forgetFiles, refreshRuns } from './programs';
 import { useRuns } from './runs';
+import { useRouteStore } from './routes';
 import { loadUpdateStatus, setUpdate } from './settings';
 import { useStore } from './store';
 import { forgetTopics, loadTopics, onTopicEvent, rewatch, useTopics } from './topics';
+import { useTripStore } from './trip';
 import { checkPendingWifiJob, forgetRobotWifi } from './wifi';
 
 let sse: SseClient | null = null;
@@ -47,14 +49,27 @@ export function startRuntime(): () => void {
   const client = api();
 
   let wasConnected = useStore.getState().conn?.state === 'connected';
+  let wasPractice = useStore.getState().conn?.practice === true;
   const unsubscribe = useStore.subscribe((s) => {
+    // Nothing drawn, planned or stopped carries over between practice and a robot.
+    const practice = s.conn ? s.conn.practice === true : wasPractice;
+    if (practice !== wasPractice) {
+      const left = wasPractice;
+      wasPractice = practice;
+      useRouteStore.getState().reset();
+      useTripStore.getState().reset();
+      if (left) {
+        useMap.getState().clear();
+        useStore.setState({ stop: null, reportedStop: null });
+      }
+    }
     const connected = s.conn?.state === 'connected';
     if (connected && !wasConnected) {
       void api().bridge('status_on', { period: 1.0 });
       // After a reload or a lost link: what is running, as the robot says it.
       void refreshRuns();
       // A network change cuts the link: the result is asked for once it is back.
-      void checkPendingWifiJob();
+      if (!practice) void checkPendingWifiJob();
       void rewatch().then(() => (useTopics.getState().loaded ? undefined : loadTopics()));
     }
     if (!connected && wasConnected) {
