@@ -92,6 +92,8 @@ class EstopMixin:
         return {"ok": True, "cancelled": self.ros.cancel_all_actions() if self.ros.available else []}
 
     def h_estop(self, c):
+        with self.estop_lock:           # first of all: a Release that is running now must see this and give way
+            self.estop_gen += 1
         self.teleop_disarm("e-stop")        # manual driving ends first; the zero burst below follows at once
         # a trip start that still waits for the navigation stack must never drive later; not waited for
         threading.Thread(target=self.trips.abort_pending, daemon=True, name="estop-trip").start()
@@ -109,18 +111,39 @@ class EstopMixin:
         return out
 
     def h_estop_release(self, c):
-        self.trips.abort_pending()      # releasing the stop must not let an old start through
-        svc = self._estop_service(False)
-        rm = {"ok": True}
-        try:
-            if os.path.exists(self.stop_file):
-                os.remove(self.stop_file)
-        except OSError as e:
-            rm = {"ok": False, "error": str(e)}
-        if svc.get("success"):
-            self.estop_on = False
-            self.estop_app = False
-            self.status_estop = False
+        gen = self.estop_gen            # an e-stop pressed from here on wins over this release
+        with self.release_lock:
+            self.trips.abort_pending()      # releasing the stop must not let an old start through
+            svc = self._estop_service(False)
+            with self.estop_lock:           # never held across a service call: the e-stop must not wait
+                if self.estop_gen == gen:
+                    if not svc.get("success"):
+                        self._release_failed("E-stop NOT released: the robot did not confirm it (%s). The STOP file "
+                                             "is kept." % (svc.get("message") or "no reason given"),
+                                             {"e_stop_service": svc})
+                    rm = {"ok": True}
+                    try:
+                        if os.path.exists(self.stop_file):
+                            os.remove(self.stop_file)
+                    except OSError as e:
+                        rm = {"ok": False, "error": str(e)}
+                    self.estop_on = False
+                    self.estop_app = False
+                    self.status_estop = False
+                    self.status_wake.set()
+                    steps = {"e_stop_service": svc, "stop_file": rm}
+                    if not rm["ok"]:
+                        self._release_failed("The STOP file could not be removed: %s" % rm["error"], steps)
+                    return {"steps": steps, "fake": self.fake, "all_ok": True}
+            # an e-stop arrived meanwhile, and our "release" may have reached the motors after its "stop"
+            again, stopfile = self._estop_service(True), self._estop_stopfile()
+            if again.get("success"):
+                self.estop_on = True
+            self.status_wake.set()
+            self._release_failed("Not released: E-stop was pressed during the release." +
+                                 ("" if again.get("success") else " The motors may be on: press E-stop again."),
+                                 {"e_stop_service": again, "stop_file": stopfile})
+
+    def _release_failed(self, message, steps):
         self.status_wake.set()
-        return {"steps": {"e_stop_service": svc, "stop_file": rm}, "fake": self.fake,
-                "all_ok": bool(svc.get("success")) and rm["ok"]}
+        raise BridgeError(message, steps=steps, fake=self.fake, all_ok=False)

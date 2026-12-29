@@ -833,6 +833,36 @@ if gnu_tar and b'GNU tar' in subprocess.run([gnu_tar, '--version'], capture_outp
 else:
     print('SKIP real tar run (needs GNU tar on a POSIX system)')
 
+# ---------------------------------------------------------------- safety: e-stop, release and starts of motion
+def new_bridge():
+    br = rb.Bridge(rb.FakeRos(), None, tempfile.mkdtemp(dir=OUT), True)
+    br.emit = lambda *a, **k: None
+    return br
+
+
+br = new_bridge()
+br.h_estop({})
+real_service, pressed = br._estop_service, []
+
+
+def press_during_release(on):
+    if not on and not pressed:
+        pressed.append(1)
+        br.h_estop({})
+    return real_service(on)
+
+
+br._estop_service = press_during_release
+msg = refuses(br.h_estop_release, {}, exc=rb.BridgeError)
+check('release: an e-stop pressed during it wins (STOP stays, motors off, refused)',
+      msg is not None and os.path.exists(br.stop_file) and br.ros.wheels_enabled is False and br.estop_on is True, str(msg))
+br = new_bridge()
+br.h_estop({})
+br._estop_service = lambda on: {'success': False, 'message': 'service gone'}
+msg = refuses(br.h_estop_release, {}, exc=rb.BridgeError)
+check('release: a failed service call keeps the STOP file and is refused',
+      msg is not None and os.path.exists(br.stop_file) and br.estop_on is True, str(msg))
+
 shutil.rmtree(OUT, ignore_errors=True)
 print('\n%s' % ('ALL PASSED' if not fails else '%d FAILED' % fails))
 sys.exit(fails)
