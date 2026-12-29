@@ -4987,6 +4987,11 @@ class EstopMixin:
             if not self.trips._wait_gone(self.trips.blockers, 2.0):
                 self._release_failed("E-stop NOT released: a delivery trip is still running, or Studio cannot check. "
                                      "The STOP file is kept; wait a moment and release again.", {})
+            with self.estop_lock:
+                pressed = self.estop_gen != gen
+            if pressed:         # during the checks above: the motors must not be released at all
+                self._release_failed("Not released: E-stop was pressed during the release.",
+                                     {"stop_file": self._estop_stopfile()})
             svc = self._estop_service(False)
             with self.estop_lock:           # never held across a service call: the e-stop must not wait
                 if self.estop_gen == gen:
@@ -5408,8 +5413,10 @@ class ServiceHandlersMixin:
         finally:
             self.motion_lock.release()
         if self.estop_gen != gen:       # the e-stop may have looked before the trip's process was there
-            self.trips.estop()
-            raise BridgeError("The trip was stopped: E-stop was pressed while it was starting.")
+            if self.trips.estop().get("ok"):
+                raise BridgeError("The trip was stopped: E-stop was pressed while it was starting.")
+            raise BridgeError("E-stop was pressed while the trip was starting, and the trip may still be running. "
+                              "Press E-stop again.")
         return res
 
     def _start_trip(self, c):

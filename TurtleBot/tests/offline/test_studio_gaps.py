@@ -1049,6 +1049,48 @@ finally:
 check('the ssh fallback interrupts a trip mission too', res['ok'] is True and bool(sent_cmd)
       and "pkill -INT -f '[d]elivery_mission[.]py'" in sent_cmd[0], str(sent_cmd)[:200])
 
+# an e-stop during the release's trip check: the motors are never released
+br = new_bridge()
+br.h_estop({})
+sent, real_service = [], br._estop_service
+br._estop_service = lambda on: sent.append(on) or real_service(on)
+
+
+def press_while_checking(getter, seconds):
+    br.h_estop({})
+    return True
+
+
+br.trips._wait_gone = press_while_checking
+msg = refuses(br.h_estop_release, {}, exc=rb.BridgeError)
+check('release: an e-stop during its trip check means the motors are never released',
+      msg is not None and False not in sent and os.path.exists(br.stop_file) and br.ros.wheels_enabled is False,
+      str(msg) + str(sent))
+
+
+# an e-stop while a trip is starting: the trip is stopped, and only a stop that was seen is called one
+def trip_started_under_estop(stopped):
+    br = new_bridge()
+
+    def start(kind, confirm):
+        br.h_estop({})
+        br.trip_probe.mission = True
+        return {'started': True}
+
+    br.trips.start = start
+    if not stopped:
+        real_estop, calls = br.trips.estop, []
+        br.trips.estop = lambda *a: real_estop() if not calls.append(1) and len(calls) == 1 else {'ok': False}
+    return br, refuses(br.h_trip_start, {'trip': 'full', 'confirm': True}, exc=rb.BridgeError)
+
+
+br, msg = trip_started_under_estop(True)
+check('trip start: a trip that an e-stop overtook is stopped and refused',
+      msg is not None and 'trip was stopped' in msg and br.trip_probe.mission is False, str(msg))
+br, msg = trip_started_under_estop(False)
+check('trip start: without a confirmed stop it says the trip may still be running',
+      msg is not None and 'may still be running' in msg, str(msg))
+
 shutil.rmtree(OUT, ignore_errors=True)
 print('\n%s' % ('ALL PASSED' if not fails else '%d FAILED' % fails))
 sys.exit(fails)
