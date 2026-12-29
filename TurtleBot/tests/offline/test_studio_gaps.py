@@ -920,6 +920,55 @@ check('desktop e-stop: ok again when the ssh fallback stops the robot', res['ok'
 res, calls = desktop_estop(True, False)
 check('desktop e-stop: a confirmed stop needs no fallback', res['ok'] is True and calls == [], str(res))
 
+# dock / undock: a goal answered too late, or after a STOP appeared, is cancelled
+class LateGoal:
+    accepted = True
+
+    def __init__(self):
+        self.cancels = 0
+
+    def cancel_goal_async(self):
+        self.cancels += 1
+
+
+class LateFuture:
+    def __init__(self, goal):
+        self.goal, self.callbacks = goal, []
+
+    def add_done_callback(self, fn):
+        self.callbacks.append(fn)
+
+    def result(self):
+        return self.goal
+
+
+goal = LateGoal()
+future = LateFuture(goal)
+client = type('C', (), {'wait_for_server': lambda self, timeout_sec=0: True,
+                        'send_goal_async': lambda self, g, feedback_callback=None: future})()
+real = rb.RosReal.__new__(rb.RosReal)
+real._client = lambda name: (client, type('Dock', (), {'Goal': staticmethod(lambda: None)}))
+real._goals, real.emit = {}, lambda *a, **k: None
+msg = refuses(real.start_action, 'undock', 0.05, exc=rb.RosError)
+for fn in future.callbacks:
+    fn(future)
+check('a goal accepted after the 5 s wait is cancelled', msg is not None and goal.cancels == 1, str(msg))
+
+br = new_bridge()
+real_start = br.ros.start_action
+
+
+def stop_while_waiting(name, timeout=5.0):
+    r = real_start(name, timeout)
+    with open(br.stop_file, 'w'):
+        pass
+    return r
+
+
+br.ros.start_action = stop_while_waiting
+msg = refuses(br.h_undock, {'confirmed': True}, exc=rb.BridgeError)
+check('undock is cancelled when STOP appears while the goal is waiting', msg is not None and br.ros.active_actions() == [], str(msg))
+
 shutil.rmtree(OUT, ignore_errors=True)
 print('\n%s' % ('ALL PASSED' if not fails else '%d FAILED' % fails))
 sys.exit(fails)

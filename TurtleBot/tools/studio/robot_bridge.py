@@ -1945,11 +1945,30 @@ class RosReal(RosBase):
                 last_fb[0] = time.monotonic()
                 self.emit({"ev": "action", "name": name, "state": "feedback", "detail": str(msg.feedback)[:200]}, True)
 
-        done = threading.Event()
+        done, lock, given_up = threading.Event(), threading.Lock(), []
         fut = client.send_goal_async(cls.Goal(), feedback_callback=fb)
-        fut.add_done_callback(lambda f: done.set())
+
+        def answered(f):
+            with lock:
+                done.set()
+                late = bool(given_up)
+            if not late:
+                return
+            try:        # nobody waits for this goal any more: it must not move the robot now
+                goal = f.result()
+                if goal.accepted:
+                    goal.cancel_goal_async()
+                    self.emit({"ev": "action", "name": name, "state": "canceled", "detail": "answered too late"})
+            except Exception as e:
+                log("late goal", name, e)
+
+        fut.add_done_callback(answered)
         if not done.wait(timeout):
-            raise RosError("goal for /%s not answered in %.0f s" % (name, timeout))
+            with lock:
+                if not done.is_set():
+                    given_up.append(True)
+                    raise RosError("goal for /%s not answered in %.0f s; it is cancelled if the robot accepts it "
+                                   "later" % (name, timeout))
         gh = fut.result()
         if not gh.accepted:
             self.emit({"ev": "action", "name": name, "state": "rejected", "detail": ""})
@@ -5443,6 +5462,7 @@ class SystemMixin:
 
     # ---- actions
     def _action(self, name, c):
+        gen = self.estop_gen
         if not c.get("confirmed"):
             raise BridgeError("%s needs confirmation" % name)
         if os.path.exists(self.stop_file):
@@ -5454,6 +5474,10 @@ class SystemMixin:
             raise BridgeError("not started: %s" % why)
         self.teleop_disarm("the robot is about to %s" % name)
         r = self.ros.start_action(name)
+        # an e-stop may have come while the goal waited for its answer, when nothing could cancel it yet
+        if r.get("accepted") and (self.estop_gen != gen or os.path.exists(self.stop_file)):
+            self.ros.cancel_action(name)
+            raise BridgeError("%s cancelled: an e-stop or STOP file arrived while it was starting." % name)
         r["fake"] = self.fake
         return r
 

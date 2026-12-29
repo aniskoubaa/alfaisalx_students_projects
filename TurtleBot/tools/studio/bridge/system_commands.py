@@ -48,6 +48,7 @@ class SystemMixin:
 
     # ---- actions
     def _action(self, name, c):
+        gen = self.estop_gen
         if not c.get("confirmed"):
             raise BridgeError("%s needs confirmation" % name)
         if os.path.exists(self.stop_file):
@@ -59,6 +60,10 @@ class SystemMixin:
             raise BridgeError("not started: %s" % why)
         self.teleop_disarm("the robot is about to %s" % name)
         r = self.ros.start_action(name)
+        # an e-stop may have come while the goal waited for its answer, when nothing could cancel it yet
+        if r.get("accepted") and (self.estop_gen != gen or os.path.exists(self.stop_file)):
+            self.ros.cancel_action(name)
+            raise BridgeError("%s cancelled: an e-stop or STOP file arrived while it was starting." % name)
         r["fake"] = self.fake
         return r
 
