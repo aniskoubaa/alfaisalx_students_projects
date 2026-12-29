@@ -161,8 +161,10 @@ class EstopMixin:
                                      "is kept. Stop it under Programs (Stop all programs), then release again."
                                      % ", ".join(alive), {})
             # a navigation goal that is still active would drive as soon as the motors are back
-            if self.trips.stack_running() is not False and not (self.ros.available and self.ros.cancel_nav_goals()):
-                self._release_failed("E-stop NOT released: Studio could not confirm that the navigation goal is "
+            # base goals (undock, rotate, drive, wall follow) need cancelling with or without navigation
+            nav = self.trips.stack_running() is not False
+            if (self.ros.available or nav) and not (self.ros.available and self.ros.cancel_nav_goals(nav=nav)):
+                self._release_failed("E-stop NOT released: Studio could not confirm that the motion goal is "
                                      "cancelled. The STOP file is kept. Release again, or stop navigation on the robot "
                                      "with: pkill -INT -f '(delivery_stack|localization|nav2).launch.py'", {})
             with self.estop_lock:

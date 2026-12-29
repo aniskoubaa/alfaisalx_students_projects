@@ -1462,7 +1462,7 @@ class RosBase:
         """Names of the dock and undock goals sent from here that have not ended."""
         return []
 
-    def cancel_nav_goals(self, timeout=3.0):
+    def cancel_nav_goals(self, timeout=3.0, nav=True):
         """Cancel every navigation, dock and undock goal, whoever sent it. True only when each server answered."""
         return False
 
@@ -2031,25 +2031,34 @@ class RosReal(RosBase):
         done = threading.Event()
         fut = gh.cancel_goal_async()
         fut.add_done_callback(lambda f: done.set())
-        return done.wait(timeout)       # False: the robot did not answer, the goal may go on
+        if not done.wait(timeout):      # the robot did not answer, the goal may go on
+            return False
+        return getattr(fut.result(), "return_code", 0) != 1     # 1: the robot refused to cancel it
 
     def active_actions(self):
         return list(self._goals)
 
-    def cancel_nav_goals(self, timeout=3.0):
-        """The mission sends its own goals, so cancel_all_actions (this bridge's goals) does not reach them. An empty
-        cancel request means every goal of that action server."""
+    def cancel_nav_goals(self, timeout=3.0, nav=True):
+        """The mission and other programs send their own goals, so cancel_all_actions (this bridge's goals) does not
+        reach them. An empty cancel request means every goal of that action server. Dock and undock must answer, and
+        navigation too while it is running (nav); the other motion actions are cancelled where their server is there."""
         from action_msgs.srv import CancelGoal
         ok = True
-        for name in ("navigate_through_poses", "dock", "undock"):
+        required = ("dock", "undock") + (("navigate_through_poses",) if nav else ())
+        optional = ("rotate_angle", "drive_distance", "drive_arc", "wall_follow", "navigate_to_position") + \
+            (("navigate_to_pose",) if nav else ())
+        for name in required + optional:
             service = "/%s/_action/cancel_goal" % name
             try:
                 if name not in self._cancel:
                     self._cancel[name] = self.node.create_client(CancelGoal, service)
                 cl, end = self._cancel[name], time.monotonic() + timeout
-                while not cl.service_is_ready() and time.monotonic() < end:
+                ready_by = end if name in required else time.monotonic() + 0.3
+                while not cl.service_is_ready() and time.monotonic() < ready_by:
                     time.sleep(0.05)
                 if not cl.service_is_ready():
+                    if name in optional:        # no such server: nothing of that kind can be running
+                        continue
                     raise RosError("%s not available" % service)
                 done = threading.Event()
                 fut = cl.call_async(CancelGoal.Request())
@@ -2432,7 +2441,7 @@ class FakeRos(RosBase):
             return True
         return False
 
-    def cancel_nav_goals(self, timeout=3.0):
+    def cancel_nav_goals(self, timeout=3.0, nav=True):
         return True
 
     def cancel_all_actions(self):
@@ -5119,8 +5128,10 @@ class EstopMixin:
                                      "is kept. Stop it under Programs (Stop all programs), then release again."
                                      % ", ".join(alive), {})
             # a navigation goal that is still active would drive as soon as the motors are back
-            if self.trips.stack_running() is not False and not (self.ros.available and self.ros.cancel_nav_goals()):
-                self._release_failed("E-stop NOT released: Studio could not confirm that the navigation goal is "
+            # base goals (undock, rotate, drive, wall follow) need cancelling with or without navigation
+            nav = self.trips.stack_running() is not False
+            if (self.ros.available or nav) and not (self.ros.available and self.ros.cancel_nav_goals(nav=nav)):
+                self._release_failed("E-stop NOT released: Studio could not confirm that the motion goal is "
                                      "cancelled. The STOP file is kept. Release again, or stop navigation on the robot "
                                      "with: pkill -INT -f '(delivery_stack|localization|nav2).launch.py'", {})
             with self.estop_lock:

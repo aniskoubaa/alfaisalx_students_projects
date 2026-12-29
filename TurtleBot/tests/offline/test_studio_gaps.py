@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import types
 import zipfile
 
 sys.dont_write_bytecode = True
@@ -869,7 +870,7 @@ alive, kills, navs = [(4242, 'python3 delivery_mission.py')], [], []
 br.trips.fake = False
 br.trips.launchers = lambda: []
 br.trips.missions = lambda: list(alive)
-br.ros.cancel_nav_goals = lambda timeout=3.0: navs.append(timeout) or True
+br.ros.cancel_nav_goals = lambda timeout=3.0, **kw: navs.append(timeout) or True
 br.ros.wheels_enabled = False
 msg = refuses(br.h_estop_release, {}, exc=rb.BridgeError)
 check('release is refused while a trip mission is alive', msg is not None and 'trip' in msg
@@ -1097,7 +1098,7 @@ check('trip start: without a confirmed stop it says the trip may still be runnin
 for running in (True, None):
     br = new_bridge()
     br.trips.stack_running = lambda running=running: running
-    br.ros.cancel_nav_goals = lambda timeout=3.0: False
+    br.ros.cancel_nav_goals = lambda timeout=3.0, **kw: False
     res = br.h_estop({})
     msg = refuses(br.h_estop_release, {}, exc=rb.BridgeError)
     check('navigation running=%s: a failed cancel fails the e-stop step and keeps the stop' % running,
@@ -1105,10 +1106,15 @@ for running in (True, None):
           and os.path.exists(br.stop_file) and br.ros.wheels_enabled is False, str(res['steps']['nav_goals']) + str(msg))
 br = new_bridge()
 br.trips.stack_running = lambda: False
-br.ros.cancel_nav_goals = lambda timeout=3.0: False
+br.ros.cancel_nav_goals = lambda timeout=3.0, nav=True: not nav      # no navigation server, the base answers
 res = br.h_estop({})
 check('navigation stopped: no cancel answer is no failure', res['steps']['nav_goals']['ok'] is None
       and br.h_estop_release({})['all_ok'] is True, str(res['steps']['nav_goals']))
+br.h_estop({})
+br.ros.cancel_nav_goals = lambda timeout=3.0, nav=True: False       # the base does not answer either
+msg = refuses(br.h_estop_release, {}, exc=rb.BridgeError)
+check('navigation stopped: release still waits for the base goals to be cancelled',
+      msg is not None and os.path.exists(br.stop_file) and br.ros.wheels_enabled is False, str(msg))
 
 # a program that cannot be killed: the e-stop says so and the release waits for it
 br = program_bridge()
@@ -1152,6 +1158,64 @@ silent = type('G', (), {'cancel_goal_async': lambda self: type('F', (), {'add_do
 real = rb.RosReal.__new__(rb.RosReal)
 real._goals = {'dock': silent}
 check('cancel_action is False when the robot does not answer', real.cancel_action('dock', 0.05) is False)
+
+
+class Answer:
+    def __init__(self, code):
+        self.code = code
+
+    def add_done_callback(self, fn):
+        fn(self)
+
+    def result(self):
+        return type('R', (), {'return_code': self.code})()
+
+
+real._goals = {'dock': type('G', (), {'cancel_goal_async': lambda self: Answer(1)})()}
+check('cancel_action is False when the robot refuses', real.cancel_action('dock', 0.05) is False)
+
+
+# every motion goal is cancelled, not only dock and navigation; a missing required server or a refusal is not success
+def goal_cancel(missing=(), refused=(), nav=True):
+    asked = []
+
+    class Client:
+        def __init__(self, name):
+            self.name = name
+
+        def service_is_ready(self):
+            return self.name not in missing
+
+        def call_async(self, req):
+            asked.append(self.name)
+            return Answer(1 if self.name in refused else 0)
+
+    ros = rb.RosReal.__new__(rb.RosReal)
+    ros._cancel = {}
+    ros.node = type('N', (), {'create_client': lambda self, t, service: Client(service.split('/')[1])})()
+    return ros.cancel_nav_goals(0.05, nav=nav), asked
+
+
+had = {n: sys.modules.get(n) for n in ('action_msgs', 'action_msgs.srv')}
+srv = types.ModuleType('action_msgs.srv')
+srv.CancelGoal = type('CancelGoal', (), {'Request': object})
+sys.modules['action_msgs'], sys.modules['action_msgs.srv'] = types.ModuleType('action_msgs'), srv
+try:
+    ok, asked = goal_cancel()
+    check('release cancels the base motion goals too', ok is True and
+          {'dock', 'undock', 'rotate_angle', 'drive_distance', 'drive_arc', 'wall_follow', 'navigate_through_poses'} <= set(asked), str(asked))
+    ok, asked = goal_cancel(nav=False)
+    check('without navigation only the base goals are asked for', ok is True and 'navigate_through_poses' not in asked
+          and 'undock' in asked, str(asked))
+    check('a missing undock server is not success', goal_cancel(missing=('undock',))[0] is False)
+    check('a motion action the robot does not have is skipped', goal_cancel(missing=('wall_follow',))[0] is True)
+    check('a refused cancel is not success', goal_cancel(refused=('rotate_angle',))[0] is False)
+finally:
+    for n, m in had.items():
+        if m is None:
+            sys.modules.pop(n, None)
+        else:
+            sys.modules[n] = m
 br = new_bridge()
 br.ros.active_actions, br.ros.cancel_all_actions = lambda: ['dock'], lambda: []
 check('e-stop: a dock goal that is not cancelled fails its step', br._estop_cancel()['ok'] is False)
