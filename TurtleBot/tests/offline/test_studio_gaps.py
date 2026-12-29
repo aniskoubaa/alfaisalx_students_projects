@@ -863,6 +863,38 @@ msg = refuses(br.h_estop_release, {}, exc=rb.BridgeError)
 check('release: a failed service call keeps the STOP file and is refused',
       msg is not None and os.path.exists(br.stop_file) and br.estop_on is True, str(msg))
 
+# a trip that the e-stop meets: the mission is interrupted, navigation goals are cancelled, release waits
+br = new_bridge()
+alive, kills, navs = [(4242, 'python3 delivery_mission.py')], [], []
+br.trips.fake = False
+br.trips.launchers = lambda: []
+br.trips.missions = lambda: list(alive)
+br.ros.cancel_nav_goals = lambda timeout=3.0: navs.append(timeout) or True
+br.ros.wheels_enabled = False
+msg = refuses(br.h_estop_release, {}, exc=rb.BridgeError)
+check('release is refused while a trip mission is alive', msg is not None and 'trip' in msg
+      and br.ros.wheels_enabled is False, str(msg))
+br.trips.missions = lambda: None
+check('release is refused when the trip cannot be checked', refuses(br.h_estop_release, {}, exc=rb.BridgeError) is not None)
+br.trips.missions = lambda: list(alive)
+real_kill = os.kill
+
+
+def fake_kill(pid, sig):
+    kills.append((pid, sig))
+    del alive[:]
+
+
+os.kill = fake_kill
+try:
+    res = br.h_estop({})
+finally:
+    os.kill = real_kill
+check('e-stop sends one SIGINT to the running trip mission', kills == [(4242, rb.signal.SIGINT)]
+      and res['steps'].get('trip', {}).get('ok') is True, str(kills) + str(res['steps'].get('trip')))
+check('e-stop cancels the navigation goals', len(navs) == 1 and res['steps'].get('nav_goals', {}).get('ok') is True, str(navs))
+check('release works once the mission has ended', br.h_estop_release({})['all_ok'] is True)
+
 shutil.rmtree(OUT, ignore_errors=True)
 print('\n%s' % ('ALL PASSED' if not fails else '%d FAILED' % fails))
 sys.exit(fails)

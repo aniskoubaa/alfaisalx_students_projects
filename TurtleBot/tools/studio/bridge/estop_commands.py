@@ -91,16 +91,23 @@ class EstopMixin:
     def _estop_cancel(self):
         return {"ok": True, "cancelled": self.ros.cancel_all_actions() if self.ros.available else []}
 
+    def _estop_nav(self):
+        """A trip mission sends its own navigation, dock and undock goals: cancel those of anyone."""
+        if not self.ros.available:
+            return {"ok": None, "note": "ROS not available"}
+        if self.ros.cancel_nav_goals(2.0):
+            return {"ok": True}
+        return {"ok": None, "note": "no confirmation (normal when navigation is not running)"}
+
     def h_estop(self, c):
         with self.estop_lock:           # first of all: a Release that is running now must see this and give way
             self.estop_gen += 1
         self.teleop_disarm("e-stop")        # manual driving ends first; the zero burst below follows at once
-        # a trip start that still waits for the navigation stack must never drive later; not waited for
-        threading.Thread(target=self.trips.abort_pending, daemon=True, name="estop-trip").start()
         # step 1 starts first and immediately; the other steps never wait for it or for each other
         res = self._parallel({"zero_cmd_vel": self._estop_zero, "stop_file": self._estop_stopfile,
                               "programs": self._estop_programs, "e_stop_service": lambda: self._estop_service(True),
-                              "cancel_goals": self._estop_cancel}, 7.0)
+                              "cancel_goals": self._estop_cancel, "trip": self.trips.estop,
+                              "nav_goals": self._estop_nav}, 7.0)
         svc = res["e_stop_service"]
         if svc.get("success"):
             self.estop_on = True
@@ -114,6 +121,10 @@ class EstopMixin:
         gen = self.estop_gen            # an e-stop pressed from here on wins over this release
         with self.release_lock:
             self.trips.abort_pending()      # releasing the stop must not let an old start through
+            # the mission looks at the STOP file only early on: releasing under a live one would let it drive
+            if not self.trips._wait_gone(self.trips.blockers, 2.0):
+                self._release_failed("E-stop NOT released: a delivery trip is still running, or Studio cannot check. "
+                                     "The STOP file is kept; wait a moment and release again.", {})
             svc = self._estop_service(False)
             with self.estop_lock:           # never held across a service call: the e-stop must not wait
                 if self.estop_gen == gen:

@@ -442,6 +442,43 @@ class TripService:
                 ended = False
         return ended and found is not None
 
+    def blockers(self):
+        """Missions and waiting starts, or None when that cannot be told. Waiting starts are looked at first: one
+        that becomes the mission in between is then still seen."""
+        waiting = self.launchers()
+        running = self.missions()
+        return None if waiting is None or running is None else waiting + running
+
+    def estop(self, wait=5.0):
+        """The e-stop's step: cancel a waiting start, then one SIGINT to every mission, and wait for them to end.
+        The STOP file alone is not enough: a mission reads it once, before many seconds of imports."""
+        self.abort_pending()
+        if self.fake:
+            running = bool(self.routes.probe.mission)
+            self.routes.probe.mission = False
+            return {"ok": True, "missions": int(running)}
+        signalled, end = set(), time.monotonic() + wait
+        while True:
+            waiting = self.launchers()
+            running = self.missions()
+            for pid, _ in running or []:
+                if pid in signalled:    # a second SIGINT could cut the mission's own stopping short
+                    continue
+                signalled.add(pid)
+                try:
+                    os.kill(pid, signal.SIGINT)
+                except ProcessLookupError:
+                    pass
+                except OSError as e:
+                    log("trip: cannot signal the mission:", e)
+            if waiting == [] and running == []:
+                return {"ok": True, "missions": len(signalled)}
+            if running is None or waiting is None:
+                return {"ok": False, "error": "cannot tell whether a trip is running"}
+            if time.monotonic() >= end:
+                return {"ok": False, "error": "a delivery trip is still running"}
+            time.sleep(0.25)
+
     def _wait_gone(self, getter, seconds):
         end = time.monotonic() + seconds
         while True:
