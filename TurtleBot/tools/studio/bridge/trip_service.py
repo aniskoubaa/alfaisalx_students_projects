@@ -452,12 +452,13 @@ class TripService:
     def estop(self, wait=5.0):
         """The e-stop's step: cancel a waiting start, then one SIGINT to every mission, and wait for them to end.
         The STOP file alone is not enough: a mission reads it once, before many seconds of imports."""
+        end = time.monotonic() + wait      # from here: the e-stop waits a limited time for this step as a whole
         self.abort_pending()
         if self.fake:
             running = bool(self.routes.probe.mission)
             self.routes.probe.mission = False
             return {"ok": True, "missions": int(running)}
-        signalled, end = set(), time.monotonic() + wait
+        signalled = set()
         while True:
             waiting = self.launchers()
             running = self.missions()

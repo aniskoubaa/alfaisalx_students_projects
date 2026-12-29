@@ -1032,6 +1032,23 @@ check('the one-program-per-shape scripts count as moving programs',
       bool(rb.re.search(rb.MOTION_REGEX, 'python3 /x/shape_square.py')) and 'shape_square.py' in st.MOTION_FILES
       and bool(rb.re.search(st.MOTION_PKILL_REGEX, 'python3 /x/shape_figure_eight.py')))
 
+# the ssh fallback also reaches a trip mission
+sent_cmd = []
+real_find, real_run = st.find_exe, st.subprocess.run
+real_argv = st.build_ssh_argv
+st.find_exe = lambda name: 'ssh'
+st.build_ssh_argv = lambda ssh, host, key, hosts, cmd, **kw: sent_cmd.append(cmd) or ['ssh']
+st.subprocess.run = lambda *a, **k: type('R', (), {'returncode': 0, 'stdout': 'success=True', 'stderr': ''})()
+app = type('S', (st.ForwardingMixin,), {'key_path': lambda self, create=False: 'k', 'user': lambda self: 'ubuntu'})()
+app.fake, app.settings, app.known_hosts = False, {}, 'h'
+app.bridge = type('B', (), {'host': 'turtlebot4'})()
+try:
+    res = app._estop_fallback()
+finally:
+    st.find_exe, st.subprocess.run, st.build_ssh_argv = real_find, real_run, real_argv
+check('the ssh fallback interrupts a trip mission too', res['ok'] is True and bool(sent_cmd)
+      and "pkill -INT -f '[d]elivery_mission[.]py'" in sent_cmd[0], str(sent_cmd)[:200])
+
 shutil.rmtree(OUT, ignore_errors=True)
 print('\n%s' % ('ALL PASSED' if not fails else '%d FAILED' % fails))
 sys.exit(fails)
