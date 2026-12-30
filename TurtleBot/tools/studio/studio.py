@@ -2199,6 +2199,16 @@ class Bridge:
         """cmd: dict with 'cmd' and args. Returns the reply event (dict). Raises BridgeError on no connection / timeout."""
         if not self.connected:
             raise BridgeError('not connected')
+        name = cmd.get('cmd')
+        motion = name in ('dock', 'undock', 'trip_start') or (name == 'run' and bool(cmd.get('motion')))
+        if motion:
+            # the bridge refuses a motion command that arrives long after this answer (a stalled Wi-Fi link)
+            try:
+                at = self.request({'cmd': 'ping'}, 5).get('at')
+            except BridgeError as e:
+                raise BridgeError('not started: the robot did not answer (%s)' % e)
+            if at is not None:
+                cmd = dict(cmd, as_of=at)
         with self.lock:
             ident = self.next_id
             self.next_id += 1
@@ -2215,7 +2225,9 @@ class Bridge:
         if not slot[0].wait(timeout):
             with self.lock:
                 self.pending.pop(ident, None)
-            raise BridgeError('timeout after %.0f s waiting for the robot' % timeout)
+            raise BridgeError('timeout after %.0f s waiting for the robot' % timeout +
+                              ('. It may still have started: watch the robot and press E-stop if it moves.'
+                               if motion else ''))
         return slot[1][0]
 
     def stop(self, quiet=False):

@@ -61,6 +61,12 @@ robot. With a person next to the robot, wheels off the ground first:
 3. Start a program that moves, then a second one: the second is refused.
 4. Press Undock and E-stop at once: the robot does not undock after the stop.
 5. Stop with Studio's robot link broken (the ssh fallback): a running trip is interrupted.
+6. Run `motion_test.sh` and press Stop during the spin, then again during docking: the move ends and no next step
+   starts. Do the same with `campaign.sh`.
+7. Press Undock, then E-stop, then Release: the robot stays still. Release must not be refused when navigation is not
+   running (the dock, undock and other motion cancel services have to answer).
+8. Drive with a right-click menu opening while a key is held (2.x interface): the robot stops.
+9. Cut the Wi-Fi, press Run on a moving program, restore it after half a minute: nothing starts.
 
 Also open: when the bridge has no ROS connection, Release needs the stop service to report success, which firmware
 I.0.0 was recorded as not doing; the STOP file then stays until Studio reconnects. `examples/health_check.py` and

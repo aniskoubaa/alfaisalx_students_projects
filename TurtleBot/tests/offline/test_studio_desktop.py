@@ -775,6 +775,43 @@ class FakeApp:
 
 
 fa = FakeApp()
+# a motion command carries the robot's own time, asked for just before it; a lost answer says it may have started
+link = st.Bridge(fa)
+link.connected = True
+sent = []
+
+
+def answer_ping(msg):
+    sent.append(msg)
+    if msg['cmd'] == 'ping':
+        slot = link.pending.pop(msg['id'])
+        slot[1].append({'ok': True, 'at': 123.5})
+        slot[0].set()
+
+
+link._send = answer_ping
+try:
+    link.request({'cmd': 'run', 'motion': True, 'path': 'a.py'}, 0.05)
+    said = ''
+except st.BridgeError as e:
+    said = str(e)
+check('a motion command is stamped with the robot time and its timeout warns it may run',
+      [m['cmd'] for m in sent] == ['ping', 'run'] and sent[1].get('as_of') == 123.5 and 'may still have started' in said,
+      str((sent, said)))
+del sent[:]
+try:
+    link.request({'cmd': 'run', 'motion': False, 'path': 'a.py'}, 0.05)
+except st.BridgeError as e:
+    said = str(e)
+check('other commands are sent as before', [m['cmd'] for m in sent] == ['run'] and 'as_of' not in sent[0]
+      and 'may still' not in said, str((sent, said)))
+link._send = lambda msg: None
+try:
+    link.request({'cmd': 'undock'}, 0.05)
+except st.BridgeError as e:
+    said = str(e)
+check('without an answer to the time question nothing that moves is sent', said.startswith('not started:'), said)
+
 br = st.Bridge(fa)
 br.start([sys.executable, '-c', 'import sys; sys.stderr.write("Permission denied (publickey).\\n"); sys.exit(255)'], 'h', 'custom')
 end = time.monotonic() + 20      # starting Python took more than a fixed 1 s on a busy laptop

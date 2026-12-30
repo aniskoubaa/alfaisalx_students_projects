@@ -26,6 +26,7 @@ from .telemetry_commands import *  # bundle: skip
 
 # Practice with no robot: what the simulated robot answers. Planning, rehearsing, looking and stopping; anything not
 # listed is refused here, so nothing is run, copied, written or driven whatever window asks.
+MOTION_MAX_AGE = 10.0          # s from Studio asking for the time to the motion command arriving
 PRACTICE_COMMANDS = frozenset((
     "ping", "shutdown", "status_on", "status_off", "scan_on", "scan_off", "pose_on", "pose_off", "map_on", "map_off",
     "maps_list", "map_preview", "routes_list", "route_set_current", "route_check", "route_upload_cleanup", "route_plan",
@@ -145,6 +146,13 @@ class Bridge(BasicCommandsMixin, FilesMixin, WifiMixin, ProgramsMixin, EstopMixi
         if self.practice and name not in PRACTICE_COMMANDS and not disarm:
             motion = name in ("run", "dock", "undock", "trip_start")     # "not started:" is what the page looks for
             self.reply(cid, False, error=("not started: " if motion else "") + PRACTICE_REFUSAL)
+            return
+        # A motion command carries the time this bridge reported just before it was sent. One that was held up on
+        # a bad link must not move the robot long after Studio gave up on it.
+        sent = cmd.get("as_of")
+        if isinstance(sent, (int, float)) and not -1.0 <= time.monotonic() - sent <= MOTION_MAX_AGE:
+            self.reply(cid, False, error="not started: the command took too long to reach the robot. Check the link, "
+                                         "then try again.")
             return
         try:
             res = fn(cmd) or {}

@@ -8,7 +8,7 @@ from .stream_helpers import *  # bundle: skip
 class BasicCommandsMixin:
     # ---- simple commands
     def h_ping(self, c):
-        return {"pong": True}
+        return {"pong": True, "at": round(time.monotonic(), 3)}
 
     def h_shutdown(self, c):
         self.teleop_disarm("bridge shutting down")

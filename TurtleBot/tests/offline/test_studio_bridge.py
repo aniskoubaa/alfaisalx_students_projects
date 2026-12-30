@@ -331,6 +331,12 @@ check('hello: fields, fake', hello is not None and hello['fake'] is True and hel
       and hello['pid'] == b.p.pid and 'hostname' in hello and hello['ros'] is False, str(hello))
 r = b.send('ping')
 check('ping', r and r['ok'] and r['pong'] is True)
+at = r['at']
+r = b.send('undock', confirmed=True, as_of=at - 60)
+check('a motion command that arrives late is refused', r and r['ok'] is False and r['error'].startswith('not started:')
+      and 'too long' in r['error'], str(r))
+r = b.send('ping', as_of=b.send('ping')['at'])
+check('one that arrives in time is handled', r and r['ok'] is True, str(r))
 r = b.send('definitely_not_a_command')
 check('unknown command: ok false, bridge keeps running', r and r['ok'] is False and 'unknown' in r['error'] and b.p.poll() is None)
 b.raw('this is not json\n{"id":99,"cmd":"ping"}\n[1,2]\n')
