@@ -52,6 +52,7 @@ class Bridge(BasicCommandsMixin, FilesMixin, WifiMixin, ProgramsMixin, EstopMixi
         self.estop_t = 0.0
         self.unkilled_runs, self.unkilled_pkill = [], False     # programs the last e-stop could not stop
         self.estop_gen = 0                          # counts e-stops; a release or a start that sees it change gives way
+        self.estop_running = 0                      # e-stops still being applied; no release meanwhile
         self.estop_lock = threading.Lock()          # the counter and the release's last step; held only briefly
         self.motion_lock = threading.Lock()         # one start of motion at a time; the e-stop never takes it
         self.release_lock = threading.Lock()        # one release at a time; the e-stop never takes it

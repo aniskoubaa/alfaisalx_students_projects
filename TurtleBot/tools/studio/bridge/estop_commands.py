@@ -124,6 +124,14 @@ class EstopMixin:
     def h_estop(self, c):
         with self.estop_lock:           # first of all: a Release that is running now must see this and give way
             self.estop_gen += 1
+            self.estop_running += 1
+        try:
+            return self._estop_all()
+        finally:
+            with self.estop_lock:
+                self.estop_running -= 1
+
+    def _estop_all(self):
         self.teleop_disarm("e-stop")        # manual driving ends first; the zero burst below follows at once
         # step 1 starts first and immediately; the other steps never wait for it or for each other
         res = self._parallel({"zero_cmd_vel": self._estop_zero, "stop_file": self._estop_stopfile,
@@ -140,7 +148,11 @@ class EstopMixin:
         return out
 
     def h_estop_release(self, c):
-        gen = self.estop_gen            # an e-stop pressed from here on wins over this release
+        with self.estop_lock:
+            gen, busy = self.estop_gen, self.estop_running     # an e-stop pressed from here on wins over this release
+        if busy:    # from another window: it is older than this release, so the counter would not show it
+            self._release_failed("Not released: E-stop is still being applied. Wait for it to finish, then release "
+                                 "again.", {})
         with self.release_lock:
             self.trips.abort_pending()      # releasing the stop must not let an old start through
             # the mission looks at the STOP file only early on: releasing under a live one would let it drive

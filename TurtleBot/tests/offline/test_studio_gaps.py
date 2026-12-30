@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import types
 import zipfile
 
@@ -1158,6 +1159,28 @@ silent = type('G', (), {'cancel_goal_async': lambda self: type('F', (), {'add_do
 real = rb.RosReal.__new__(rb.RosReal)
 real._goals = {'dock': silent}
 check('cancel_action is False when the robot does not answer', real.cancel_action('dock', 0.05) is False)
+
+# a release sent while an e-stop from another window is still running must not win
+br = new_bridge()
+inside, go = threading.Event(), threading.Event()
+real_zero = br._estop_zero
+
+
+def slow_zero():
+    inside.set()
+    go.wait(5)
+    return real_zero()
+
+
+br._estop_zero = slow_zero
+pressing = threading.Thread(target=br.h_estop, args=({},), daemon=True)
+pressing.start()
+inside.wait(5)
+msg = refuses(br.h_estop_release, {}, exc=rb.BridgeError)
+check('release is refused while an e-stop is still being applied', msg is not None and 'still being applied' in msg, str(msg))
+go.set()
+pressing.join(10)
+check('release works once the e-stop has finished', br.h_estop_release({})['all_ok'] is True)
 
 
 class Answer:
