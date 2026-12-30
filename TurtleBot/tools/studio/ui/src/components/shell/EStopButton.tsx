@@ -1,6 +1,8 @@
 import { OctagonX } from 'lucide-react';
 import { useEstopKeys } from '../../lib/estopKeys';
-import { triggerEstop } from '../../state/actions';
+import { triggerEstop, unsettledMotion } from '../../state/actions';
+import { useStudio } from '../../state/store';
+import { useDrive } from '../../features/teleop/driveStore';
 
 /**
  * The one loud element. Always visible in the top bar. Also bound to Esc, Space and
@@ -24,7 +26,17 @@ export function EStopButton() {
   );
 }
 
+function robotMayMove(): boolean {
+  return (
+    useDrive.getState().phase !== 'off' ||
+    Object.values(useStudio.getState().runs).some((r) => r.motion && r.alive) ||
+    unsettledMotion()
+  );
+}
+
+const fire = () => void triggerEstop();
+
 export function EStopKeys() {
-  useEstopKeys(() => void triggerEstop());
+  useEstopKeys(fire, robotMayMove);
   return null;
 }

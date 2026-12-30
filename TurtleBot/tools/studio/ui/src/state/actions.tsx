@@ -137,6 +137,13 @@ export async function onConnected(wasReconnecting: boolean): Promise<void> {
 /* ---------- e-stop ---------- */
 
 let estopBusy = false;
+let estopFailed = false;
+let dockingUntil = 0;
+
+/** A stop that did not get through, or a dock or undock that may still be under way. */
+export function unsettledMotion(): boolean {
+  return estopFailed || Date.now() < dockingUntil;
+}
 
 export async function triggerEstop(): Promise<void> {
   // Every press answers an open question "no", also one made while an answer is still awaited.
@@ -146,6 +153,8 @@ export async function triggerEstop(): Promise<void> {
   st().setEstopLocal(true);
   try {
     const r = await api().estop();
+    estopFailed = !r.ok;
+    if (r.ok) dockingUntil = 0;
     st().addLog(r.ok ? 'warn' : 'error', 'E-stop sent' + (r.ok ? '' : ': ' + r.error), true);
     void inform({
       key: 'estop-result',
@@ -185,6 +194,7 @@ export async function releaseEstop(): Promise<void> {
   }
   const r = report(await api().bridge('estop_release'), 'Release e-stop');
   if (r.ok) {
+    estopFailed = false;
     st().setEstopLocal(false);
     notify('ok', 'E-stop released.');
   }
@@ -201,7 +211,9 @@ export async function dockAction(cmd: 'undock' | 'dock'): Promise<void> {
     { dockWarning: false },
   );
   if (!ok) return;
+  dockingUntil = Date.now() + 90_000; // before the answer: a lost one may still have started it
   const r = report(await api().bridge(cmd, { confirmed: true }), label);
+  if (!r.ok && r.error?.startsWith('not started:')) dockingUntil = 0;
   if (r.ok) notify('info', `${label} started.`);
 }
 

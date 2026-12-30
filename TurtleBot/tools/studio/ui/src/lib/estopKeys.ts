@@ -18,9 +18,10 @@ const ACTIVATES_ON_SPACE =
 /**
  * Should this key press fire the E-STOP?
  * Ctrl+Shift+E works everywhere, also inside the code editor. Esc and Space work
- * everywhere except while typing, and Space is left alone on things it activates.
+ * everywhere except while typing, and Space is left alone on things it activates
+ * unless the robot may be moving (`mayMove`): then Space stops, whatever has the focus.
  */
-export function isEstopKey(e: KeyLike): boolean {
+export function isEstopKey(e: KeyLike, mayMove = false): boolean {
   if (e.repeat) return false;
   if (e.ctrlKey && e.shiftKey && (e.key === 'E' || e.key === 'e')) return true;
   if (e.ctrlKey || e.metaKey || e.altKey) return false;
@@ -30,19 +31,32 @@ export function isEstopKey(e: KeyLike): boolean {
   const control = t?.closest(ACTIVATES_ON_SPACE);
   // A greyed-out control does nothing with Space, and a button that greys out when clicked keeps the focus for a
   // moment: Space must still stop then.
-  if (e.key === ' ' && (!control || control.matches(':disabled,[aria-disabled="true"]'))) return true;
+  if (e.key === ' ' && (mayMove || !control || control.matches(':disabled,[aria-disabled="true"]')))
+    return true;
   return false;
 }
 
 /** Listen for the E-STOP keys on the whole page. */
-export function useEstopKeys(fire: () => void): void {
+export function useEstopKeys(fire: () => void, mayMove: () => boolean = () => false): void {
   useEffect(() => {
+    let swallow = false;
     const onKey = (e: KeyboardEvent) => {
-      if (!isEstopKey(e)) return;
+      if (!isEstopKey(e, mayMove())) return;
       e.preventDefault();
+      swallow = e.key === ' ';
       fire();
     };
+    // A button is pressed when Space is let go, so that release is swallowed too.
+    const onUp = (e: KeyboardEvent) => {
+      if (e.key !== ' ' || !swallow) return;
+      swallow = false;
+      e.preventDefault();
+    };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [fire]);
+    document.addEventListener('keyup', onUp);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keyup', onUp);
+    };
+  }, [fire, mayMove]);
 }

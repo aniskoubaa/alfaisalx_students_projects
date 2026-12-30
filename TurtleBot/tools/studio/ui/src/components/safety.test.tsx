@@ -62,6 +62,26 @@ describe('E-STOP', () => {
     expect(calls.filter((c) => c.path === '/api/estop')).toHaveLength(0);
   });
 
+  it('stops on Space over a button while a program may be moving the robot', async () => {
+    const { calls } = installApi(answer);
+    render(<Harness />);
+    act(() => useStudio.getState().addRun({ id: 'r1', name: 'drive_test.py', motion: true }));
+    screen.getByRole('button', { name: 'Other button' }).focus();
+    await userEvent.keyboard(' ');
+    await waitFor(() => expect(calls.filter((c) => c.path === '/api/estop')).toHaveLength(1));
+  });
+
+  it('stops on Space over a button after a stop that did not get through', async () => {
+    const { calls } = installApi((c) =>
+      c.path === '/api/estop' ? { ok: false, error: 'bridge down' } : { ok: true },
+    );
+    render(<Harness />);
+    await userEvent.keyboard('{Escape}');
+    await screen.findByRole('dialog', { name: 'The e-stop may have failed' });
+    await userEvent.keyboard(' ');
+    await waitFor(() => expect(calls.filter((c) => c.path === '/api/estop')).toHaveLength(2));
+  });
+
   it('works with Ctrl+Shift+E even inside a text field', async () => {
     const { calls } = installApi(answer);
     render(<Harness />);
