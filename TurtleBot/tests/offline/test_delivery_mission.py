@@ -2,7 +2,9 @@
 and the DeliveryMission state machine driven by a FakeRobot with a virtual clock. No robot and no ROS needed.
 Usage (from the repo root or from this folder): python test_delivery_mission.py
 """
+import contextlib
 import copy
+import io
 import os
 import random
 import re
@@ -1308,6 +1310,57 @@ r = FakeRobot(presses=GOOD_PRESSES, stop_fn=lambda r: 'x' if r.t - r.warned_at <
 res = run(r)
 check('a Stop during the warning: that drive never starts', res.code == 130 and r.calls.count('go_through') == 1,
       f'{res.code} {r.calls}')
+
+# ---------------------------------------------------------------- only one mission at a time
+class FakeFcntl:
+    LOCK_EX, LOCK_NB = 2, 4
+
+    def __init__(self, held):
+        self.held, self.files = held, []
+
+    def flock(self, f, how):
+        self.files.append(f)
+        if self.held:
+            raise BlockingIOError(11, 'Resource temporarily unavailable')
+
+
+def main_output(argv, lock):
+    real = dm.fcntl, dm.LOCK_FILE
+    dm.fcntl, dm.LOCK_FILE = lock, os.path.join(tempfile.mkdtemp(prefix='tb4_lock_'), 'mission.lock')
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            code = dm.main(argv)
+    finally:
+        dm.fcntl, dm.LOCK_FILE = real
+    return code, out.getvalue()
+
+
+NO_ROUTE = ['--route', 'no_such_route.yaml', '--yes']
+for extra in ([], ['--trip', 'home'], ['--allow-undocked']):
+    code_, out_ = main_output(NO_ROUTE + extra, FakeFcntl(held=True))
+    check(f'a mission is running: a second one {extra} is refused before anything else',
+          code_ == core.EXIT_REFUSED and 'another delivery is running' in out_ and 'route' not in out_, out_)
+lock_ = FakeFcntl(held=False)
+code_, out_ = main_output(NO_ROUTE, lock_)
+check('the lock is free: the mission takes it, goes on, and releases it at its end',
+      'another delivery' not in out_ and len(lock_.files) == 1 and lock_.files[0].closed, out_)
+code_, out_ = main_output(NO_ROUTE + ['--dry-run'], FakeFcntl(held=True))
+check('a dry run is not held off by the lock', 'another delivery' not in out_, out_)
+if dm.fcntl is not None:   # the real lock (Linux)
+    real_file_, dm.LOCK_FILE = dm.LOCK_FILE, os.path.join(tempfile.mkdtemp(prefix='tb4_lock_'), 'mission.lock')
+    try:
+        first_ = dm.take_mission_lock()
+        try:
+            dm.take_mission_lock().close()
+            second_ = True
+        except BlockingIOError:
+            second_ = False
+        first_.close()
+        dm.take_mission_lock().close()
+        check('flock: a second lock is refused while the first is held, and free again afterwards', not second_)
+    finally:
+        dm.LOCK_FILE = real_file_
 
 print(f'\n{count} checks, {fails} failure(s)')
 sys.exit(1 if fails else 0)

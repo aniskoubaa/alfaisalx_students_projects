@@ -90,6 +90,11 @@ import signal
 import sys
 import time
 
+try:
+    import fcntl   # Linux only: without it (an offline test on another system) no lock is taken
+except ImportError:
+    fcntl = None
+
 PROGRAM_START = time.monotonic()      # the TB-25 settle time counts from here
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -114,6 +119,7 @@ STOP_RATE = 20                # Hz, rate of that burst
 SERVER_WAIT = 5.0             # s, wait for the dock / undock action server
 SERVICE_WAIT = 3.0            # s, wait for a costmap-clearing call
 DEFAULT_LOG_DIR = '~/robot_code/logs'
+LOCK_FILE = os.path.expanduser('~/.delivery_mission.lock')   # held by the one mission that may drive
 STOP_FILE = os.path.expanduser('~/STOP')   # replaced by motion_shapes.STOP_FILE when that can be imported
 
 # chimes: (frequency Hz, length s); kept short, the Create 3 plays them in order
@@ -709,10 +715,43 @@ def open_log(log_dir):
     return open(path, 'a', buffering=1, encoding='utf-8'), jsonl, path
 
 
+def take_mission_lock():
+    """The open, locked file that keeps a second mission out, held until it is closed or the process ends (also when
+    the process is killed). None without fcntl. OSError: another mission holds it, or the file cannot be opened."""
+    if fcntl is None:
+        return None
+    f = open(LOCK_FILE, 'a', encoding='utf-8')
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        raise
+    return f
+
+
 def main(argv=None):
-    global motion_active, RUN_ID
+    global RUN_ID
     args = parse_args(argv)
     RUN_ID = core.new_run_id()
+    lock = None
+    if not args.dry_run:   # a dry run sends no goal and no speed
+        try:
+            lock = take_mission_lock()
+        except BlockingIOError:
+            log('REFUSING: another delivery is running. Stop it first: pkill -INT -f delivery_mission.py')
+            return core.EXIT_REFUSED
+        except OSError as e:
+            log(f'REFUSING: cannot lock {LOCK_FILE}: {e}')
+            return core.EXIT_REFUSED
+    try:
+        return run_mission(args)
+    finally:
+        if lock:
+            lock.close()
+
+
+def run_mission(args):
+    global motion_active
     try:
         route = core.load_route(args.route)
     except core.RouteError as e:

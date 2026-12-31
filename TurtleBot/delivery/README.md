@@ -532,6 +532,8 @@ More stopping rules (added 2026-12-25, tested offline only, **NOT VERIFIED on th
 
 **A warning before every start (added 2026-12-31, tested offline only, NOT VERIFIED on the real robot).** Before the undock, every drive (also after a pause or a retry) and every dock, the robot shows `Moving` / `stand clear` / `2 = Stop`, sounds and waits `hands_clear_s` (5 s). This also covers the pickup timeout, `Done, thank you` and the hand-off timeout. Stop works during the wait.
 
+**One mission at a time (added 2026-12-31, tested offline only).** A mission that can drive holds a lock (`~/.delivery_mission.lock`) until it ends. A second one, from the menu or from another terminal, is refused with `another delivery is running` (exit 2) and moves nothing. The lock is released by itself when the program ends, also when it is killed; the file may stay and does not need deleting. A dry run does not take the lock.
+
 **Exit codes and the log.**
 
 | Code | Meaning |

@@ -114,6 +114,15 @@ Tested offline only. Robot on its dock.
 | S | Press button 1 twice quickly on `Go to food court`, then press 2 | the question `Go to food court?` stays after the double press; nothing starts; 2 goes back to the menu | |
 | T | Select `Go to food court`, then touch nothing for 20 s, then press button 1 once | the menu is back after about 15 s; the press only asks the question again | |
 
+## A second mission is refused (added 2026-12-31)
+
+Tested offline only.
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| U | During a trip, from a second login: `python3 ~/robot_code/delivery/delivery_mission.py --route ~/robot_code/routes/current/route.yaml --trip home --yes` | `REFUSING: another delivery is running`; the first trip goes on unchanged | |
+| V | After that trip ends, start a new one | it starts; no `another delivery is running` | |
+
 ## Afterwards
 
 - Copy `~/robot_code/logs/delivery/menu.log` and the trip's `menu_*.out` for every line that failed, even if the robot looked right.
