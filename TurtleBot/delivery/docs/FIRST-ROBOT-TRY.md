@@ -86,6 +86,16 @@ Tested offline only.
 | L | Row 6 below (kill the mission while it drives), then `grep cancel ~/robot_code/logs/delivery/menu.log` | the robot stops; `navigation cancel confirmed` within a few seconds | |
 | M | After row 6, choose `Back to the lab` at once | the trip is offered, or `Please wait` for a few seconds and then offered; never stuck on `Please wait` | |
 
+## Stopping `motion_probe.py` (added 2026-12-31)
+
+Tested offline only. Robot off the dock, two metres of clear floor, one person at the controller. Run from `~/robot_code/delivery/robot` with `source /etc/turtlebot4/setup.bash`.
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| N | `python3 motion_probe.py wall:left:30`, then Ctrl+C | the robot stops; `wall: cancelled` | |
+| O | `python3 motion_probe.py drive:0.5`, then `touch ~/STOP` from a second login; `rm ~/STOP` | the robot stops; `drive: cancelled` | |
+| P | `python3 motion_probe.py wall:left:30`, then close the terminal | the robot stops | |
+
 ## Afterwards
 
 - Copy `~/robot_code/logs/delivery/menu.log` and the trip's `menu_*.out` for every line that failed, even if the robot looked right.

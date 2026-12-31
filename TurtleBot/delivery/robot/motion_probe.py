@@ -19,13 +19,101 @@ Steps, run in the order given; the first failed step stops the batch and no late
     wait:S        wait S seconds
     face:dock     turn on the spot to face the point where the program started (use only when it started on the dock)
 
+To stop: Ctrl+C, SIGTERM, a dropped ssh session or `touch ~/STOP`. The running goal is cancelled and waited for; if
+that cannot be confirmed the program says so: press B. A batch refuses to start while ~/STOP exists.
+
 Every line is also written to the log file given with --log. It sends no /cmd_vel: the Create 3 actions keep their own
 bump and cliff stops. Exit code 0 = every step succeeded, 1 = a step failed, 2 = setup failure.
 """
 import argparse
 import math
+import os
+import signal
 import sys
 import time
+
+STOP_FILE = os.path.expanduser('~/STOP')
+ANSWER_WAIT = 20.0     # s, for the server to answer a goal
+CANCEL_WAIT = 15.0     # s, for a cancelled goal to be answered and to end (the base can stall for 12 s, TB-25)
+stop_signal = None
+
+
+class Stopped(Exception):
+    """A signal or ~/STOP asked the batch to stop."""
+
+
+def on_signal(signum, frame):
+    global stop_signal
+    stop_signal = signal.Signals(signum).name
+
+
+def stop_reason():
+    return stop_signal or (f'{STOP_FILE} exists' if os.path.exists(STOP_FILE) else None)
+
+
+def wait_until(ready, seconds, spin, stop=stop_reason, clock=time.monotonic):
+    """True once ready(), False after `seconds`. Raises Stopped on a stop request."""
+    end = clock() + seconds
+    while True:
+        why = stop()
+        if why:
+            raise Stopped(why)
+        if ready():
+            return True
+        if clock() >= end:
+            return False
+        spin(0.05)
+
+
+def end_goal(sent, result, cancel_all, spin, clock=time.monotonic):
+    """Cancel a goal and wait until it has ended. sent = the future of send_goal_async, result = the result future if
+    the goal was taken. False when the end is not confirmed; every goal of that server has then been cancelled."""
+    end = clock() + CANCEL_WAIT
+    while not sent.done() and clock() < end:   # a goal answered late still needs its cancel
+        spin(0.05)
+    if sent.done():
+        handle = sent.result()
+        if handle is None or not handle.accepted:
+            return True
+        result = result or handle.get_result_async()
+        handle.cancel_goal_async()
+        while not result.done() and clock() < end:
+            spin(0.05)
+        if result.done():
+            return True
+    cancel_all()
+    end = clock() + 1.0
+    while clock() < end:
+        spin(0.05)
+    return False
+
+
+def run_goal(name, client, cancel_all, goal, timeout, spin, say, stop=stop_reason, clock=time.monotonic):
+    """Send one goal and return its result future's value, or None. However the wait ends early (stop request,
+    timeout, no answer, any error) the goal is cancelled and waited for first."""
+    sent = client.send_goal_async(goal)
+    result, pending = None, True
+    try:
+        if not wait_until(sent.done, ANSWER_WAIT, spin, stop, clock):
+            say(f'{name}: no answer to the goal after {ANSWER_WAIT:.0f} s')
+            return None
+        handle = sent.result()
+        if handle is None or not handle.accepted:
+            pending = False
+            say(f'{name}: goal refused')
+            return None
+        result = handle.get_result_async()
+        if not wait_until(result.done, timeout, spin, stop, clock):
+            say(f'{name}: no result after {timeout:.0f} s')
+            return None
+        pending = False
+        return result.result()
+    finally:
+        if pending:
+            if end_goal(sent, result, cancel_all, spin, clock):
+                say(f'{name}: cancelled')
+            else:
+                say(f'{name}: NOT CONFIRMED STOPPED, press B on the controller')
 
 
 def sector_name(angle):
@@ -40,9 +128,11 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     import rclpy
+    from action_msgs.srv import CancelGoal
     from rclpy.action import ActionClient
     from rclpy.node import Node
     from rclpy.qos import qos_profile_sensor_data
+    from rclpy.signals import SignalHandlerOptions
     from builtin_interfaces.msg import Duration
     from irobot_create_msgs.action import DriveDistance, Dock, RotateAngle, Undock, WallFollow
     from irobot_create_msgs.msg import DockStatus
@@ -53,12 +143,23 @@ def main(argv=None):
 
     def say(text):
         line = f'{time.strftime("%H:%M:%S")} {text}'
-        print(line, flush=True)
-        if logfile:
-            logfile.write(line + '\n')
-            logfile.flush()
+        try:
+            if logfile:
+                logfile.write(line + '\n')
+                logfile.flush()
+            print(line, flush=True)
+        except OSError:   # a dropped ssh session must not stop the clean-up
+            pass
 
-    rclpy.init()
+    if os.path.exists(STOP_FILE):
+        say(f'REFUSING: {STOP_FILE} exists (left from an earlier stop). Delete it first: rm {STOP_FILE}')
+        return 2
+    signal.signal(signal.SIGINT, on_signal)
+    signal.signal(signal.SIGTERM, on_signal)
+    # A dropped ssh session stops the robot too. Not under nohup, which ignores the signal on purpose.
+    if hasattr(signal, 'SIGHUP') and signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:
+        signal.signal(signal.SIGHUP, on_signal)
+    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)   # the default handler shuts ROS down before a cancel
     node = Node('motion_probe')
     state = {'odom': None, 'odom_t': None, 'start': None, 'gap': 0.0, 'dock': None, 'battery': None, 'scan': None}
 
@@ -94,10 +195,15 @@ def main(argv=None):
                'turn': ActionClient(node, RotateAngle, '/rotate_angle'),
                'wall': ActionClient(node, WallFollow, '/wall_follow')}
 
+    def spin(seconds):
+        rclpy.spin_once(node, timeout_sec=seconds)
+
     def spin_for(seconds):
-        end = time.monotonic() + seconds
-        while time.monotonic() < end:
-            rclpy.spin_once(node, timeout_sec=0.05)
+        wait_until(lambda: False, seconds, spin)
+
+    cancel_clients = {name: node.create_client(CancelGoal, f'{action}/_action/cancel_goal') for name, action in
+                      (('undock', '/undock'), ('dock', '/dock'), ('drive', '/drive_distance'),
+                       ('turn', '/rotate_angle'), ('wall', '/wall_follow'))}
 
     def yaw_of(q):
         return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
@@ -117,12 +223,9 @@ def main(argv=None):
         return True
 
     def fresh_scan(max_wait=20.0):
-        end = time.monotonic() + max_wait
-        while time.monotonic() < end:
-            rclpy.spin_once(node, timeout_sec=0.05)
-            if state['scan'] and time.monotonic() - state['scan'][0] < 0.5:
-                return state['scan'][1]
-        return None
+        def fresh():
+            return state['scan'] is not None and time.monotonic() - state['scan'][0] < 0.5
+        return state['scan'][1] if wait_until(fresh, max_wait, spin) else None
 
     def nearest_by_sector(scan):
         # the RPLIDAR on this robot is mounted turned by 90 degrees: base_link angle = scan angle + 90 degrees is read
@@ -159,28 +262,19 @@ def main(argv=None):
 
     def run_action(name, goal, timeout):
         client = clients[name]
-        if not client.wait_for_server(timeout_sec=30.0):
+        if not wait_until(lambda: client.wait_for_server(timeout_sec=0.2), 30.0, spin):
             say(f'{name}: no action server after 30 s')
             return False
         before = time.monotonic()
-        future = client.send_goal_async(goal)
-        rclpy.spin_until_future_complete(node, future, timeout_sec=20.0)
-        handle = future.result()
-        if handle is None or not handle.accepted:
-            say(f'{name}: goal refused or no answer')
+        res = run_goal(name, client, lambda: cancel_clients[name].call_async(CancelGoal.Request()), goal, timeout,
+                       spin, say)
+        if res is None:
             return False
-        result = handle.get_result_async()
-        rclpy.spin_until_future_complete(node, result, timeout_sec=timeout)
         took = time.monotonic() - before
-        if not result.done():
-            handle.cancel_goal_async()
-            spin_for(1.0)
-            say(f'{name}: no result after {timeout} s, cancelled')
-            return False
-        say(f'{name}: status {result.result().status} (4 = succeeded) in {took:.1f} s')
-        ok = result.result().status == 4
+        say(f'{name}: status {res.status} (4 = succeeded) in {took:.1f} s')
+        ok = res.status == 4
         if name in ('dock', 'undock'):
-            value = getattr(result.result().result, 'is_docked', None)
+            value = getattr(res.result, 'is_docked', None)
             say(f'{name}: is_docked in the result = {value}')
             ok = ok and value is (name == 'dock')
         return ok
@@ -221,8 +315,7 @@ def main(argv=None):
     code = 1
     try:
         end = time.monotonic() + 60
-        while time.monotonic() < end and (state['odom'] is None or state['dock'] is None or state['battery'] is None):
-            rclpy.spin_once(node, timeout_sec=0.1)
+        wait_until(lambda: None not in (state['odom'], state['dock'], state['battery']), end - time.monotonic(), spin)
         if state['odom'] is None or state['dock'] is None:
             say('SETUP FAILED: no /odom or /dock_status after 60 s')
             return 2
@@ -231,6 +324,7 @@ def main(argv=None):
         limit = time.monotonic() + 60
         state['gap'] = 0.0
         while time.monotonic() - steady_from < 5.0 and time.monotonic() < limit:
+            wait_until(lambda: True, 0.0, spin)   # a stop request ends the wait
             rclpy.spin_once(node, timeout_sec=0.05)
             if state['gap'] > 0.3:
                 say(f'odometry gap {state["gap"]:.2f} s, waiting for 5 s steady')
@@ -240,6 +334,7 @@ def main(argv=None):
             say('REFUSING: /odom not steady for 5 s within 60 s')
             return 2
         for step in args.steps:
+            wait_until(lambda: True, 0.0, spin)   # no next step after a stop request
             say(f'-- {step}')
             state['gap'] = 0.0
             name, _, value = step.partition(':')
@@ -271,6 +366,9 @@ def main(argv=None):
                 status()
                 return 1
         code = 0
+    except Stopped as e:
+        say(f'stopped by {e}')
+        code = 1
     finally:
         node.destroy_node()
         rclpy.try_shutdown()
