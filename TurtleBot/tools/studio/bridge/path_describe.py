@@ -12,6 +12,7 @@ MOVE_KEYWORDS = [("cmd_vel", r"cmd_vel"), ("TwistStamped", r"TwistStamped"), ("T
                  ("DriveDistance", r"DriveDistance"), ("drive_distance", r"drive_distance"),
                  ("RotateAngle", r"RotateAngle"), ("rotate_angle", r"rotate_angle"), ("DriveArc", r"DriveArc"),
                  ("navigate_to_position", r"navigate_to_position"), ("motion_shapes", r"motion_shapes"),
+                 ("more_shapes", r"more_shapes"),      # the circle, star and spiral wrappers import only this
                  ("drive_test", r"drive_test")]
 
 

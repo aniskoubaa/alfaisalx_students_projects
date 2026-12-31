@@ -11,6 +11,9 @@ export const MOTION_DEFAULT: readonly string[] = [
   'campaign.sh',
 ];
 
+// one program per shape (shape_star.py ...): the bridge's E-stop matches the same names
+const SHAPE_WRAPPER = /^shape_[a-z_]+\.py$/;
+
 export function isMotionProgram(
   path: string,
   catalog: Record<string, CatalogEntry>,
@@ -20,7 +23,7 @@ export function isMotionProgram(
   const n = path.split('/').pop() ?? path;
   const c = catalog[n];
   const d = desc[n];
-  return MOTION_DEFAULT.includes(n) || extra.includes(n) || !!c?.moves || !!d?.moves_detected;
+  return MOTION_DEFAULT.includes(n) || SHAPE_WRAPPER.test(n) || extra.includes(n) || !!c?.moves || !!d?.moves_detected;
 }
 
 /** Built-in motion programs cannot be un-marked by the user. */

@@ -75,8 +75,7 @@ robot. With a person next to the robot, wheels off the ground first:
     network, start a trip and watch the words change. Then switch it off: the link stops answering.
 
 Also open: when the bridge has no ROS connection, Release needs the stop service to report success, which firmware
-I.0.0 was recorded as not doing; the STOP file then stays until Studio reconnects. `examples/health_check.py` and
-`ui/src/lib/motion.ts` do not list the `shape_*` programs as moving. Lab programs in other folders started while a
+I.0.0 was recorded as not doing; the STOP file then stays until Studio reconnects. Lab programs in other folders started while a
 stop is being pressed are only caught if they check the STOP file.
 
 ## Left to do

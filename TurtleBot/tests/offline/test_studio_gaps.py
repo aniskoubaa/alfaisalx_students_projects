@@ -1233,6 +1233,14 @@ try:
     check('a missing undock server is not success', goal_cancel(missing=('undock',))[0] is False)
     check('a motion action the robot does not have is skipped', goal_cancel(missing=('wall_follow',))[0] is True)
     check('a refused cancel is not success', goal_cancel(refused=('rotate_angle',))[0] is False)
+    examples = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'examples')
+    wrappers = sorted(n for n in os.listdir(examples) if n.startswith('shape_') and n.endswith('.py'))
+    unseen = []
+    for n in wrappers:
+        with open(os.path.join(examples, n), encoding='utf-8') as f:
+            if not rb.detect_moves(f.read(), '.py'):
+                unseen.append(n)
+    check('every shape program is seen as moving the robot', len(wrappers) >= 10 and not unseen, str(unseen))
     ok, asked = goal_cancel()
     check('the waypoint follower is cancelled before the goal it is driving',
           asked.index('follow_waypoints') < asked.index('navigate_to_pose'), str(asked))

@@ -67,6 +67,7 @@ describe('isMotionProgram', () => {
   it('knows built-in, catalog, detected and user-marked programs', () => {
     expect(isMotionProgram('motion_shapes.py', {}, {})).toBe(true);
     expect(isMotionProgram('x.py', { 'x.py': { moves: true } }, {})).toBe(true);
+    expect(isMotionProgram('a/shape_star.py', {}, {})).toBe(true); // a shape wrapper with no catalog entry
     expect(isMotionProgram('y.py', {}, { 'y.py': { name: 'y.py', moves_detected: true } })).toBe(
       true,
     );
