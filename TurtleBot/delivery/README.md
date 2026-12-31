@@ -586,7 +586,7 @@ It sends SIGINT to Nav2, then the filters, then localization and SLAM, waits up 
 | 3 | Up |
 | 4 | Down |
 
-The menu ignores a second press within 0.2 s (debounce), so a bouncing button cannot answer `1 = Yes` by itself. Since 2026-12-31 it also takes no `1 = Yes` in the first 1.5 s of a question, so a double press does not start a trip or power the robot off: read the question, then press.
+The menu ignores a second press within 0.2 s (debounce), so a bouncing button cannot answer `1 = Yes` by itself. Since 2026-12-31 it also takes no `1 = Yes` in the first 1.5 s of a question, so a double press does not start a trip or power the robot off: read the question, then press. A question with no answer for 15 s goes back to the menu, so one press later cannot start anything.
 
 **During a trip.** The screen shows the status text and `2 = Stop`. At the food court it shows `Food placed?` / `>Back to the lab` / `Press button 1` (button 3 also works). At the lab it shows `Your food is here` / `>Done, thank you` / `Press button 1` (button 4 also works). After a stop or an alarm the text stays until a button is pressed; then the menu offers `Back to the lab`, which drives from the nearest route pose and docks (`delivery_mission.py --trip home`). `Back to the lab` refuses with `Not on the map` when the navigation stack is not running.
 

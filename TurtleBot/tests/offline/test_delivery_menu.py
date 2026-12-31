@@ -365,7 +365,7 @@ io, menu = make()
 tap(io, menu, 1)
 check('trip: Select asks first', last(io) == 'Go to food court?\n1 = Yes\n2 = No', last(io))
 check('trip: nothing starts without the second press', not io.calls, str(io.calls))
-run(io, menu, 20.0)
+run(io, menu, 10.0)
 check('trip: the question stays on the screen and nothing starts by itself', last(io).startswith('Go to food court?') and not io.calls)
 tap(io, menu, 3)
 tap(io, menu, 4)
@@ -848,6 +848,19 @@ for _ in range(3):
     tap(io, menu, 1, hold=0.2, after=0.2, read=False)
 check('three presses on an alarm screen do not send the robot home', menu.state == 'confirm'
       and not io.called('start_mission'), str(io.calls))
+
+# ---------------------------------------------------------------- an unanswered question expires
+for name, downs in (('trip', 0), ('power', 6)):
+    io, menu = make()
+    for _ in range(downs):
+        tap(io, menu, 4)
+    tap(io, menu, 1)
+    check(f'{name}: the question is asked', menu.state == 'confirm', (menu.state, last(io)))
+    run(io, menu, mc.CONFIRM_EXPIRE_S)
+    check(f'{name}: with no answer the menu comes back, nothing done', menu.state == 'menu' and menu.pending is None
+          and not io.calls, (menu.state, str(io.calls)))
+    tap(io, menu, 1)
+    check(f'{name}: a later press only asks again', menu.state == 'confirm' and not io.calls, (menu.state, str(io.calls)))
 
 # ---------------------------------------------------------------- contact bounce (a physical button is not clean)
 io, menu = make()
