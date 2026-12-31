@@ -1515,5 +1515,14 @@ io, menu = make(docked=True, stack=True)
 run(io, menu, 5.0)
 check('a menu that starts on the dock sends no cancel', not io.called('nav_cancel'))
 
+# this base answers success=False even when the stop works: the reply only says that the base answered
+ros = object.__new__(dmenu.RosMenuIO)
+ros.dry_run = False
+for what_, done, result, want in (('answered success=False', True, type('R', (), {'success': False})(), True),
+                                  ('the call failed', True, None, False),
+                                  ('no answer yet', False, None, None)):
+    ros.estop_future = type('F', (), {'done': lambda self, d=done: d, 'result': lambda self, r=result: r})()
+    check(f'RosMenuIO.estop_reply, {what_}: {want}', ros.estop_reply() is want)
+
 print(f'\n{count} checks, {fails} failure(s)')
 sys.exit(1 if fails else 0)

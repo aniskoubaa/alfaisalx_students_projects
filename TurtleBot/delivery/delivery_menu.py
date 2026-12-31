@@ -586,8 +586,9 @@ class RosMenuIO(mc.MenuIO):
         f = self.estop_future
         if f is None or not f.done():
             return None
-        res = f.result()
-        return bool(res is not None and res.success)
+        # only "answered" counts: this base answers success=False even when the stop works (TurtleBot/MAINTENANCE.md),
+        # so /wheel_status decides what happened
+        return f.result() is not None
 
     def call_power(self):
         if self.dry_run:
