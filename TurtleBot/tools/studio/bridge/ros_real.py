@@ -18,6 +18,9 @@ class RosReal(RosBase):
         self._map = None                                    # (raw OccupancyGrid bytes, receive monotonic)
         self._map_n = 0
         self._slam = None                                   # ((x, y, yaw), odom (x, y, yaw) or None, receive monotonic)
+        self._amcl = None                                   # like _slam, from /amcl_pose
+        self._amcl_seen = None                              # ((x, y, yaw), header stamp in s, receive number)
+        self._amcl_n = 0
         self._map_subs = False
         self._rate = {}
         self._battery = {}
@@ -307,15 +310,21 @@ class RosReal(RosBase):
                 self.M["OccupancyGrid"] = OccupancyGrid
                 self.node.create_subscription(OccupancyGrid, "/map", self._cb_map, qos, raw=True)
                 self.node.create_subscription(PoseWithCovarianceStamped, "/pose", self._cb_slam_pose, 10)
+                # latched like AMCL publishes it, so the estimate it has now arrives at once
+                self.node.create_subscription(PoseWithCovarianceStamped, "/amcl_pose", self._cb_amcl_pose, qos)
+                self.M["PoseWithCovarianceStamped"] = PoseWithCovarianceStamped
+                self.pub_initpose = self.node.create_publisher(PoseWithCovarianceStamped, "/initialpose", 10)
             except Exception as e:
                 raise RosError("cannot subscribe to /map and /pose: %s: %s" % (type(e).__name__, e))
-            self._own_subs.update(["/map", "/pose"])
+            self._own_subs.update(["/map", "/pose", "/amcl_pose"])
+            self._own_pubs.update(["/initialpose"])
             self._map_subs = True
 
     def map_reset(self):
-        """A new SLAM session must not show the previous one: drop the map, the SLAM pose and the decoded copy."""
+        """A new SLAM session must not show the previous one: drop the map, the poses and the decoded copy."""
         self._map = None
         self._slam = None
+        self._amcl = self._amcl_seen = None
         try:
             self._cache.pop("map", None)
         except Exception:
@@ -334,6 +343,56 @@ class RosReal(RosBase):
             self._slam = (slam, odom, time.monotonic())
         except Exception as e:
             log("slam pose:", e)
+
+    def _cb_amcl_pose(self, m):
+        try:
+            p, q = m.pose.pose.position, m.pose.pose.orientation
+            pose = (p.x, p.y, math.radians(yaw_deg_from_quat(q.x, q.y, q.z, q.w)))
+            if not all(math.isfinite(v) for v in pose):
+                return
+            od = self.pose_data()
+            # 2 s: the base pauses /odom that long, and a robot being placed on the map stands still
+            odom = (od["x"], od["y"], od["yaw"]) if od and od["age_s"] < 2.0 else None
+            if odom is not None or self._amcl is None or self._amcl[1] is None:
+                self._amcl = (pose, odom, time.monotonic())
+            self._amcl_n += 1
+            self._amcl_seen = (pose, m.header.stamp.sec + m.header.stamp.nanosec * 1e-9, self._amcl_n)
+        except Exception as e:
+            log("amcl pose:", e)
+
+    def amcl_listening(self, timeout=2.0):
+        self.ensure_map_subs()
+        end = time.monotonic() + timeout
+        # a topic watch of Studio on /initialpose is a subscriber too, but not AMCL
+        while self.pub_initpose.get_subscription_count() <= self._own_subs["/initialpose"]:
+            if time.monotonic() >= end:
+                return False
+            time.sleep(0.05)
+        return True
+
+    def send_initial_pose(self, x, y, yaw):
+        msg = self.M["PoseWithCovarianceStamped"]()
+        msg.header.frame_id = "map"
+        msg.header.stamp = stamp = self.node.get_clock().now().to_msg()
+        msg.pose.pose.position.x, msg.pose.pose.position.y = float(x), float(y)
+        msg.pose.pose.orientation.z, msg.pose.pose.orientation.w = math.sin(yaw / 2.0), math.cos(yaw / 2.0)
+        cov = [0.0] * 36
+        cov[0], cov[7], cov[35] = 0.25, 0.25, 0.068      # x, y, yaw, as RViz's "2D Pose Estimate"
+        msg.pose.covariance = cov
+        mark = (self._amcl_n, stamp.sec + stamp.nanosec * 1e-9)
+        self.pub_initpose.publish(msg)
+        return mark
+
+    def wait_amcl(self, mark, x, y, yaw, timeout=3.0):
+        before, sent = mark
+        end = time.monotonic() + timeout
+        while True:
+            seen = self._amcl_seen
+            if seen is not None and seen[2] > before and amcl_confirms(seen[0], seen[1], sent, (x, y, yaw)):
+                return True
+            if time.monotonic() >= end:
+                return False
+            time.sleep(0.05)
 
     def map_data(self):
         mp = self._map
@@ -358,11 +417,13 @@ class RosReal(RosBase):
         if od is None or od["age_s"] > 2.0:
             return None
         now = (od["x"], od["y"], od["yaw"])
-        sl = self._slam
-        if sl is None or sl[1] is None:
+        # SLAM while mapping, AMCL while navigating: whichever spoke last (with odometry to move it on) wins
+        fixes = [(f, name) for f, name in ((self._slam, "slam"), (self._amcl, "amcl")) if f and f[1] is not None]
+        if not fixes:
             return {"x": now[0], "y": now[1], "yaw": now[2], "source": "odom"}
-        x, y, yaw = compose_map_pose(sl[0], sl[1], now)
-        return {"x": x, "y": y, "yaw": yaw, "source": "slam"}
+        fix, source = max(fixes, key=lambda pair: pair[0][2])
+        x, y, yaw = compose_map_pose(fix[0], fix[1], now)
+        return {"x": x, "y": y, "yaw": yaw, "source": source}
 
     # ---- graph
     def topics(self):

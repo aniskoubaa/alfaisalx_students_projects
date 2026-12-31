@@ -76,6 +76,8 @@ jobs:
           python TurtleBot/tests/offline/test_studio_v2_backend.py
           python TurtleBot/tests/offline/test_studio_plan.py
           python TurtleBot/tests/offline/test_studio_trip.py
+          python TurtleBot/tests/offline/test_studio_relocate.py
+          python TurtleBot/tests/offline/test_studio_phone.py
           python TurtleBot/tests/offline/test_studio_e2e.py
           python TurtleBot/tests/offline/test_studio_e2e_maps.py
           python TurtleBot/tests/offline/test_studio_e2e_routes.py

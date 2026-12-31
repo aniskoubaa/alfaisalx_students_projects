@@ -143,15 +143,29 @@ class RosBase:
         return None
 
     def ensure_map_subs(self):
-        """Create the /map and /pose subscriptions (once, on the existing node)."""
+        """Create the /map, /pose and /amcl_pose subscriptions and the /initialpose publisher (once, on the existing
+        node)."""
 
     def map_data(self):
         """Newest map as {seq, width, height, resolution, origin (x, y, yaw), cells, age_s} or None."""
         return None
 
     def map_pose(self):
-        """Robot pose in the map frame as {x, y, yaw, source: "slam" or "odom"} or None."""
+        """Robot pose in the map frame as {x, y, yaw, source: "slam", "amcl" or "odom"} or None."""
         return None
 
     def map_reset(self):
-        """Forget the last map and SLAM pose (a new mapping session starts or the old one ended)."""
+        """Forget the last map, SLAM pose and AMCL pose (a new mapping session starts or the old one ended)."""
+
+    # ---- setting the robot's position (default: nobody listens)
+    def amcl_listening(self, timeout=2.0):
+        """Wait up to timeout for a subscriber of /initialpose. False when there is none."""
+        return False
+
+    def send_initial_pose(self, x, y, yaw):
+        """Publish /initialpose (map frame). Returns a mark for wait_amcl."""
+        raise NotImplementedError
+
+    def wait_amcl(self, mark, x, y, yaw, timeout=3.0):
+        """True when a new AMCL estimate near (x, y, yaw) arrives after the publish that gave mark."""
+        return False

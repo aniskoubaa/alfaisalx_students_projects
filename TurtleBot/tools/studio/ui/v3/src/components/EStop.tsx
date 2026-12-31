@@ -1,6 +1,7 @@
 import { OctagonX } from 'lucide-react';
 import { useEffect } from 'react';
 import { isEstopKey } from '../logic/estopKeys';
+import { isPlacing, useRelocate } from '../map/relocate';
 import { triggerEstop } from '../state/actions';
 import { useDrive } from '../state/drive';
 import { useRuns } from '../state/runs';
@@ -25,7 +26,10 @@ export function EStopButton() {
   );
 }
 
-/** Driving, docking, a moving program or a trip started or seen from here. */
+/**
+ * Driving, docking, a moving program or a trip started or seen from here. Also while the robot's
+ * position is being placed on the map, so that Space stops there whatever has the focus.
+ */
 function robotMayMove(): boolean {
   const { action, runs } = useRuns.getState();
   const trip = useTripStore.getState();
@@ -34,7 +38,8 @@ function robotMayMove(): boolean {
     action !== null ||
     Object.values(runs).some((r) => r.motion && !r.ended) ||
     trip.mayRun ||
-    trip.stopping
+    trip.stopping ||
+    isPlacing(useRelocate.getState().phase)
   );
 }
 

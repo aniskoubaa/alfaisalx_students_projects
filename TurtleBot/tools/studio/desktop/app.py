@@ -26,6 +26,7 @@ from .trust import *  # bundle: skip
 from .map_api import *  # bundle: skip
 from .updates import *  # bundle: skip
 from .wifi import *  # bundle: skip
+from .phone_page import *  # bundle: skip
 
 
 class Studio(ProgramsMixin, ConnectionMixin, ForwardingMixin, TelemetryMixin, FileSyncMixin, TerminalMixin, SettingsMixin, TrustMixin, MappingMixin, UpdatesMixin, WifiMixin):
@@ -83,11 +84,16 @@ class Studio(ProgramsMixin, ConnectionMixin, ForwardingMixin, TelemetryMixin, Fi
         self.run_stopped = set()       # run ids the user stopped (a stopped program ends with a non-zero code: not an error)
         self.estop_until = 0.0         # runs that end shortly after an e-stop or Stop all were stopped by it
         self.bus.tap = self._tap
+        self.phone = PhonePage(self)    # "where is my food": off at every start, never saved
 
     def quit(self):
         """Quit Studio button: answer first, then stop cleanly (the page shows 'Studio has stopped')."""
         self.log('info', 'Quit requested from the page')
         self.teleop_off('Studio is quitting.', 1.5)
+        try:
+            self.phone.close()
+        except Exception as e:     # quitting must go on
+            self.log('warn', 'phone page: %s' % e)
         self.bus.publish({'ev': 'quit'})
         t = threading.Timer(0.4, lambda: self.stop_cb() if self.stop_cb else None)
         t.daemon = True
@@ -98,6 +104,10 @@ class Studio(ProgramsMixin, ConnectionMixin, ForwardingMixin, TelemetryMixin, Fi
         self.closing = True
         self.teleop_off('Studio is quitting.', 1.5)
         self.reconnect_cancel(quiet=True)
+        try:
+            self.phone.close()
+        except Exception:
+            pass
         try:
             self.bridge.stop()
         except Exception:

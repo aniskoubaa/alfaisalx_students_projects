@@ -121,8 +121,11 @@ class EstopMixin:
             return {"ok": None, "note": "navigation is not running"}
         return {"ok": False, "error": "navigation goals may still be active: the cancel was not confirmed"}
 
+    estop_pressed = 0.0         # when the newest e-stop arrived (time.monotonic)
+
     def h_estop(self, c):
         with self.estop_lock:           # first of all: a Release that is running now must see this and give way
+            self.estop_pressed = time.monotonic()
             self.estop_gen += 1
             self.estop_running += 1
         try:
@@ -153,6 +156,12 @@ class EstopMixin:
         if busy:    # from another window: it is older than this release, so the counter would not show it
             self._release_failed("Not released: E-stop is still being applied. Wait for it to finish, then release "
                                  "again.", {})
+        # An e-stop is sent at once, a release only after asking for the time: the e-stop can overtake it
+        asked = c.get("as_of")
+        # estop_t: one that was still being applied then, and has finished since
+        if isinstance(asked, (int, float)) and max(self.estop_pressed, self.estop_t) > asked:
+            self._release_failed("E-stop NOT released: it was pressed after this release was asked for. Release "
+                                 "again if that is still wanted.", {})
         with self.release_lock:
             self.trips.abort_pending()      # releasing the stop must not let an old start through
             # the mission looks at the STOP file only early on: releasing under a live one would let it drive

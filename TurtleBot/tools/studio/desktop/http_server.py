@@ -282,6 +282,7 @@ def make_handler(app):
                 '/api/deep_discover': app.deep_discover,
                 '/api/reconnect_cancel': app.reconnect_cancel,
                 '/api/quit': app.quit,
+                '/api/phone': lambda: app.phone.request(req),
                 '/api/teleop_limits': lambda: app.teleop_limits(req),
                 '/api/check_updates': lambda: app.check_updates(force=bool(req.get('force', True))),
             }

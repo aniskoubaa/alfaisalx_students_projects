@@ -255,8 +255,8 @@ export interface MapPose {
   x: number;
   y: number;
   yaw: number;
-  /** "slam" is the SLAM pose moved on by odometry; "odom" means no map pose is known yet. */
-  source: 'slam' | 'odom';
+  /** "slam" (mapping) and "amcl" (on a saved map) are poses in the map frame; "odom" means no map pose is known yet. */
+  source: 'slam' | 'amcl' | 'odom';
 }
 
 /* ---------- mapping (2.1) ---------- */
@@ -824,6 +824,8 @@ export interface BridgeArgs {
   trip_history: Record<string, never>;
   trip_start: { trip: TripKind; confirm: true };
   trip_stop: Record<string, never>;
+  /** Tell navigation where the robot is (map frame, yaw in radians). Nothing moves. */
+  relocate: { x: number; y: number; yaw: number; confirm: true };
   route_plan: RoutePlanArgs;
   route_plan_save: { name: string; confirm: true };
   route_rehearse: { name: string };
@@ -885,6 +887,7 @@ export interface BridgeAnswers {
   trip_history: { runs: TripRun[] };
   trip_start: TripStartAnswer;
   trip_stop: TripStopAnswer;
+  relocate: { sent: boolean; confirmed: boolean; message: string };
   route_plan: RoutePlanAnswer;
   route_plan_save: { route: RouteEntry };
   route_rehearse: RouteRehearseAnswer;

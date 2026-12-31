@@ -17,8 +17,8 @@ Design: [DESIGN-3.0.md](DESIGN-3.0.md). Nothing here has been tried on the real 
 | 6d. Move over: setup wizard, Home, the Drive readouts, unread alerts | Built 2026-12-29, tested with the simulated robot |
 | 7a. Extras: practice with no robot | Built 2026-12-30, tested with the simulated robot |
 | 7b. Extras: ghost drive | Built 2026-12-30, tested with the simulated robot |
-| 7c. Extras: phone page | Not started |
-| 7d. Extras: click to relocate | Not started |
+| 7c. Extras: phone page | Built 2026-12-31, tested with the simulated robot |
+| 7d. Extras: click to relocate | Built 2026-12-31, tested offline only (the simulated robot has no live map outside mapping) |
 | 8. Release 3.0.0 | Not started |
 
 ## Layout
@@ -67,6 +67,12 @@ robot. With a person next to the robot, wheels off the ground first:
    running (the dock, undock and other motion cancel services have to answer).
 8. Drive with a right-click menu opening while a key is held (2.x interface): the robot stops.
 9. Cut the Wi-Fi, press Run on a moving program, restore it after half a minute: nothing starts.
+10. Click to relocate, with navigation running and the robot still: open the map, **Set robot position**, click where
+    the robot really is and set the heading. The robot does not move, the drawn robot and the lidar points then match
+    the walls, and Studio says the position was confirmed. On the dock (lidar off) "not confirmed" is expected. Try it
+    once during a trip: it must be refused.
+11. Phone page: switch it on, allow Studio in the Windows firewall prompt, open the link on a phone on the same
+    network, start a trip and watch the words change. Then switch it off: the link stops answering.
 
 Also open: when the bridge has no ROS connection, Release needs the stop service to report success, which firmware
 I.0.0 was recorded as not doing; the STOP file then stays until Studio reconnects. `examples/health_check.py` and
@@ -157,4 +163,10 @@ stop is being pressed are only caught if they check the STOP file.
 - Stage 7b: the path has not been compared with the real robot's motion (drift, overshoot). It needs a robot
   position on the map; without one nothing is drawn. Delivery routes are drawn as before (straight lines between
   their points). Your own programs have no path.
-- Stages 7c, 7d and 8 as above.
+- Stage 7c, built: **Deliver, Phone page**, off at every start. A read-only page on its own port behind a new secret
+  link each time, showing one of: on its way out, at the door, coming back, waiting to start, no delivery running,
+  unknown. It has not been opened from a real phone, and the campus network may keep devices from reaching each other.
+- Stage 7d, built: **Set robot position** on the live map. Studio refuses it while a trip, a moving program, a dock
+  or mapping is running or cannot be told, and cancels navigation goals before sending the position. The confirmation
+  limits (0.75 m, 0.8 rad, 3 s) have not been compared with the real robot. Placing the point needs a mouse or touch.
+- Stage 8 as above.

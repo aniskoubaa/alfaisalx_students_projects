@@ -47,6 +47,11 @@ import zlib
 VERSION = "1"
 MOTION_REGEX = (r"motion_shapes\.py|drive_test\.py|motion_test\.sh|more_shapes\.py|wall_approach\.py|"
                 r"keep_distance\.py|campaign\.sh|shape_[a-z_]+\.py")
+# Never refused as late: a stop that arrives late is still wanted (so is a disarm, teleop_arm without on:true).
+STOP_COMMANDS = ("estop", "stop", "trip_stop", "cancel_action", "mapping_stop")
+# What the refusal of a late command starts with; anything else that moves the robot says "not started: ".
+REFUSAL_PREFIX = {"trip_start": "Not started. ", "relocate": "Position not set: ", "estop_release": "E-stop NOT released: ",
+                  "teleop_arm": "Driving was not armed: "}
 MAX_MSG_BYTES = 16 * 1024
 MAX_ARRAY = 32
 MAX_WATCHES = 4
@@ -1137,6 +1142,10 @@ def build_map_event(seq, t, width, height, resolution, origin, cells, max_cells)
             "stride": stride, "encoding": "cells", "data": pack_cells(raw)}
 
 
+AMCL_STAMP_SLACK = 0.5      # s an estimate may be stamped before the request (AMCL stamps it with the scan's time)
+AMCL_NEAR_M, AMCL_NEAR_RAD = 0.75, 0.8      # how far the first estimate may be from the position sent
+
+
 def pose_compose(a, b):
     """2D rigid transforms (x, y, yaw): a followed by b."""
     c, s = math.cos(a[2]), math.sin(a[2])
@@ -1152,6 +1161,23 @@ def compose_map_pose(slam_pose, odom_at_slam, odom_now):
     """Pose in the map frame: the slam_toolbox pose moved forward by the odometry since it was published.
     map<-odom = slam * inverse(odom at that time); result = map<-odom * odometry now. All are (x, y, yaw)."""
     return pose_compose(pose_compose(slam_pose, pose_inverse(odom_at_slam)), odom_now)
+
+
+def map_point_cell(x, y, width, height, resolution, origin, cells):
+    """Value of the grid cell under a map-frame point, or None outside the grid. origin = (x, y, yaw) of the corner of
+    cell (0, 0). Only 0 is free: unknown is -1 on a real /map (255 in the fake one)."""
+    local = pose_compose(pose_inverse(origin), (x, y, 0.0))
+    col, row = math.floor(local[0] / resolution), math.floor(local[1] / resolution)
+    if not (0 <= col < width and 0 <= row < height):
+        return None
+    return cells[row * width + col]
+
+
+def amcl_confirms(pose, stamp, sent_stamp, target):
+    """Whether an /amcl_pose answers a position sent at sent_stamp (both robot clock). It must be newer (the topic is
+    latched: an old sample can arrive at any time) and near the target (x, y, yaw)."""
+    return (stamp >= sent_stamp - AMCL_STAMP_SLACK and math.hypot(pose[0] - target[0], pose[1] - target[1]) <= AMCL_NEAR_M
+            and abs(wrap_pi(pose[2] - target[2])) <= AMCL_NEAR_RAD)
 
 
 def detect_stack(running):
@@ -1487,18 +1513,32 @@ class RosBase:
         return None
 
     def ensure_map_subs(self):
-        """Create the /map and /pose subscriptions (once, on the existing node)."""
+        """Create the /map, /pose and /amcl_pose subscriptions and the /initialpose publisher (once, on the existing
+        node)."""
 
     def map_data(self):
         """Newest map as {seq, width, height, resolution, origin (x, y, yaw), cells, age_s} or None."""
         return None
 
     def map_pose(self):
-        """Robot pose in the map frame as {x, y, yaw, source: "slam" or "odom"} or None."""
+        """Robot pose in the map frame as {x, y, yaw, source: "slam", "amcl" or "odom"} or None."""
         return None
 
     def map_reset(self):
-        """Forget the last map and SLAM pose (a new mapping session starts or the old one ended)."""
+        """Forget the last map, SLAM pose and AMCL pose (a new mapping session starts or the old one ended)."""
+
+    # ---- setting the robot's position (default: nobody listens)
+    def amcl_listening(self, timeout=2.0):
+        """Wait up to timeout for a subscriber of /initialpose. False when there is none."""
+        return False
+
+    def send_initial_pose(self, x, y, yaw):
+        """Publish /initialpose (map frame). Returns a mark for wait_amcl."""
+        raise NotImplementedError
+
+    def wait_amcl(self, mark, x, y, yaw, timeout=3.0):
+        """True when a new AMCL estimate near (x, y, yaw) arrives after the publish that gave mark."""
+        return False
 
 # ================================================================================================
 # bridge/ros_real.py
@@ -1518,6 +1558,9 @@ class RosReal(RosBase):
         self._map = None                                    # (raw OccupancyGrid bytes, receive monotonic)
         self._map_n = 0
         self._slam = None                                   # ((x, y, yaw), odom (x, y, yaw) or None, receive monotonic)
+        self._amcl = None                                   # like _slam, from /amcl_pose
+        self._amcl_seen = None                              # ((x, y, yaw), header stamp in s, receive number)
+        self._amcl_n = 0
         self._map_subs = False
         self._rate = {}
         self._battery = {}
@@ -1807,15 +1850,21 @@ class RosReal(RosBase):
                 self.M["OccupancyGrid"] = OccupancyGrid
                 self.node.create_subscription(OccupancyGrid, "/map", self._cb_map, qos, raw=True)
                 self.node.create_subscription(PoseWithCovarianceStamped, "/pose", self._cb_slam_pose, 10)
+                # latched like AMCL publishes it, so the estimate it has now arrives at once
+                self.node.create_subscription(PoseWithCovarianceStamped, "/amcl_pose", self._cb_amcl_pose, qos)
+                self.M["PoseWithCovarianceStamped"] = PoseWithCovarianceStamped
+                self.pub_initpose = self.node.create_publisher(PoseWithCovarianceStamped, "/initialpose", 10)
             except Exception as e:
                 raise RosError("cannot subscribe to /map and /pose: %s: %s" % (type(e).__name__, e))
-            self._own_subs.update(["/map", "/pose"])
+            self._own_subs.update(["/map", "/pose", "/amcl_pose"])
+            self._own_pubs.update(["/initialpose"])
             self._map_subs = True
 
     def map_reset(self):
-        """A new SLAM session must not show the previous one: drop the map, the SLAM pose and the decoded copy."""
+        """A new SLAM session must not show the previous one: drop the map, the poses and the decoded copy."""
         self._map = None
         self._slam = None
+        self._amcl = self._amcl_seen = None
         try:
             self._cache.pop("map", None)
         except Exception:
@@ -1834,6 +1883,56 @@ class RosReal(RosBase):
             self._slam = (slam, odom, time.monotonic())
         except Exception as e:
             log("slam pose:", e)
+
+    def _cb_amcl_pose(self, m):
+        try:
+            p, q = m.pose.pose.position, m.pose.pose.orientation
+            pose = (p.x, p.y, math.radians(yaw_deg_from_quat(q.x, q.y, q.z, q.w)))
+            if not all(math.isfinite(v) for v in pose):
+                return
+            od = self.pose_data()
+            # 2 s: the base pauses /odom that long, and a robot being placed on the map stands still
+            odom = (od["x"], od["y"], od["yaw"]) if od and od["age_s"] < 2.0 else None
+            if odom is not None or self._amcl is None or self._amcl[1] is None:
+                self._amcl = (pose, odom, time.monotonic())
+            self._amcl_n += 1
+            self._amcl_seen = (pose, m.header.stamp.sec + m.header.stamp.nanosec * 1e-9, self._amcl_n)
+        except Exception as e:
+            log("amcl pose:", e)
+
+    def amcl_listening(self, timeout=2.0):
+        self.ensure_map_subs()
+        end = time.monotonic() + timeout
+        # a topic watch of Studio on /initialpose is a subscriber too, but not AMCL
+        while self.pub_initpose.get_subscription_count() <= self._own_subs["/initialpose"]:
+            if time.monotonic() >= end:
+                return False
+            time.sleep(0.05)
+        return True
+
+    def send_initial_pose(self, x, y, yaw):
+        msg = self.M["PoseWithCovarianceStamped"]()
+        msg.header.frame_id = "map"
+        msg.header.stamp = stamp = self.node.get_clock().now().to_msg()
+        msg.pose.pose.position.x, msg.pose.pose.position.y = float(x), float(y)
+        msg.pose.pose.orientation.z, msg.pose.pose.orientation.w = math.sin(yaw / 2.0), math.cos(yaw / 2.0)
+        cov = [0.0] * 36
+        cov[0], cov[7], cov[35] = 0.25, 0.25, 0.068      # x, y, yaw, as RViz's "2D Pose Estimate"
+        msg.pose.covariance = cov
+        mark = (self._amcl_n, stamp.sec + stamp.nanosec * 1e-9)
+        self.pub_initpose.publish(msg)
+        return mark
+
+    def wait_amcl(self, mark, x, y, yaw, timeout=3.0):
+        before, sent = mark
+        end = time.monotonic() + timeout
+        while True:
+            seen = self._amcl_seen
+            if seen is not None and seen[2] > before and amcl_confirms(seen[0], seen[1], sent, (x, y, yaw)):
+                return True
+            if time.monotonic() >= end:
+                return False
+            time.sleep(0.05)
 
     def map_data(self):
         mp = self._map
@@ -1858,11 +1957,13 @@ class RosReal(RosBase):
         if od is None or od["age_s"] > 2.0:
             return None
         now = (od["x"], od["y"], od["yaw"])
-        sl = self._slam
-        if sl is None or sl[1] is None:
+        # SLAM while mapping, AMCL while navigating: whichever spoke last (with odometry to move it on) wins
+        fixes = [(f, name) for f, name in ((self._slam, "slam"), (self._amcl, "amcl")) if f and f[1] is not None]
+        if not fixes:
             return {"x": now[0], "y": now[1], "yaw": now[2], "source": "odom"}
-        x, y, yaw = compose_map_pose(sl[0], sl[1], now)
-        return {"x": x, "y": y, "yaw": yaw, "source": "slam"}
+        fix, source = max(fixes, key=lambda pair: pair[0][2])
+        x, y, yaw = compose_map_pose(fix[0], fix[1], now)
+        return {"x": x, "y": y, "yaw": yaw, "source": source}
 
     # ---- graph
     def topics(self):
@@ -2293,6 +2394,7 @@ class FakeRos(RosBase):
         self._pseq = 0
         self.cmd_log = collections.deque(maxlen=200)  # (monotonic, vx, wz) of every publish_cmd, for tests
         self.map_grid = FakeMapGrid(fake_map_scale())
+        self.amcl = None            # (position set on the map, odometry pose then): the simulated AMCL estimate
 
     def start(self, emit):
         self.emit = emit
@@ -2343,10 +2445,26 @@ class FakeRos(RosBase):
 
     def map_pose(self):
         p = self.pose_data()
-        return {"x": p["x"], "y": p["y"], "yaw": p["yaw"], "source": "slam"}
+        fix = self.amcl
+        if fix is None:
+            return {"x": p["x"], "y": p["y"], "yaw": p["yaw"], "source": "slam"}
+        x, y, yaw = compose_map_pose(fix[0], fix[1], (p["x"], p["y"], p["yaw"]))
+        return {"x": x, "y": y, "yaw": yaw, "source": "amcl"}
 
     def map_reset(self):
         self.map_grid.reset()
+        self.amcl = None
+
+    # ---- the simulated AMCL: only the estimate changes, the simulated robot stays where it is
+    def amcl_listening(self, timeout=2.0):
+        return True
+
+    def send_initial_pose(self, x, y, yaw):
+        p = self.pose_data()
+        self.amcl = ((x, y, yaw), (p["x"], p["y"], p["yaw"]))
+
+    def wait_amcl(self, mark, x, y, yaw, timeout=3.0):
+        return True
 
     def shutdown(self):
         self.map_grid.end()
@@ -5088,8 +5206,11 @@ class EstopMixin:
             return {"ok": None, "note": "navigation is not running"}
         return {"ok": False, "error": "navigation goals may still be active: the cancel was not confirmed"}
 
+    estop_pressed = 0.0         # when the newest e-stop arrived (time.monotonic)
+
     def h_estop(self, c):
         with self.estop_lock:           # first of all: a Release that is running now must see this and give way
+            self.estop_pressed = time.monotonic()
             self.estop_gen += 1
             self.estop_running += 1
         try:
@@ -5120,6 +5241,12 @@ class EstopMixin:
         if busy:    # from another window: it is older than this release, so the counter would not show it
             self._release_failed("Not released: E-stop is still being applied. Wait for it to finish, then release "
                                  "again.", {})
+        # An e-stop is sent at once, a release only after asking for the time: the e-stop can overtake it
+        asked = c.get("as_of")
+        # estop_t: one that was still being applied then, and has finished since
+        if isinstance(asked, (int, float)) and max(self.estop_pressed, self.estop_t) > asked:
+            self._release_failed("E-stop NOT released: it was pressed after this release was asked for. Release "
+                                 "again if that is still wanted.", {})
         with self.release_lock:
             self.trips.abort_pending()      # releasing the stop must not let an old start through
             # the mission looks at the STOP file only early on: releasing under a live one would let it drive
@@ -5373,15 +5500,22 @@ class TeleopMixin:
             self.emit({"ev": "teleop", "armed": False, "reason": reason})
         return was
 
+    disarm_asked = 0.0          # when a disarm was last asked for (time.monotonic)
+
     def h_teleop_arm(self, c):
         on = c.get("on")
         if not isinstance(on, bool):
             raise BridgeError("on must be true or false")
         if not on:
+            self.disarm_asked = time.monotonic()
             reason = c.get("reason")
             reason = " ".join(reason.split())[:80] if isinstance(reason, str) and reason.strip() else "disarmed"
             was = self.teleop_disarm(reason)
             return {"armed": False, "was_armed": was}
+        # A disarm is sent at once, an arm only after asking for the time: the disarm can overtake it
+        asked = c.get("as_of")
+        if isinstance(asked, (int, float)) and self.disarm_asked > asked:
+            raise BridgeError(REFUSAL_PREFIX["teleop_arm"] + "it was switched off after this was asked for.", armed=False)
         why = self.teleop_refusal(deep=True)
         if why:
             raise BridgeError(why, armed=False)
@@ -5563,6 +5697,79 @@ class ServiceHandlersMixin:
                     return r.name
         busy = self.ros.active_actions()
         return busy[0] if busy else None
+
+    def h_relocate(self, c):
+        """Tell navigation (AMCL, /initialpose) where the robot is. It never starts motion: every navigation goal is
+        cancelled first, and without that nothing is published. Every refusal starts with "Position not set: "."""
+        gen = self.estop_gen
+        refused = REFUSAL_PREFIX["relocate"]
+        self.lock_motion(refused)               # no start of motion until the position is in
+        try:
+            try:
+                x, y, yaw, mark = self._relocate(c, gen)
+            except Exception as e:
+                raise BridgeError(refused + str(e))
+            try:                                # it is sent: from here on nothing may say "not set"
+                confirmed = self.ros.wait_amcl(mark, x, y, yaw) is True
+            except Exception as e:
+                log("relocate: waiting for AMCL:", repr(e))
+                confirmed = False
+            return {"sent": True, "confirmed": confirmed, "message":
+                    "Navigation took the new position." if confirmed else
+                    "The position was sent but not confirmed by AMCL (it cannot while the lidar is off, as on the "
+                    "dock). Check that the lidar points match the walls on the map."}
+        finally:
+            self.motion_lock.release()
+
+    def _no_trip(self):
+        trips = self.trips.blockers()
+        if trips is None:
+            raise BridgeError("Studio cannot tell whether a delivery trip is running.")
+        if trips:
+            raise BridgeError("a delivery trip is running or starting. Stop the trip first.")
+
+    def _relocate(self, c, gen):
+        """All checks, then the publish. Returns (x, y, yaw, mark); raises before anything is published."""
+        if c.get("confirm") is not True:
+            raise BridgeError("it needs confirm:true.")
+        values = [c.get(k) for k in ("x", "y", "yaw")]
+        if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in values):
+            raise BridgeError("x, y and yaw must be numbers.")
+        x, y, yaw = float(values[0]), float(values[1]), wrap_pi(float(values[2]))
+        self.need_ros()
+        self._no_trip()
+        other = self.moving_now()
+        if other:
+            raise BridgeError("%s is still moving the robot: stop it or let it finish first." % other)
+        mapping = self.trips.mapping_running()
+        if mapping is None:
+            raise BridgeError("Studio cannot tell whether mapping is running.")
+        if mapping or MAPPING_BUSY_TEXT.get(self.mapping.state):
+            raise BridgeError("mapping is running. Stop mapping first.")
+        stack = self.trips.stack_running()
+        if stack is None:
+            raise BridgeError("Studio cannot tell whether navigation is running.")
+        if not stack:
+            raise BridgeError("navigation is not running.")
+        grid = self.ros.map_data()      # the live /map only: a saved or planned map may not be the one navigation loaded
+        if grid is None:
+            raise BridgeError("there is no live map: open the map first.")
+        if map_point_cell(x, y, grid["width"], grid["height"], grid["resolution"], grid["origin"], grid["cells"]) != 0:
+            raise BridgeError("that point is not on free floor of the map.")
+        if not self.ros.amcl_listening():
+            raise BridgeError("AMCL is not listening on /initialpose. Wait for navigation to finish starting.")
+        self.teleop_disarm("the robot's position is being set")
+        # a goal that is still active would drive the robot from the new position
+        if self.ros.cancel_nav_goals() is not True:
+            raise BridgeError("Studio could not confirm that navigation goals are cancelled, and a new position under "
+                              "a live goal can make the robot drive.")
+        self.trips.nav_unconfirmed = False
+        self.teleop_disarm("the robot's position is being set")      # one armed while the cancel was on its way
+        self._no_trip()     # again: the front-panel menu can start one while the checks above run
+        with self.estop_lock:           # publishing is quick: an e-stop waits no longer than that
+            if self.estop_gen != gen:
+                raise BridgeError("E-stop was pressed meanwhile.")
+            return x, y, yaw, self.ros.send_initial_pose(x, y, yaw)
 
     def h_trip_start(self, c):
         gen = self.estop_gen
@@ -5957,15 +6164,18 @@ class Bridge(BasicCommandsMixin, FilesMixin, WifiMixin, ProgramsMixin, EstopMixi
             return
         disarm = name == "teleop_arm" and cmd.get("on") is not True
         if self.practice and name not in PRACTICE_COMMANDS and not disarm:
-            motion = name in ("run", "dock", "undock", "trip_start")     # "not started:" is what the page looks for
-            self.reply(cid, False, error=("not started: " if motion else "") + PRACTICE_REFUSAL)
+            motion = name in ("run", "dock", "undock", "trip_start")
+            # the pages look for these first words to say that nothing was started
+            prefix = REFUSAL_PREFIX.get(name, "not started: ") if motion or name == "relocate" else ""
+            self.reply(cid, False, error=prefix + PRACTICE_REFUSAL)
             return
-        # A motion command carries the time this bridge reported just before it was sent. One that was held up on
-        # a bad link must not move the robot long after Studio gave up on it.
+        # A command that moves the robot or lets it move (and relocate) carries the time this bridge reported just
+        # before it was sent. One that was held up on a bad link must not act long after Studio gave up on it.
         sent = cmd.get("as_of")
-        if isinstance(sent, (int, float)) and not -1.0 <= time.monotonic() - sent <= MOTION_MAX_AGE:
-            self.reply(cid, False, error="not started: the command took too long to reach the robot. Check the link, "
-                                         "then try again.")
+        stop = disarm or name in STOP_COMMANDS
+        if not stop and isinstance(sent, (int, float)) and not -1.0 <= time.monotonic() - sent <= MOTION_MAX_AGE:
+            self.reply(cid, False, error=REFUSAL_PREFIX.get(name, "not started: ") +
+                       "the command took too long to reach the robot. Check the link, then try again.")
             return
         try:
             res = fn(cmd) or {}

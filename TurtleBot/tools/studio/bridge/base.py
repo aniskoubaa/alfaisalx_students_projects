@@ -46,6 +46,11 @@ import zlib
 VERSION = "1"
 MOTION_REGEX = (r"motion_shapes\.py|drive_test\.py|motion_test\.sh|more_shapes\.py|wall_approach\.py|"
                 r"keep_distance\.py|campaign\.sh|shape_[a-z_]+\.py")
+# Never refused as late: a stop that arrives late is still wanted (so is a disarm, teleop_arm without on:true).
+STOP_COMMANDS = ("estop", "stop", "trip_stop", "cancel_action", "mapping_stop")
+# What the refusal of a late command starts with; anything else that moves the robot says "not started: ".
+REFUSAL_PREFIX = {"trip_start": "Not started. ", "relocate": "Position not set: ", "estop_release": "E-stop NOT released: ",
+                  "teleop_arm": "Driving was not armed: "}
 MAX_MSG_BYTES = 16 * 1024
 MAX_ARRAY = 32
 MAX_WATCHES = 4

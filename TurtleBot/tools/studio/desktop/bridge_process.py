@@ -176,16 +176,21 @@ class Bridge:
 
     def request(self, cmd, timeout=15.0):
         """cmd: dict with 'cmd' and args. Returns the reply event (dict). Raises BridgeError on no connection / timeout."""
-        if not self.connected:
-            raise BridgeError('not connected')
         name = cmd.get('cmd')
         motion = name in ('dock', 'undock', 'trip_start') or (name == 'run' and bool(cmd.get('motion')))
-        if motion:
-            # the bridge refuses a motion command that arrives long after this answer (a stalled Wi-Fi link)
+        # What the refusal says when this cannot be sent in time, or None: sent at once. A stop or a disarm is never
+        # in this list, it must not wait for anything.
+        late = ('Not started. ' if name == 'trip_start' else 'not started: ' if motion else 'Position not set: ' if name == 'relocate'
+                else 'E-stop NOT released: ' if name == 'estop_release'
+                else 'Driving was not armed: ' if name == 'teleop_arm' and cmd.get('on') is True else None)
+        if not self.connected:
+            raise BridgeError((late if name in ('relocate', 'trip_start') else '') + 'not connected')
+        if late:
+            # the bridge refuses such a command when it arrives long after this answer (a stalled Wi-Fi link)
             try:
                 at = self.request({'cmd': 'ping'}, 5).get('at')
             except BridgeError as e:
-                raise BridgeError('not started: the robot did not answer (%s)' % e)
+                raise BridgeError(late + 'the robot did not answer (%s)' % e)
             if at is not None:
                 cmd = dict(cmd, as_of=at)
         with self.lock:
@@ -204,9 +209,11 @@ class Bridge:
         if not slot[0].wait(timeout):
             with self.lock:
                 self.pending.pop(ident, None)
-            raise BridgeError('timeout after %.0f s waiting for the robot' % timeout +
-                              ('. It may still have started: watch the robot and press E-stop if it moves.'
-                               if motion else ''))
+            unknown = ('. It may still have started: watch the robot and press E-stop if it moves.' if motion else
+                       '. The position may or may not have been set: check the map.' if name == 'relocate' else
+                       '. The e-stop may or may not have been released: look at its state.' if name == 'estop_release'
+                       else '')
+            raise BridgeError('timeout after %.0f s waiting for the robot' % timeout + unknown)
         return slot[1][0]
 
     def stop(self, quiet=False):

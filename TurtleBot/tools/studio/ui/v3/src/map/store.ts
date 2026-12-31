@@ -36,8 +36,11 @@ export function setDecoder(d: Decoder | null): void {
 /** Decode a picture the way the live map does (also used for saved maps). */
 export const decodePicture: Decoder = (blob) => decode(blob);
 
-/** slam: placed on the map. odom: only counted from the wheels. */
-export type PoseSource = 'slam' | 'odom';
+/** slam, amcl: placed on the map. odom: only counted from the wheels. */
+export type PoseSource = 'slam' | 'amcl' | 'odom';
+
+export const isMapFrame = (source: PoseSource | null): boolean =>
+  source === 'slam' || source === 'amcl';
 
 interface MapState {
   picture: LivePicture | null;
@@ -130,7 +133,9 @@ export const useMap = create<MapState>()((set, get) => ({
           : { x: ev.x, y: ev.y, yaw: ev.yaw };
         const source = placed?.source ?? null;
         // A path counted in one frame says nothing in another.
-        let trail = source === get().poseSource ? get().trail : [];
+        const before = get().poseSource;
+        const same = source === before || (isMapFrame(source) && isMapFrame(before));
+        let trail = same ? get().trail : [];
         const longer = trail.slice();
         if (pushTrail(longer, pose.x, pose.y, TRAIL_CAP)) trail = longer;
         set({

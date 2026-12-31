@@ -31,6 +31,7 @@ MODULES = [
     'map_api.py',
     'updates.py',
     'wifi.py',
+    'phone_page.py',
     'app.py',
     'discovery.py',
     'http_server.py',

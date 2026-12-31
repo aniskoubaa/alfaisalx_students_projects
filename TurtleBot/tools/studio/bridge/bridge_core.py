@@ -144,15 +144,18 @@ class Bridge(BasicCommandsMixin, FilesMixin, WifiMixin, ProgramsMixin, EstopMixi
             return
         disarm = name == "teleop_arm" and cmd.get("on") is not True
         if self.practice and name not in PRACTICE_COMMANDS and not disarm:
-            motion = name in ("run", "dock", "undock", "trip_start")     # "not started:" is what the page looks for
-            self.reply(cid, False, error=("not started: " if motion else "") + PRACTICE_REFUSAL)
+            motion = name in ("run", "dock", "undock", "trip_start")
+            # the pages look for these first words to say that nothing was started
+            prefix = REFUSAL_PREFIX.get(name, "not started: ") if motion or name == "relocate" else ""
+            self.reply(cid, False, error=prefix + PRACTICE_REFUSAL)
             return
-        # A motion command carries the time this bridge reported just before it was sent. One that was held up on
-        # a bad link must not move the robot long after Studio gave up on it.
+        # A command that moves the robot or lets it move (and relocate) carries the time this bridge reported just
+        # before it was sent. One that was held up on a bad link must not act long after Studio gave up on it.
         sent = cmd.get("as_of")
-        if isinstance(sent, (int, float)) and not -1.0 <= time.monotonic() - sent <= MOTION_MAX_AGE:
-            self.reply(cid, False, error="not started: the command took too long to reach the robot. Check the link, "
-                                         "then try again.")
+        stop = disarm or name in STOP_COMMANDS
+        if not stop and isinstance(sent, (int, float)) and not -1.0 <= time.monotonic() - sent <= MOTION_MAX_AGE:
+            self.reply(cid, False, error=REFUSAL_PREFIX.get(name, "not started: ") +
+                       "the command took too long to reach the robot. Check the link, then try again.")
             return
         try:
             res = fn(cmd) or {}

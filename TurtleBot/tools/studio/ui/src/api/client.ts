@@ -130,6 +130,12 @@ type BridgeRest<K extends BridgeCmd> =
     ? [args?: BridgeArgs[K], opts?: CallOptions]
     : [args: BridgeArgs[K], opts?: CallOptions];
 
+/** Studio's answer about the phone page; urls is empty while it is off. */
+export interface PhoneAnswer {
+  on?: boolean;
+  urls?: string[];
+}
+
 export class StudioClient {
   private token: string;
   private readonly fetchImpl: typeof fetch;
@@ -378,6 +384,10 @@ export class StudioClient {
   }
   setTeleopLimits(limits: TeleopLimits) {
     return this.post('/api/teleop_limits', limits);
+  }
+  /** The "where is my food" page: true or false switches it, nothing only asks. */
+  phone(on?: boolean) {
+    return this.post<PhoneAnswer>('/api/phone', on === undefined ? {} : { on });
   }
 }
 

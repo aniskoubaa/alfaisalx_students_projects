@@ -85,15 +85,22 @@ class TeleopMixin:
             self.emit({"ev": "teleop", "armed": False, "reason": reason})
         return was
 
+    disarm_asked = 0.0          # when a disarm was last asked for (time.monotonic)
+
     def h_teleop_arm(self, c):
         on = c.get("on")
         if not isinstance(on, bool):
             raise BridgeError("on must be true or false")
         if not on:
+            self.disarm_asked = time.monotonic()
             reason = c.get("reason")
             reason = " ".join(reason.split())[:80] if isinstance(reason, str) and reason.strip() else "disarmed"
             was = self.teleop_disarm(reason)
             return {"armed": False, "was_armed": was}
+        # A disarm is sent at once, an arm only after asking for the time: the disarm can overtake it
+        asked = c.get("as_of")
+        if isinstance(asked, (int, float)) and self.disarm_asked > asked:
+            raise BridgeError(REFUSAL_PREFIX["teleop_arm"] + "it was switched off after this was asked for.", armed=False)
         why = self.teleop_refusal(deep=True)
         if why:
             raise BridgeError(why, armed=False)

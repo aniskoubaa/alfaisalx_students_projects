@@ -2,6 +2,7 @@
 which answers like RosReal without any ROS. It never touches real hardware."""
 from .base import *  # bundle: skip
 from .pure_helpers import *  # bundle: skip
+from .mapping_helpers import *  # bundle: skip
 from .ros_base import *  # bundle: skip
 
 
@@ -208,6 +209,7 @@ class FakeRos(RosBase):
         self._pseq = 0
         self.cmd_log = collections.deque(maxlen=200)  # (monotonic, vx, wz) of every publish_cmd, for tests
         self.map_grid = FakeMapGrid(fake_map_scale())
+        self.amcl = None            # (position set on the map, odometry pose then): the simulated AMCL estimate
 
     def start(self, emit):
         self.emit = emit
@@ -258,10 +260,26 @@ class FakeRos(RosBase):
 
     def map_pose(self):
         p = self.pose_data()
-        return {"x": p["x"], "y": p["y"], "yaw": p["yaw"], "source": "slam"}
+        fix = self.amcl
+        if fix is None:
+            return {"x": p["x"], "y": p["y"], "yaw": p["yaw"], "source": "slam"}
+        x, y, yaw = compose_map_pose(fix[0], fix[1], (p["x"], p["y"], p["yaw"]))
+        return {"x": x, "y": y, "yaw": yaw, "source": "amcl"}
 
     def map_reset(self):
         self.map_grid.reset()
+        self.amcl = None
+
+    # ---- the simulated AMCL: only the estimate changes, the simulated robot stays where it is
+    def amcl_listening(self, timeout=2.0):
+        return True
+
+    def send_initial_pose(self, x, y, yaw):
+        p = self.pose_data()
+        self.amcl = ((x, y, yaw), (p["x"], p["y"], p["yaw"]))
+
+    def wait_amcl(self, mark, x, y, yaw, timeout=3.0):
+        return True
 
     def shutdown(self):
         self.map_grid.end()

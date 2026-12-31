@@ -1,9 +1,10 @@
 /** The map in the middle: what it shows depends on the task. */
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { TaskId } from '../logic/tasks';
 import { useGhost } from '../state/ghost';
 import { useRuns } from '../state/runs';
 import { MapView } from './MapView';
+import { cancelPlacing } from './relocate';
 import { useRouteMap } from './routeOverlays';
 import { useMap } from './store';
 import { useTripMap } from './tripOverlays';
@@ -14,6 +15,8 @@ export function MapStage({ task, view }: { task: TaskId; view: string }) {
   const tripMap = useTripMap(task === 'deliver');
   const trail = useMap((s) => s.trail);
   const ghost = useGhost((s) => s.ghost);
+  // Leaving the screen gives up a half-placed robot position.
+  useEffect(() => cancelPlacing, [task, view]);
   // While something moves, a path from the robot would slide along with it.
   const moving = useRuns(
     (s) =>

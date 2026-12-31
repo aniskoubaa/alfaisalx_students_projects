@@ -104,6 +104,7 @@ class ConnectionMixin:
                 os.makedirs(home, exist_ok=True)
             except OSError as e:
                 return {'ok': False, 'error': 'cannot make the practice folder: %s' % e}
+            self.phone.close()      # a simulated trip is never shown to a phone, and practice refuses /api/phone
             # the changed HOME must not hide packages installed for this user (PyYAML, for the planner)
             env = dict(self._fake_env(home), PYTHONUSERBASE=site.getuserbase())
             self.bridge.start(fake_bridge_argv(self.bridge_script) + ['--practice'], PRACTICE_HOST, 'custom', env=env,

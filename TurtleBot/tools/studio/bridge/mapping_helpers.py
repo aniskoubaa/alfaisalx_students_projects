@@ -160,6 +160,10 @@ def build_map_event(seq, t, width, height, resolution, origin, cells, max_cells)
             "stride": stride, "encoding": "cells", "data": pack_cells(raw)}
 
 
+AMCL_STAMP_SLACK = 0.5      # s an estimate may be stamped before the request (AMCL stamps it with the scan's time)
+AMCL_NEAR_M, AMCL_NEAR_RAD = 0.75, 0.8      # how far the first estimate may be from the position sent
+
+
 def pose_compose(a, b):
     """2D rigid transforms (x, y, yaw): a followed by b."""
     c, s = math.cos(a[2]), math.sin(a[2])
@@ -175,6 +179,23 @@ def compose_map_pose(slam_pose, odom_at_slam, odom_now):
     """Pose in the map frame: the slam_toolbox pose moved forward by the odometry since it was published.
     map<-odom = slam * inverse(odom at that time); result = map<-odom * odometry now. All are (x, y, yaw)."""
     return pose_compose(pose_compose(slam_pose, pose_inverse(odom_at_slam)), odom_now)
+
+
+def map_point_cell(x, y, width, height, resolution, origin, cells):
+    """Value of the grid cell under a map-frame point, or None outside the grid. origin = (x, y, yaw) of the corner of
+    cell (0, 0). Only 0 is free: unknown is -1 on a real /map (255 in the fake one)."""
+    local = pose_compose(pose_inverse(origin), (x, y, 0.0))
+    col, row = math.floor(local[0] / resolution), math.floor(local[1] / resolution)
+    if not (0 <= col < width and 0 <= row < height):
+        return None
+    return cells[row * width + col]
+
+
+def amcl_confirms(pose, stamp, sent_stamp, target):
+    """Whether an /amcl_pose answers a position sent at sent_stamp (both robot clock). It must be newer (the topic is
+    latched: an old sample can arrive at any time) and near the target (x, y, yaw)."""
+    return (stamp >= sent_stamp - AMCL_STAMP_SLACK and math.hypot(pose[0] - target[0], pose[1] - target[1]) <= AMCL_NEAR_M
+            and abs(wrap_pi(pose[2] - target[2])) <= AMCL_NEAR_RAD)
 
 
 def detect_stack(running):
