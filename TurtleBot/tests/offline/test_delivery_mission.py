@@ -65,6 +65,7 @@ class FakeRobot(core.Robot):
         self.calls, self.shows, self.chimes, self.go_poses = [], [], [], []
         self.arrive_times = []
         self.nav_end = self.nav_idx = self.undock_end = self.dock_end = None
+        self.wheels_fn = None             # fn(robot) -> True / False / None, like /wheel_status
         self.cancel_answers, self.estop_ok = [], True   # cancel_nav answers in order (then True); e_stop reply
         self.nav_count = 0
         self.initial_pose = None
@@ -88,6 +89,9 @@ class FakeRobot(core.Robot):
 
     def is_docked(self):
         return self._docked
+
+    def wheels_enabled(self):
+        return self.wheels_fn(self) if self.wheels_fn else None
 
     def buttons(self):
         state = [False] * 4
@@ -1239,6 +1243,42 @@ for what_, ready, reply, want in (('accepted', True, _Later(0, types.SimpleNames
     check(f'RosRobot.emergency_stop, {what_}: {want}, and it only ever sets the stop',
           robot_.emergency_stop() is want and all(sent_reqs))
 core.CANCEL_WAIT = wait_
+
+# ---------------------------------------------------------------- the emergency stop disables the wheels
+def wheels(off_from, off_to=1e9, before=True):
+    return lambda r: False if off_from <= r.t - r.start < off_to else before
+
+
+def with_wheels(fn, trip='full', **kw):
+    r = FakeRobot(presses=GOOD_PRESSES, **kw)
+    r.wheels_fn = fn
+    return r, core.DeliveryMission(r, route(), trip=trip).run()
+
+
+r, res = with_wheels(wheels(45.0, 50.0))
+check('emergency stop during a leg: cancelled, "Stopped", and no new goal after it is cleared',
+      res.code == core.EXIT_STOPPED and r.shows[-1] == 'Stopped' and 'emergency stop' in res.reason
+      and r.calls.count('go_through') == 1 and 'cancel_nav' in r.calls and r.t - r.start < 46,
+      f'{res.code} {res.reason} {r.calls.count("go_through")}')
+r, res = with_wheels(wheels(0.0, before=False), trip='home', docked=False, pos=(10.0, 0.5))
+check('emergency stop still on: "Back to the lab" sends no goal at all',
+      res.code == core.EXIT_STOPPED and 'go_through' not in r.calls, f'{res.code} {r.calls}')
+r, res = with_wheels(wheels(5.0))
+check('emergency stop set while still on the dock: the robot does not undock',
+      res.code == core.EXIT_STOPPED and 'undock_start' not in r.calls and 'go_through' not in r.calls,
+      f'{res.code} {r.calls}')
+r, res = with_wheels(lambda r: None)
+check('no /wheel_status at all: a normal delivery', res.code == 0, f'{res.code} {res.reason}')
+r, res = with_wheels(lambda r: not r.is_docked())
+check('wheels reported off only on the dock: a normal delivery', res.code == 0, f'{res.code} {res.reason}')
+_wheel_robot = object.__new__(dm.RosRobot)
+_wheel_robot.wheels = None
+check('RosRobot: wheels unknown until /wheel_status arrives', _wheel_robot.wheels_enabled() is None)
+_wheel_robot._on_wheels(types.SimpleNamespace(wheels_enabled=False))
+check('RosRobot: /wheel_status is read', _wheel_robot.wheels_enabled() is False)
+check('the adapter subscribes to /wheel_status with the sensor QoS',
+      "create_subscription(WheelStatus, '/wheel_status', self._on_wheels, qos_profile_sensor_data)" in open(
+          os.path.join(DELIVERY, 'delivery_mission.py'), encoding='utf-8').read())
 
 print(f'\n{count} checks, {fails} failure(s)')
 sys.exit(1 if fails else 0)

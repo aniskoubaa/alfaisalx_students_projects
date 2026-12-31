@@ -467,6 +467,10 @@ class Robot(abc.ABC):
         """Latest front-panel state as a list of 4 bools (index 0 = button 1), or None. The adapter latches a press
         that was released again between two calls, so a quick tap is not lost."""
 
+    def wheels_enabled(self):
+        """False while the base reports its wheels disabled (/wheel_status: the emergency stop), None if unknown."""
+        return None
+
     @abc.abstractmethod
     def odom_steady(self):
         """True when SteadyOdomWatch says the base is safe to move (20 s since start and 5 s of steady /odom)."""
@@ -670,6 +674,7 @@ class DeliveryMission:
         self.events = []
         self._nav_active = False
         self._unstopped = None      # screen text once a navigation goal could not be confirmed cancelled
+        self._wheels_seen_on = self._left_dock = False
         self._last_shown = None
         self._food_message = None
 
@@ -703,6 +708,7 @@ class DeliveryMission:
         reason = self.robot.stop_requested()
         if reason:
             raise _Stop(reason)
+        self._check_wheels()
         if battery_check:
             b = self.robot.battery()
             if b is not None and b < LOW_BATTERY:
@@ -711,6 +717,16 @@ class DeliveryMission:
             problem = self.robot.safety_problem()
             if problem:
                 raise _Alarm(problem)
+
+    def _check_wheels(self):
+        """The emergency stop is a stop request: cancel now, so that clearing it cannot make the robot drive on.
+        On the dock, before the undock, only a change from enabled to disabled counts."""
+        wheels = self.robot.wheels_enabled()
+        if wheels:
+            self._wheels_seen_on = True
+        elif wheels is False and (self.robot.is_docked() is not True
+                                  or (self._wheels_seen_on and not self._left_dock)):
+            raise _Stop('emergency stop (wheels disabled)')
 
     def _pause(self, seconds, moving=False):
         end = self.robot.now() + seconds
@@ -756,6 +772,7 @@ class DeliveryMission:
         if not self.robot.is_docked():
             self._emit('undock', 'skipped: not docked')
             return
+        self._tick(False)
         self._emit('undock_start')
         self.robot.undock_start()
         end = self.robot.now() + UNDOCK_TIMEOUT
@@ -772,6 +789,7 @@ class DeliveryMission:
         if not self._wait_docked(False, DOCK_VERIFY, moving=False):
             raise _Alarm('Undock failed')
         self._emit('undocked')
+        self._left_dock = True
         self.robot.after_undock()
 
     def _wait_docked(self, want, timeout, moving, battery_check=True):
@@ -827,6 +845,7 @@ class DeliveryMission:
         while True:
             self._emit('leg_start',
                        f'{name}: {len(remaining)} of {len(poses)} poses, failures {failures}, holds {holds}')
+            self._tick(False)   # no goal with a stop pending or the wheels disabled: it would start later
             self._nav_active = True   # before the call: if it raises, the goal it may have sent is cancelled
             self.robot.go_through(list(remaining))
             result = stale = None

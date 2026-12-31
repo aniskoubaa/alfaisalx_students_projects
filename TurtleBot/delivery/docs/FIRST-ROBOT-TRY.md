@@ -66,6 +66,17 @@ Tested offline only. Needs the robot, lifted or on blocks, and one person at the
 | F | Then `bash ~/robot_code/delivery/robot/stop_stack.sh` (or `pkill -CONT -f '[d]elivery_container'` first if it does not end), and only after that clear the emergency stop | the robot stays still | |
 | G | On every normal stop in "Stop cases, one trip each" | `Stopped`, never `NOT STOPPED`. A `NOT STOPPED` on a normal stop means the cancel takes longer than allowed: keep the log | |
 
+## Emergency stop during a trip (added 2026-12-31)
+
+Tested offline only. One person at the controller; the floor ahead clear.
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| H | Before any trip, robot on the dock: `ros2 topic echo --once /wheel_status` | `wheels_enabled: true`. Note the value if it is false on the dock | |
+| I | Press **B** halfway to the pickup, wait for the screen, press **B** again | `Stopped` within a second or two; after the second press the robot does **not** move | |
+| J | Press **B** during `Starting`, before the undock | `Stopped`; no undock | |
+| K | Three full trips with nobody touching B, including the wait at the pickup and the docking | no `Stopped` by itself. If one appears, the base disables its wheels on its own: keep the log | |
+
 ## Afterwards
 
 - Copy `~/robot_code/logs/delivery/menu.log` and the trip's `menu_*.out` for every line that failed, even if the robot looked right.

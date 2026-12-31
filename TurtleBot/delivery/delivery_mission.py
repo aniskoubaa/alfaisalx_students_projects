@@ -158,6 +158,7 @@ class RosRobot(core.Robot):
         from geometry_msgs.msg import TwistStamped
         from irobot_create_msgs.action import Dock, Undock
         from irobot_create_msgs.msg import AudioNote, AudioNoteVector, HazardDetection, HazardDetectionVector
+        from irobot_create_msgs.msg import WheelStatus
         from irobot_create_msgs.srv import EStop
         from nav2_msgs.action import NavigateThroughPoses
         from nav2_msgs.srv import ClearEntireCostmap
@@ -194,6 +195,7 @@ class RosRobot(core.Robot):
         self.undocked_since = None
         self.longest_odom_gap = 0.0
         self.motion_started = False
+        self.wheels = None                 # /wheel_status wheels_enabled, None until a message arrives
         self.hazard = core.HazardLatch()   # follows the latest /hazard_detection message
         self.state = [False] * 4
         self.latch = [False] * 4
@@ -228,6 +230,7 @@ class RosRobot(core.Robot):
         self.button_poller = ButtonPoller('delivery_mission_buttons', self._on_buttons)   # about 95 Hz: polled
         node.create_subscription(HazardDetectionVector, '/hazard_detection', self._on_hazard, qos_profile_sensor_data)
         node.create_subscription(LaserScan, '/scan', self._on_scan, qos_profile_sensor_data)
+        node.create_subscription(WheelStatus, '/wheel_status', self._on_wheels, qos_profile_sensor_data)
         self.display_pub = node.create_publisher(String, '/hmi/display/message', 10)
         self.audio_pub = node.create_publisher(AudioNoteVector, '/cmd_audio', 10)
         # /cmd_vel is only used for the zero-velocity burst when stopping.
@@ -255,6 +258,9 @@ class RosRobot(core.Robot):
 
     def _on_scan(self, msg):
         self.scan_time = time.monotonic()
+
+    def _on_wheels(self, msg):
+        self.wheels = bool(msg.wheels_enabled)
 
     def _on_battery(self, msg):
         if math.isfinite(msg.percentage):
@@ -298,6 +304,9 @@ class RosRobot(core.Robot):
 
     def is_docked(self):
         return self.node.is_docked
+
+    def wheels_enabled(self):
+        return self.wheels
 
     def buttons(self):
         self.button_poller.poll()
