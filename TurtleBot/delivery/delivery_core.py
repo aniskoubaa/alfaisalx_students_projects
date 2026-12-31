@@ -76,6 +76,7 @@ TRIPS = ('full', 'home')     # full = food court and back; home = "Back to the l
 STOP_HINT = '2 = Stop'       # last display line while the robot works; button 2 stops it
 PICKUP_TEXT = 'Food placed?\n>Back to the lab\nPress button 1'   # same look as the front-panel menu program
 HANDOFF_TEXT = 'Your food is here\n>Done, thank you\nPress button 1'
+STAND_CLEAR_TEXT = 'Moving\nstand clear\n2 = Stop'
 
 Pose = namedtuple('Pose', 'x y yaw')   # map frame, metres, yaw in degrees
 
@@ -728,11 +729,20 @@ class DeliveryMission:
                                   or (self._wheels_seen_on and not self._left_dock)):
             raise _Stop('emergency stop (wheels disabled)')
 
-    def _pause(self, seconds, moving=False):
+    def _pause(self, seconds, moving=False, battery_check=True):
         end = self.robot.now() + seconds
         while self.robot.now() < end:
-            self._tick(moving)
+            self._tick(moving, battery_check)
             self.robot.sleep(POLL)
+
+    def _stand_clear(self, battery_check=True):
+        """Before every start (undock, drive, dock): hands may be at the tray. Screen, sound, hands_clear_s."""
+        before = self._last_shown
+        self._show(STAND_CLEAR_TEXT)
+        self._chime('attention')
+        self._pause(self.route.settings.hands_clear_s, battery_check=battery_check)
+        if before:
+            self._show(before)
 
     # ---- steps
     def _preflight(self):
@@ -772,6 +782,7 @@ class DeliveryMission:
         if not self.robot.is_docked():
             self._emit('undock', 'skipped: not docked')
             return
+        self._stand_clear()
         self._tick(False)
         self._emit('undock_start')
         self.robot.undock_start()
@@ -845,6 +856,10 @@ class DeliveryMission:
         while True:
             self._emit('leg_start',
                        f'{name}: {len(remaining)} of {len(poses)} poses, failures {failures}, holds {holds}')
+            began = self.robot.now()
+            self._stand_clear()
+            last_t = self.robot.now()
+            deadline += last_t - began
             self._tick(False)   # no goal with a stop pending or the wheels disabled: it would start later
             self._nav_active = True   # before the call: if it raises, the goal it may have sent is cancelled
             self.robot.go_through(list(remaining))
@@ -958,6 +973,7 @@ class DeliveryMission:
             self._arm(True)
 
     def _dock_once(self):
+        self._stand_clear(battery_check=False)
         self._emit('dock_start')
         self.robot.dock_start()
         end = self.robot.now() + DOCK_TIMEOUT
@@ -1015,7 +1031,6 @@ class DeliveryMission:
         if food:
             self._chime('thanks')
             self._show('Thank you!')
-            self._pause(s.hands_clear_s)
             self._show(f'Going to the lab\n{STOP_HINT}')
         else:
             self._show(f'No food\nGoing to the lab\n{STOP_HINT}')

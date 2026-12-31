@@ -96,6 +96,15 @@ Tested offline only. Robot off the dock, two metres of clear floor, one person a
 | O | `python3 motion_probe.py drive:0.5`, then `touch ~/STOP` from a second login; `rm ~/STOP` | the robot stops; `drive: cancelled` | |
 | P | `python3 motion_probe.py wall:left:30`, then close the terminal | the robot stops | |
 
+## Warning before every start (added 2026-12-31)
+
+Tested offline only.
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| Q | One full trip, standing next to the robot | a sound and `Moving` / `stand clear` about 5 s before the undock, both drives and the dock | |
+| R | Press button 2 during `stand clear` | `Stopped`; the robot does not move | |
+
 ## Afterwards
 
 - Copy `~/robot_code/logs/delivery/menu.log` and the trip's `menu_*.out` for every line that failed, even if the robot looked right.

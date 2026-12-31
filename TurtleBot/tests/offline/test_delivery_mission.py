@@ -66,6 +66,7 @@ class FakeRobot(core.Robot):
         self.arrive_times = []
         self.nav_end = self.nav_idx = self.undock_end = self.dock_end = None
         self.wheels_fn = None             # fn(robot) -> True / False / None, like /wheel_status
+        self.warned_at, self.starts = -1e9, []   # last "stand clear" screen; (what, seconds after it) per start
         self.cancel_answers, self.estop_ok = [], True   # cancel_nav answers in order (then True); e_stop reply
         self.nav_count = 0
         self.initial_pose = None
@@ -138,6 +139,12 @@ class FakeRobot(core.Robot):
 
     def show(self, text):
         self.shows.append(text)
+        if 'stand clear' in text and self.shows[-2:-1] != [text]:
+            self.warned_at = self.t
+
+    def _started(self, what):
+        self.starts.append((what, self.t - self.warned_at, 'attention' in self.chimes[-1:]))
+        self.warned_at = -1e9
 
     def chime(self, kind):
         self.chimes.append(kind)
@@ -159,6 +166,7 @@ class FakeRobot(core.Robot):
 
     def undock_start(self):
         self.calls.append('undock_start')
+        self._started('undock')
         self.undock_end = self.t + 5.0
 
     def undock_done(self):
@@ -170,6 +178,7 @@ class FakeRobot(core.Robot):
 
     def go_through(self, poses):
         self.calls.append('go_through')
+        self._started('drive')
         if self.raise_in_go:
             raise RuntimeError('boom')
         self.go_poses.append(list(poses))
@@ -196,6 +205,7 @@ class FakeRobot(core.Robot):
 
     def dock_start(self):
         self.calls.append('dock_start')
+        self._started('dock')
         self.dock_end = self.t + 10.0
         self.cur_dock_ok = self.dock_results[self.dock_count] if self.dock_results else self.dock_ok
         self.dock_count += 1
@@ -268,7 +278,8 @@ check('happy path: outbound then inbound poses sent', len(r.go_poses) == 2 and r
 check('happy path: display texts fit 5 x 18', fits(r.shows), str(r.shows))
 check('happy path: texts', 'Going to food' in r.shows[1] and any('Press button 1' in s for s in r.shows)
       and any('Done, thank you' in s for s in r.shows), str(r.shows))
-check('happy path: chimes', r.chimes == ['start', 'arrive', 'thanks', 'arrive', 'thanks'], str(r.chimes))
+check('happy path: chimes', [c for c in r.chimes if c != 'attention'] == ['start', 'arrive', 'thanks', 'arrive', 'thanks']
+      and r.chimes.count('attention') == len(r.starts), str(r.chimes))
 check('happy path: ends docked, no cancel, zero velocity at the end', r.is_docked() is True
       and 'cancel_nav' not in r.calls and r.calls[-1] == 'stop_motion')
 check('happy path: waited for steady odom before the undock',
@@ -593,14 +604,14 @@ blocked_between = lambda a, b: (lambda rb: rb.nav_start is not None and a <= rb.
 r = FakeRobot(presses=GOOD_PRESSES, nav_time=100.0, blocked_fn=blocked_between(10, 30))
 res = run(r, leg_timeout_s=110)
 check('blocked 20 s: "Please step aside" once with one chime, then the old text again, exit 0',
-      res.code == 0 and sum(1 for sh in r.shows if sh == 'Please step\naside\n2 = Stop') == 1 and r.chimes.count('attention') == 1
+      res.code == 0 and sum(1 for sh in r.shows if sh == 'Please step\naside\n2 = Stop') == 1 and r.chimes.count('attention') == len(r.starts) + 1
       and r.shows[r.shows.index('Please step\naside\n2 = Stop') + 1].startswith('Going to'), f'{res.code} {res.reason} {r.shows[:4]}')
 check('blocked time extends the leg deadline (leg 110 s, 100 s of driving + 20 s blocked)', res.code == 0
       and 18.0 <= res.blocked_s <= 21.0, f'{res.blocked_s:.1f}')
 r = FakeRobot(presses=GOOD_PRESSES, nav_time=100.0, blocked_fn=blocked_between(10, 15))
 res = run(r)
 check('blocked only 5 s: no message, no chime', res.code == 0 and 'Please step\naside\n2 = Stop' not in r.shows
-      and 'attention' not in r.chimes)
+      and r.chimes.count('attention') == len(r.starts))
 r = FakeRobot(presses=GOOD_PRESSES, nav_time=100.0, blocked_fn=lambda rb: rb.nav_start is not None and rb.t - rb.nav_start >= 10)
 res = run(r, leg_timeout_s=1000)
 notice = [e[0] for e in res.events if e[1] == 'blocked'][0]
@@ -1279,6 +1290,24 @@ check('RosRobot: /wheel_status is read', _wheel_robot.wheels_enabled() is False)
 check('the adapter subscribes to /wheel_status with the sensor QoS',
       "create_subscription(WheelStatus, '/wheel_status', self._on_wheels, qos_profile_sensor_data)" in open(
           os.path.join(DELIVERY, 'delivery_mission.py'), encoding='utf-8').read())
+
+# ---------------------------------------------------------------- a warning and a pause before every start
+for what_, kw in (('a delivery', {'presses': GOOD_PRESSES}), ('pickup timeout', {}),
+                  ('hand-off timeout', {'presses': [(1, 3.0, 0.5, 3)]}),
+                  ('a dock retry', {'presses': GOOD_PRESSES, 'dock_results': [False, True]})):
+    r = FakeRobot(**kw)
+    res = run(r)
+    check(f'{what_}: every undock, drive and dock comes hands_clear_s after "stand clear" and its sound',
+          len(r.starts) >= 4 and all(1.9 <= gap <= 3.0 and sound for _, gap, sound in r.starts) and fits(r.shows),
+          str([(w, round(min(g, 999), 1), s) for w, g, s in r.starts]))
+r = FakeRobot(docked=False, pos=(10.0, 0.5))
+core.DeliveryMission(r, route(), trip='home').run()
+check('"Back to the lab": the warning before the drive and before the dock',
+      len(r.starts) == 2 and all(gap >= 1.9 for _, gap, _ in r.starts), str(r.starts))
+r = FakeRobot(presses=GOOD_PRESSES, stop_fn=lambda r: 'x' if r.t - r.warned_at < 5 and r.nav_count else None)
+res = run(r)
+check('a Stop during the warning: that drive never starts', res.code == 130 and r.calls.count('go_through') == 1,
+      f'{res.code} {r.calls}')
 
 print(f'\n{count} checks, {fails} failure(s)')
 sys.exit(1 if fails else 0)

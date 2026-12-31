@@ -530,6 +530,8 @@ More stopping rules (added 2026-12-25, tested offline only, **NOT VERIFIED on th
 
 **Still open: nothing watches a goal if the menu is not running, or if the mission is frozen rather than dead.** There is no speed gate between Nav2 and the base. In those cases press B on the controller, then run `stop_stack.sh`.
 
+**A warning before every start (added 2026-12-31, tested offline only, NOT VERIFIED on the real robot).** Before the undock, every drive (also after a pause or a retry) and every dock, the robot shows `Moving` / `stand clear` / `2 = Stop`, sounds and waits `hands_clear_s` (5 s). This also covers the pickup timeout, `Done, thank you` and the hand-off timeout. Stop works during the wait.
+
 **Exit codes and the log.**
 
 | Code | Meaning |
