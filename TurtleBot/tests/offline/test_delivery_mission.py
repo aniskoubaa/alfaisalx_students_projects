@@ -65,6 +65,7 @@ class FakeRobot(core.Robot):
         self.calls, self.shows, self.chimes, self.go_poses = [], [], [], []
         self.arrive_times = []
         self.nav_end = self.nav_idx = self.undock_end = self.dock_end = None
+        self.cancel_answers, self.estop_ok = [], True   # cancel_nav answers in order (then True); e_stop reply
         self.nav_count = 0
         self.initial_pose = None
 
@@ -180,7 +181,14 @@ class FakeRobot(core.Robot):
 
     def cancel_nav(self):
         self.calls.append('cancel_nav')
-        self.nav_end = None
+        ok = self.cancel_answers.pop(0) if self.cancel_answers else True
+        if ok:
+            self.nav_end = None
+        return ok
+
+    def emergency_stop(self):
+        self.calls.append('emergency_stop')
+        return self.estop_ok
 
     def dock_start(self):
         self.calls.append('dock_start')
@@ -1151,6 +1159,86 @@ _scan_robot.undocked_since -= dm.SCAN_FIRST + 1
 check('RosRobot: no /scan at all while undocked holds the robot', dm.RosRobot.stale_sensor(_scan_robot) == 'scan')
 _scan_robot.node.is_docked = True
 check('RosRobot: no /scan on the dock is normal', dm.RosRobot.stale_sensor(_scan_robot) is None)
+
+# ---------------------------------------------------------------- a cancel that is never confirmed
+def unconfirmed(estop_ok=True, answers=(False,) * 10, **kw):
+    r = FakeRobot(presses=GOOD_PRESSES, **kw)
+    r.cancel_answers, r.estop_ok = list(answers), estop_ok
+    return r, run(r)
+
+
+for what_, kw in (('Stop', {'stop_presses': [(45.0, 1.0)]}),
+                  ('an alarm', {'safety_fn': lambda r: 'BUMP' if r.t - r.start > 45 else None}),
+                  ('a stale sensor', {'stale_fn': stale_between('scan', 45.0, 60.0)}),
+                  ('a failed leg', {'nav_results': ['failed', 'succeeded', 'succeeded']})):
+    r, res = unconfirmed(**kw)
+    check(f'{what_} with an unconfirmed cancel: emergency stop, NOT STOPPED, no second goal',
+          res.code == core.EXIT_ALARM and res.outcome == 'not_stopped' and r.calls.count('go_through') == 1
+          and r.calls.count('cancel_nav') >= 2 and 'emergency_stop' in r.calls
+          and r.shows[-1] == core.display_text(core.NOT_STOPPED_ESTOP_TEXT),
+          f'{res.code} {res.outcome} {r.shows[-1]!r} goals {r.calls.count("go_through")}')
+    check(f'{what_} with an unconfirmed cancel: "Stopped" is never shown', 'Stopped' not in r.shows)
+    before = r.calls[:r.calls.index('emergency_stop')].count('cancel_nav')
+    check(f'{what_} with an unconfirmed cancel: the emergency stop comes after two cancel requests at most',
+          before <= core.CANCEL_TRIES, str(before))
+r, res = unconfirmed(estop_ok=False, stop_presses=[(45.0, 1.0)])
+check('unconfirmed cancel and no emergency stop: the screen asks for button B',
+      r.shows[-1] == core.display_text(core.NOT_STOPPED_TEXT) and res.code == core.EXIT_ALARM, repr(r.shows[-1]))
+r, res = unconfirmed(answers=(False,), stop_presses=[(45.0, 1.0)])
+check('a cancel confirmed at the second try is a normal stop', res.code == core.EXIT_STOPPED
+      and r.shows[-1] == 'Stopped' and r.calls.count('cancel_nav') == 2 and 'emergency_stop' not in r.calls,
+      f'{res.code} {r.shows[-1]!r}')
+
+
+def real_cancel(result_ends, unanswered=False, sent=None, all_reply=None, age=100.0):
+    robot = object.__new__(dm.RosRobot)
+    asked = []
+    result = _Later(2 if result_ends else 10 ** 9, None)
+    handle = types.SimpleNamespace(accepted=True, cancel_goal_async=lambda: asked.append('handle') or _Later(1, None),
+                                   get_result_async=lambda: result)
+    robot.node = types.SimpleNamespace(goal_handle=None if unanswered else handle,
+                                       result_future=None if unanswered else result)
+    robot.rclpy = types.SimpleNamespace(spin_once=lambda n, timeout_sec: (time.sleep(0.001), result.spin()))
+    robot.button_poller = types.SimpleNamespace(poll=lambda: None)
+    robot.CancelGoal = types.SimpleNamespace(Request=lambda: None)
+    robot.cancel_all_client = types.SimpleNamespace(call_async=lambda q: asked.append('all') or all_reply)
+    robot.goal_unanswered = unanswered
+    robot.goal_future = handle if sent == 'handle' else sent
+    if sent == 'handle':
+        robot.goal_future = _Later(0, handle)
+    robot.goal_sent = time.monotonic() - age
+    return robot, asked
+
+
+wait_, core.CANCEL_WAIT = core.CANCEL_WAIT, 0.05
+robot_, asked_ = real_cancel(True)
+check('RosRobot.cancel_nav: True once the result is in', robot_.cancel_nav() is True and asked_ == ['handle'])
+robot_, asked_ = real_cancel(False)
+check('RosRobot.cancel_nav: False while the goal still runs, and the second try cancels every goal too',
+      robot_.cancel_nav() is False and robot_.cancel_nav() is False and asked_ == ['handle', 'all', 'handle'], str(asked_))
+robot_, asked_ = real_cancel(True, unanswered=True, sent='handle')
+check('RosRobot.cancel_nav: a goal accepted late is cancelled by its handle',
+      robot_.cancel_nav() is True and asked_ == ['handle'], str(asked_))
+reply_ = lambda code, goals: _Later(0, types.SimpleNamespace(return_code=code, goals_canceling=goals))  # noqa: E731
+for what_, reply, age, want in (('no answer', _Later(10 ** 9, None), 100.0, False),
+                                ('refused', reply_(1, []), 100.0, False),
+                                ('an old goal, nothing left on the server', reply_(0, []), 100.0, True),
+                                ('a goal just sent and not there yet', reply_(0, []), 0.0, False),
+                                ('a goal just sent and now cancelling', reply_(0, ['g']), 0.0, True)):
+    robot_, _ = real_cancel(False, unanswered=True, all_reply=reply, age=age)
+    check(f'RosRobot.cancel_nav, unanswered goal, {what_}: {want}', robot_.cancel_nav() is want)
+for what_, ready, reply, want in (('accepted', True, _Later(0, types.SimpleNamespace(success=True)), True),
+                                  ('refused', True, _Later(0, types.SimpleNamespace(success=False)), False),
+                                  ('no answer', True, _Later(10 ** 9, None), False),
+                                  ('no service', False, None, False)):
+    robot_, _ = real_cancel(False)
+    sent_reqs = []
+    robot_.EStop = types.SimpleNamespace(Request=lambda: types.SimpleNamespace(e_stop_on=None))
+    robot_.estop_client = types.SimpleNamespace(wait_for_service=lambda timeout_sec, ok=ready: ok,
+                                                call_async=lambda q, out=sent_reqs, f=reply: out.append(q.e_stop_on) or f)
+    check(f'RosRobot.emergency_stop, {what_}: {want}, and it only ever sets the stop',
+          robot_.emergency_stop() is want and all(sent_reqs))
+core.CANCEL_WAIT = wait_
 
 print(f'\n{count} checks, {fails} failure(s)')
 sys.exit(1 if fails else 0)

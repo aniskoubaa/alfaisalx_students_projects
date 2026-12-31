@@ -186,6 +186,7 @@ class SimRobot(core.Robot):
 
     def cancel_nav(self):
         self.nav_end = None
+        return True
 
     def dock_start(self):
         self.dock_end = self.t + 10.0

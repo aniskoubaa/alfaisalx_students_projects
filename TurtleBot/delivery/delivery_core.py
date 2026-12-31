@@ -46,6 +46,9 @@ NAV_READY_TIMEOUT = 120.0    # s, wait for Nav2 and AMCL
 ODOM_WAIT_TIMEOUT = 60.0     # s, wait for steady /odom (20 s settle + 5 s steady + margin)
 RETRY_PAUSE = 2.0            # s, stand still before the second try of a leg
 CANCEL_WAIT = 3.0            # s, wait for a cancelled navigation goal to report back
+CANCEL_TRIES = 2              # cancel requests before the emergency stop
+NOT_STOPPED_TEXT = 'NOT STOPPED\npress B'
+NOT_STOPPED_ESTOP_TEXT = 'NOT STOPPED\nEStop is on\ndo not press B\nget help'
 HOLD_ODOM_LIMIT = 60.0       # s, a stale /odom during a leg: wait this long for steady odometry, then alarm
 HOLD_SCAN_LIMIT = 30.0       # s, a stale /scan during a leg: wait this long for the lidar, then alarm
 MAX_HOLDS = 3                # holds allowed per leg; the next one raises the alarm
@@ -547,7 +550,11 @@ class Robot(abc.ABC):
 
     @abc.abstractmethod
     def cancel_nav(self):
-        """Cancel the running navigation goal (no-op if none)."""
+        """Cancel the running navigation goal (no-op if none). False if the goal is not confirmed ended."""
+
+    def emergency_stop(self):
+        """Set the base's emergency stop (never releases it). True if the base says it is on. Optional."""
+        return False
 
     @abc.abstractmethod
     def dock_start(self): ...
@@ -662,6 +669,7 @@ class DeliveryMission:
         self.logger = logger          # optional callable(time, event, detail), called for every event
         self.events = []
         self._nav_active = False
+        self._unstopped = None      # screen text once a navigation goal could not be confirmed cancelled
         self._last_shown = None
         self._food_message = None
 
@@ -863,6 +871,8 @@ class DeliveryMission:
             if stale:
                 remaining = self._remaining(remaining)
                 self._halt()
+                if self._unstopped:
+                    raise _Alarm('Cancel failed')
                 holds += 1
                 blocked_since = notice_text = None
                 if holds > MAX_HOLDS:
@@ -873,11 +883,12 @@ class DeliveryMission:
                 deadline += self.robot.now() - began
                 last_t = self.robot.now()
                 continue
-            if result == 'failed':   # "failed" can be a lost answer: the server may still be driving that goal
-                try:
-                    self.robot.cancel_nav()
-                except Exception as e:   # noqa: BLE001 - the retry or the alarm must still happen
-                    self._emit('error', f'cancel_nav: {e}')
+            # "failed" can be a lost answer: the server may still be driving that goal. No second goal before the first
+            # one is confirmed ended.
+            if result == 'failed':
+                self._halt()
+                if self._unstopped:
+                    raise _Alarm('Cancel failed')
             self._nav_active = False
             self._emit('leg_end', f'{name}: {result}')
             if result == 'succeeded':
@@ -1048,18 +1059,46 @@ class DeliveryMission:
         self._show('Back at the lab')
         return EXIT_NO_FOOD, 'returned', 'back to the lab trip'
 
-    def _halt(self):
-        """Cancel navigation and stop the base. Each step is tried even if the one before raised."""
-        if self._nav_active:
-            try:
-                self.robot.cancel_nav()
-            except Exception as e:   # noqa: BLE001 - stopping must go on
-                self._emit('error', f'cancel_nav: {e}')
-            self._nav_active = False
+    def _stop_motion(self):
         try:
             self.robot.stop_motion()
         except Exception as e:   # noqa: BLE001
             self._emit('error', f'stop_motion: {e}')
+
+    def _cancel_goal(self):
+        """Cancel navigation, CANCEL_TRIES times at most. True once the robot confirms that the goal ended."""
+        for attempt in range(1, CANCEL_TRIES + 1):
+            try:
+                if self.robot.cancel_nav() is not False:
+                    self._nav_active = False
+                    return True
+                self._emit('error', f'cancel_nav: not confirmed (try {attempt})')
+            except Exception as e:   # noqa: BLE001 - stopping must go on
+                self._emit('error', f'cancel_nav: {e}')
+            self._stop_motion()
+        return False
+
+    def _halt(self):
+        """Cancel navigation and stop the base. Each step is tried even if the one before raised. A goal that cannot be
+        confirmed cancelled gets the base's emergency stop, because Nav2 may go on sending speeds."""
+        if self._nav_active and not self._cancel_goal():
+            try:
+                on = self.robot.emergency_stop() is True
+            except Exception as e:   # noqa: BLE001
+                on = False
+                self._emit('error', f'emergency_stop: {e}')
+            self._emit('not_stopped', 'emergency stop is on' if on else 'emergency stop not confirmed')
+            # "press B" toggles the emergency stop: never ask for it once the stop is known to be on
+            if on:
+                self._unstopped = NOT_STOPPED_ESTOP_TEXT
+            elif self._unstopped is None:
+                self._unstopped = NOT_STOPPED_TEXT
+            try:                       # warn at once: nothing below may delay the screen or the sound
+                self.robot.chime('alarm')
+            except Exception:   # noqa: BLE001
+                pass
+            self._safe_show(self._unstopped)
+        self._stop_motion()
 
     def _battery_or_none(self):
         try:
@@ -1080,12 +1119,12 @@ class DeliveryMission:
                 code, outcome, reason = EXIT_REFUSED, 'refused', e.reason
                 self._halt()
                 self._emit('refused', reason)
-                self._safe_show(f'Cannot start\n{reason}')
+                self._safe_show(self._unstopped or f'Cannot start\n{reason}')
             except _Stop as e:
                 code, outcome, reason = EXIT_STOPPED, 'stopped', e.reason
                 self._halt()
                 self._emit('stopped', reason)
-                self._safe_show('Stopped')
+                self._safe_show(self._unstopped or 'Stopped')
             except _Alarm as e:
                 code, outcome, reason = self._alarm(e.reason)
             except Exception as e:   # noqa: BLE001 - never drive on after a bug
@@ -1096,6 +1135,9 @@ class DeliveryMission:
             except Exception as e:   # noqa: BLE001
                 self._emit('error', f'set_stop_button: {e}')
             self._halt()
+            if self._unstopped:
+                code, outcome, reason = EXIT_ALARM, 'not_stopped', f'navigation not confirmed cancelled ({reason})'
+                self._safe_show(self._unstopped)
             self._emit('end', f'{outcome} code {code}')
         return MissionResult(route=self.route_name, code=code, outcome=outcome, reason=reason, events=list(self.events),
                              run_id=self.run_id, duration_s=self.robot.now() - t0, holds=self.holds,
@@ -1109,7 +1151,7 @@ class DeliveryMission:
             self.robot.chime('alarm')
         except Exception:   # noqa: BLE001
             pass
-        self._safe_show(f'NEED HELP\n{reason}')
+        self._safe_show(self._unstopped or f'NEED HELP\n{reason}')
         return EXIT_ALARM, 'alarm', reason
 
     def _safe_show(self, text):

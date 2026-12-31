@@ -56,6 +56,16 @@ Rows 1, 4 and 5 leave the robot away from the dock, and the menu then offers `Ba
 
 After 6: check that the robot really is standing still before touching anything, then carry it to the dock.
 
+## Stop that cannot be confirmed (added 2026-12-31)
+
+Tested offline only. Needs the robot, lifted or on blocks, and one person at the controller.
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| E | Start a trip, then from a second login freeze Nav2 (`pkill -STOP -f '[d]elivery_container'`) and press button 2 | within about 10 s the screen shows `NOT STOPPED` / `EStop is on` / `do not press B`; the wheels are disabled | |
+| F | Then `bash ~/robot_code/delivery/robot/stop_stack.sh` (or `pkill -CONT -f '[d]elivery_container'` first if it does not end), and only after that clear the emergency stop | the robot stays still | |
+| G | On every normal stop in "Stop cases, one trip each" | `Stopped`, never `NOT STOPPED`. A `NOT STOPPED` on a normal stop means the cancel takes longer than allowed: keep the log | |
+
 ## Afterwards
 
 - Copy `~/robot_code/logs/delivery/menu.log` and the trip's `menu_*.out` for every line that failed, even if the robot looked right.

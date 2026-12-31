@@ -546,6 +546,15 @@ The event log is written to `~/robot_code/logs/delivery_<date>_<time>.log` (fold
 
 The program cancels the Nav2 goal, stops the base, and shows `Stopped`. Afterwards press B again to clear the emergency stop.
 
+**If the screen shows `NOT STOPPED` (added 2026-12-31, tested offline only, NOT VERIFIED on the real robot).** The program could not get Nav2 to confirm, after two tries, that the goal is cancelled, so Nav2 may still be sending speeds. It then sets the base's emergency stop itself and exits 3, on Stop as on an alarm. It never releases that stop.
+
+| Screen | Meaning | Do this |
+|---|---|---|
+| `NOT STOPPED` / `EStop is on` / `do not press B` | The base accepted the emergency stop | Do not press B and do not choose a release: the robot could drive off. Run `stop_stack.sh` (step 5) first, then clear the stop |
+| `NOT STOPPED` / `press B` | The emergency stop was not confirmed either | Press B on the controller or lift the robot, then run `stop_stack.sh` before clearing it |
+
+Press B to clear the emergency stop only when the screen showed `Stopped` or the navigation stack has been stopped.
+
 **5. After the run, stop the stack (on the robot):**
 
 ```bash

@@ -158,6 +158,7 @@ class RosRobot(core.Robot):
         from geometry_msgs.msg import TwistStamped
         from irobot_create_msgs.action import Dock, Undock
         from irobot_create_msgs.msg import AudioNote, AudioNoteVector, HazardDetection, HazardDetectionVector
+        from irobot_create_msgs.srv import EStop
         from nav2_msgs.action import NavigateThroughPoses
         from nav2_msgs.srv import ClearEntireCostmap
         from nav2_simple_commander.robot_navigator import TaskResult
@@ -204,6 +205,8 @@ class RosRobot(core.Robot):
         self.NavigateThroughPoses, self.CancelGoal = NavigateThroughPoses, CancelGoal
         self.cancel_all_client = node.create_client(CancelGoal, 'navigate_through_poses/_action/cancel_goal')
         self.goal_poses = []   # core.Pose list of the goal sent last
+        self.EStop = EStop
+        self.estop_client = node.create_client(EStop, 'e_stop')   # only for a goal that cannot be cancelled
         self.undock_run = self.dock_run = None
         self.tracker = core.BlockedTracker()   # collision monitor action + odometry -> blocked()
         self.alive_last = self.alive_future = None
@@ -457,7 +460,8 @@ class RosRobot(core.Robot):
         stamped = [node.getPoseStamped([p.x, p.y], p.yaw) for p in poses]
         node.result_future = node.goal_handle = node.feedback = node.status = None
         self.goal_poses = list(poses)
-        self.nav_rejected = self.goal_unanswered = False
+        self.nav_rejected = self.goal_unanswered = self.cancel_tried = False
+        self.goal_future = None
         # Not node.goThroughPoses(): it waits for the answer to the goal with no time limit. On the robot (2026-11-06)
         # the answer never came when Nav2 was resetting, and the whole mission froze, with the stop button and alarms.
         # Here no answer within GOAL_ANSWER_TIMEOUT, or a stop request, makes the leg fail the normal way.
@@ -471,7 +475,8 @@ class RosRobot(core.Robot):
                 return
         goal = self.NavigateThroughPoses.Goal(poses=stamped, behavior_tree=self.bt_file)   # the delivery behavior tree
         node.info(f'Navigating with {len(stamped)} goals....')
-        future = client.send_goal_async(goal, node._feedbackCallback)
+        self.goal_future = future = client.send_goal_async(goal, node._feedbackCallback)
+        self.goal_sent = time.monotonic()
         self.goal_unanswered = True
         while not future.done():
             self.sleep(0.05)
@@ -531,27 +536,63 @@ class RosRobot(core.Robot):
             return 'canceled'
         return 'failed'
 
+    goal_future = None        # the answer to the goal sent last, which may still come late
+    goal_sent = 0.0
+    cancel_tried = False
+
+    def _wait(self, ready, end=None):
+        """Spin until ready() or the time `end` (default: CANCEL_WAIT from now), reading the buttons.
+        Returns ready()."""
+        end = time.monotonic() + core.CANCEL_WAIT if end is None else end
+        while not ready() and time.monotonic() < end:
+            self.rclpy.spin_once(self.node, timeout_sec=0.1)
+            self.button_poller.poll()
+        return ready()
+
+    def _cancel_all(self):
+        return self.cancel_all_client.call_async(self.CancelGoal.Request())   # zero id and time = every goal
+
     def cancel_nav(self):
+        """True when the goal has ended (or none was sent), False when that is not known."""
         node = self.node
-        if self.goal_unanswered:   # the server may have taken a goal whose answer was lost: cancel all goals it holds
-            self.goal_unanswered = False
-            f = self.cancel_all_client.call_async(self.CancelGoal.Request())   # zero id and time = every goal
-            end = time.monotonic() + core.CANCEL_WAIT
-            while not f.done() and time.monotonic() < end:
-                self.rclpy.spin_once(node, timeout_sec=0.1)
-                self.button_poller.poll()
-            log('cancelled every navigation goal: ' + ('done' if f.done() else 'no answer'))
-            return
-        if node.goal_handle is None or node.result_future is None or node.result_future.done():
-            return
-        f = node.goal_handle.cancel_goal_async()
-        end = time.monotonic() + core.CANCEL_WAIT
-        while not f.done() and time.monotonic() < end:
-            self.rclpy.spin_once(node, timeout_sec=0.1)
-            self.button_poller.poll()
-        while not node.result_future.done() and time.monotonic() < end:
-            self.rclpy.spin_once(node, timeout_sec=0.1)
-            self.button_poller.poll()
+        end = time.monotonic() + core.CANCEL_WAIT   # one limit per call: the robot may be driving meanwhile
+        if self.goal_unanswered:
+            sent = self.goal_future
+            young = time.monotonic() - self.goal_sent < GOAL_ANSWER_TIMEOUT
+            if sent is not None and (sent.done() or (young and self._wait(sent.done, end))):   # it came after all
+                node.goal_handle = sent.result()
+                if node.goal_handle is None or not node.goal_handle.accepted:
+                    self.goal_unanswered = False
+                    return True
+                node.result_future = node.goal_handle.get_result_async()
+                self.goal_unanswered = False   # only now: an error above must not look like "no goal" next time
+            else:   # the server may have taken a goal whose answer was lost: cancel all goals it holds
+                f = self._cancel_all()
+                self._wait(f.done, end)
+                res = f.result() if f.done() else None
+                # 1 = refused. An empty list right after sending may only mean that the goal has not arrived yet.
+                ok = res is not None and res.return_code != 1 and (not young or bool(res.goals_canceling))
+                log('cancelled every navigation goal: ' + ('done' if ok else 'NOT confirmed'))
+                self.goal_unanswered = not ok
+                return ok
+        result = node.result_future
+        if node.goal_handle is None or result is None or result.done():
+            return True
+        if self.cancel_tried:
+            self._cancel_all()   # the second try: every goal as well as this one
+        self.cancel_tried = True
+        node.goal_handle.cancel_goal_async()
+        return self._wait(result.done, end)
+
+    def emergency_stop(self):
+        """True when the base answers that the emergency stop is on."""
+        if not self.estop_client.wait_for_service(timeout_sec=1.0):
+            return False
+        request = self.EStop.Request()
+        request.e_stop_on = True
+        f = self.estop_client.call_async(request)
+        self._wait(f.done)
+        return bool(f.done() and f.result() is not None and f.result().success)
 
     # ---- dock and undock (own handling: the navigator's blocking helpers do not check the result)
     def undock_start(self):
