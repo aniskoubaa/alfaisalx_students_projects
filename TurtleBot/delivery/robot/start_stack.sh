@@ -18,7 +18,8 @@
 # Every launch runs as: setsid nohup ... < /dev/null &   (it survives the ssh session ending; a small python3
 # wrapper in front restores SIGINT, which a background job of a script would otherwise ignore).
 # Logs: ~/robot_code/logs/delivery/<date-time>/<name>.log and state.txt (what was started, with PIDs).
-# Stop everything with stop_stack.sh. Refuses to start if one of these launches already runs.
+# Stop everything with stop_stack.sh. Refuses to start if one of these launches already runs, if the navigation
+# container (delivery_container) was left over, or while another start_stack.sh is still at work (a lock, flock).
 # --dry-run prints the commands and runs nothing (no directories are created).
 # The OAK-D camera container is stopped first, unless --keep-camera: the delivery does not use the camera, and that
 # process keeps one CPU core at about 100 % even with the camera stopped (measured 2026-11-06). With it running the Pi
@@ -93,10 +94,18 @@ if ! command -v ros2 >/dev/null 2>&1; then
   fi
 fi
 
+# One start at a time: the check below comes long before the launch, so two starts could both pass it. The lock is held
+# until this script ends; 9>&- keeps programs that live on (the launches, the ros2 daemon) from holding it.
+if [ "$DRY" != 1 ]; then
+  command -v flock >/dev/null 2>&1 || die "flock not found, cannot lock the stack start"
+  exec 9>>"$HOME/.delivery_stack.lock" || die "cannot write $HOME/.delivery_stack.lock"
+  flock -n 9 || die "Already starting. Wait, then retry"
+fi
+
 # Refuse if any of these launches is already running (one stack at a time).
 if command -v pgrep >/dev/null 2>&1; then
   busy=""
-  for pat in "slam.launch.py" "localization.launch.py" "delivery_stack.launch.py" "nav2.launch.py"; do
+  for pat in "slam.launch.py" "localization.launch.py" "delivery_stack.launch.py" "nav2.launch.py" "__node:=delivery_container"; do
     if pgrep -f "$pat" >/dev/null 2>&1; then busy="$busy $pat"; fi
   done
   [ -z "$busy" ] || die "already running:$busy. Run stop_stack.sh first."
@@ -114,7 +123,7 @@ if [ "$MODE" = nav ]; then
     echo "[dry-run] ${DOCK_CMD[*]}   (must say is_docked: true, else refuse)"
   else
     echo "checking /dock_status (up to $DOCK_WAIT s) ..."
-    dock_out="$("${DOCK_CMD[@]}" 2>&1 < /dev/null)"
+    dock_out="$("${DOCK_CMD[@]}" 2>&1 < /dev/null 9>&-)"
     case "$dock_out" in
       *"is_docked: true"*) echo "the robot is on the dock" ;;
       *"is_docked: false"*)
@@ -160,14 +169,14 @@ launch_bg() {
     echo "[dry-run] setsid nohup $* > $LOGDIR/$name.log 2>&1 < /dev/null &"
     return 0
   fi
-  setsid nohup python3 -c "$RESET_INT" "$@" > "$LOGDIR/$name.log" 2>&1 < /dev/null &
+  setsid nohup python3 -c "$RESET_INT" "$@" > "$LOGDIR/$name.log" 2>&1 < /dev/null 9>&- &
   local pid=$!
   echo "$name pid=$pid log=$LOGDIR/$name.log cmd: $*" >> "$STATE"
   echo "$(date +%T) started $name (pid $pid)"
 }
 
 pause() {
-  if [ "$DRY" = 1 ]; then echo "[dry-run] wait $PAUSE s"; else echo "waiting $PAUSE s ..."; sleep "$PAUSE"; fi
+  if [ "$DRY" = 1 ]; then echo "[dry-run] wait $PAUSE s"; else echo "waiting $PAUSE s ..."; sleep "$PAUSE" 9>&-; fi
 }
 
 # The lidar motor is off while the robot is docked (TB-24), and without scans AMCL publishes no map -> odom transform,

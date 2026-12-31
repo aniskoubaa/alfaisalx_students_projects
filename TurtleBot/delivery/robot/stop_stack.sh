@@ -5,8 +5,9 @@
 #   bash stop_stack.sh [--dry-run]
 #
 # Sends SIGINT (like Ctrl+C, a clean shutdown) to the launch processes of your own user: nav2.launch.py, then
-# delivery_stack.launch.py, then localization.launch.py and slam.launch.py. Waits up to 20 s for each group, then
-# lists what is left (pgrep -af 'nav2|slam_toolbox|amcl|map_server'). It does not use SIGKILL; if something stays,
+# delivery_stack.launch.py (and its navigation container delivery_container, also when the launch has died),
+# then localization.launch.py and slam.launch.py. Waits up to 20 s for each group, then lists what is left
+# (pgrep -af 'nav2|slam_toolbox|amcl|map_server|delivery_container'). It does not use SIGKILL; if something stays,
 # it only tells you.
 
 WAIT=20   # seconds to wait per group
@@ -50,11 +51,12 @@ stop_group() {
 }
 
 stop_group "delivery stack" "delivery_stack.launch.py"
+stop_group "navigation container" "__node:=delivery_container"   # all of Nav2; it can outlive a dead launch
 stop_group "nav2" "nav2.launch.py"
 stop_group "localization/slam" "localization.launch.py" "slam.launch.py"
 
 echo
-echo "Leftovers (pgrep -af 'nav2|slam_toolbox|amcl|map_server'):"
-left="$(pgrep -af 'nav2|slam_toolbox|amcl|map_server' 2>/dev/null)"
+echo "Leftovers (pgrep -af 'nav2|slam_toolbox|amcl|map_server|delivery_container'):"
+left="$(pgrep -af 'nav2|slam_toolbox|amcl|map_server|delivery_container' 2>/dev/null)"
 if [ -z "$left" ]; then echo "none, all stopped"; else echo "$left"; echo "(not killed; look at them before doing anything)"; fi
 exit 0

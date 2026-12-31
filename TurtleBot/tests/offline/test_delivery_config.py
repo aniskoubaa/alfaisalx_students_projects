@@ -198,7 +198,10 @@ else:
     FAKES = {
         # pgrep: nothing running unless FAKE_PGREP_FOUND is set (FAKE_CAMERA: only the camera container runs)
         'pgrep': '#!/bin/bash\nif [ -n "$FAKE_PGREP_FOUND" ]; then echo 4242; exit 0; fi\n'
-                 'case "$*" in *oakd*) [ -n "$FAKE_CAMERA" ] && { echo 4243; exit 0; } ;; esac\nexit 1\n',
+                 'case "$*" in *oakd*) [ -n "$FAKE_CAMERA" ] && { echo 4243; exit 0; } ;; esac\n'
+                 'case "$*" in *delivery_container*) [ -n "$FAKE_CONTAINER" ] && { echo 4244; exit 0; } ;; esac\nexit 1\n',
+        # flock: the lock is free unless FAKE_LOCKED is set
+        'flock': '#!/bin/bash\n[ -z "$FAKE_LOCKED" ]\n',
         'pkill': '#!/bin/bash\necho "$@" >> "$HOME/fake_pkill.log"\nexit 0\n',
         'setsid': '#!/bin/bash\necho "$@" >> "$HOME/fake_setsid.log"\nexit 0\n',
         'ros2': r'''#!/bin/bash
@@ -307,6 +310,14 @@ exit 0
     check('start_stack nav without --route-dir fails', r.returncode != 0)
     r, _ = run_sh(S('start_stack.sh'), ['nav', '--route-dir', posix(route), '--dry-run'], {'FAKE_PGREP_FOUND': '1'})
     check('start_stack refuses when a launch is running', r.returncode != 0 and 'already running' in r.stderr)
+    r, _ = run_sh(S('start_stack.sh'), ['nav', '--route-dir', posix(route), '--dry-run'], {'FAKE_CONTAINER': '1'})
+    check('start_stack refuses when only the navigation container is left over',
+          r.returncode != 0 and 'already running' in r.stderr and 'delivery_container' in r.stderr, r.stderr[-200:])
+    r, home = run_sh(S('start_stack.sh'), ['map'], {'FAKE_LOCKED': '1'})
+    check('start_stack refuses while another start holds the lock, and starts nothing',
+          r.returncode != 0 and 'Already starting' in r.stderr
+          and not os.path.exists(os.path.join(home, 'fake_setsid.log'))
+          and not os.path.exists(os.path.join(home, 'robot_code')), r.stderr[-200:])
 
     # --- nav mode asks /dock_status first: AMCL starts at the dock pose, so anywhere else it would drive from a false one
     docked_route = os.path.join(TMP, 'docked_route')
@@ -365,6 +376,10 @@ exit 0
     o = r.stdout
     check('stop_stack order delivery stack, nav2, localization/slam',
           0 <= o.find('(delivery stack)') < o.find('(nav2)') < o.find('(localization/slam)') and 'kill -INT' in o, o[:300])
+    r, home = run_sh(S('stop_stack.sh'), ['--dry-run'], {'FAKE_CONTAINER': '1'})
+    o = r.stdout
+    check('stop_stack stops a left-over navigation container and does not report "all stopped"',
+          '(navigation container)' in o and '4244' in o and 'all stopped' not in o, o[:400])
 
     pre = posix(os.path.join(TMP, 'maps', 'm1'))
     r, home = run_sh(S('save_map.sh'), [pre, '--dry-run'])

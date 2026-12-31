@@ -123,6 +123,16 @@ Tested offline only.
 | U | During a trip, from a second login: `python3 ~/robot_code/delivery/delivery_mission.py --route ~/robot_code/routes/current/route.yaml --trip home --yes` | `REFUSING: another delivery is running`; the first trip goes on unchanged | |
 | V | After that trip ends, start a new one | it starts; no `another delivery is running` | |
 
+## Starting and stopping the navigation stack (added 2026-12-31)
+
+Tested offline only. Robot on its dock, no trip running.
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| W | With the stack running: `ps -ef \| grep [d]elivery_container` | one `component_container_isolated` line that contains `__node:=delivery_container`. If the name looks different, note it: both stack scripts search for it | |
+| X | Stop the stack, then run `start_stack.sh nav --route-dir ...` from two logins within a few seconds | one starts; the other says `Already starting` or `already running` | |
+| Y | With the stack running, `kill -9` only the `ros2 launch ... delivery_stack.launch.py` process, then run `stop_stack.sh` | the navigation container is stopped; `ps` shows no `delivery_container` | |
+
 ## Afterwards
 
 - Copy `~/robot_code/logs/delivery/menu.log` and the trip's `menu_*.out` for every line that failed, even if the robot looked right.
