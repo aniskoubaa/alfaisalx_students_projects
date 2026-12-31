@@ -1201,6 +1201,10 @@ for what_, kw in (('Stop', {'stop_presses': [(45.0, 1.0)]}),
 r, res = unconfirmed(estop_ok=False, stop_presses=[(45.0, 1.0)])
 check('unconfirmed cancel and no emergency stop: the screen asks for button B',
       r.shows[-1] == core.display_text(core.NOT_STOPPED_TEXT) and res.code == core.EXIT_ALARM, repr(r.shows[-1]))
+r, res = unconfirmed(estop_ok=None, stop_presses=[(45.0, 1.0)])
+check('unconfirmed cancel and unknown wheels: the screen never asks for button B',
+      r.shows[-1] == core.display_text(core.NOT_STOPPED_UNKNOWN_TEXT)
+      and core.display_text(core.NOT_STOPPED_TEXT) not in r.shows, repr(r.shows[-1]))
 r, res = unconfirmed(answers=(False,), stop_presses=[(45.0, 1.0)])
 check('a cancel confirmed at the second try is a normal stop', res.code == core.EXIT_STOPPED
       and r.shows[-1] == 'Stopped' and r.calls.count('cancel_nav') == 2 and 'emergency_stop' not in r.calls,
@@ -1244,17 +1248,25 @@ for what_, reply, age, want in (('no answer', _Later(10 ** 9, None), 100.0, Fals
                                 ('a goal just sent and now cancelling', reply_(0, ['g']), 0.0, True)):
     robot_, _ = real_cancel(False, unanswered=True, all_reply=reply, age=age)
     check(f'RosRobot.cancel_nav, unanswered goal, {what_}: {want}', robot_.cancel_nav() is want)
-for what_, ready, reply, want in (('accepted', True, _Later(0, types.SimpleNamespace(success=True)), True),
-                                  ('refused', True, _Later(0, types.SimpleNamespace(success=False)), False),
-                                  ('no answer', True, _Later(10 ** 9, None), False),
-                                  ('no service', False, None, False)):
+for what_, ready, success, wheels_after, want in (
+        ('answers False, wheels disabled', True, False, False, True),
+        ('answers True, wheels still enabled', True, True, True, False),
+        ('wheel status silent', True, True, None, None),
+        ('no service, wheels already disabled', False, False, False, True)):
     robot_, _ = real_cancel(False)
     sent_reqs = []
+    reply = _Later(0, types.SimpleNamespace(success=success))
+    robot_.wheels = True                                                  # an old message must not count
+    robot_.button_poller = types.SimpleNamespace(poll=lambda: None)
+    robot_.rclpy = types.SimpleNamespace(spin_once=lambda node, timeout_sec, r=robot_, v=wheels_after:
+                                         (time.sleep(0.001), v is not None
+                                          and r._on_wheels(types.SimpleNamespace(wheels_enabled=v))))
     robot_.EStop = types.SimpleNamespace(Request=lambda: types.SimpleNamespace(e_stop_on=None))
     robot_.estop_client = types.SimpleNamespace(wait_for_service=lambda timeout_sec, ok=ready: ok,
                                                 call_async=lambda q, out=sent_reqs, f=reply: out.append(q.e_stop_on) or f)
+    got = robot_.emergency_stop()
     check(f'RosRobot.emergency_stop, {what_}: {want}, and it only ever sets the stop',
-          robot_.emergency_stop() is want and all(sent_reqs))
+          got is want and all(sent_reqs), str(got))
 core.CANCEL_WAIT = wait_
 
 # ---------------------------------------------------------------- the emergency stop disables the wheels

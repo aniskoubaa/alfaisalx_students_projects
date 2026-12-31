@@ -600,14 +600,16 @@ class RosRobot(core.Robot):
         return self._wait(result.done, end)
 
     def emergency_stop(self):
-        """True when the base answers that the emergency stop is on."""
-        if not self.estop_client.wait_for_service(timeout_sec=1.0):
-            return False
-        request = self.EStop.Request()
-        request.e_stop_on = True
-        f = self.estop_client.call_async(request)
-        self._wait(f.done)
-        return bool(f.done() and f.result() is not None and f.result().success)
+        """True once /wheel_status reports the wheels disabled after the request, False if it reports them enabled,
+        None if it reports nothing. The reply's success field is not used: this base answers False even when the
+        stop works (TurtleBot/MAINTENANCE.md)."""
+        self.wheels = None                  # only a message from now on counts
+        if self.estop_client.wait_for_service(timeout_sec=1.0):
+            request = self.EStop.Request()
+            request.e_stop_on = True
+            self.estop_client.call_async(request)
+        self._wait(lambda: self.wheels is False)
+        return None if self.wheels is None else not self.wheels
 
     # ---- dock and undock (own handling: the navigator's blocking helpers do not check the result)
     def undock_start(self):

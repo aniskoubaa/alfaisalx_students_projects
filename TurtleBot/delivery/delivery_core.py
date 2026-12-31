@@ -49,6 +49,7 @@ CANCEL_WAIT = 3.0            # s, wait for a cancelled navigation goal to report
 CANCEL_TRIES = 2              # cancel requests before the emergency stop
 NOT_STOPPED_TEXT = 'NOT STOPPED\npress B'
 NOT_STOPPED_ESTOP_TEXT = 'NOT STOPPED\nEStop is on\ndo not press B\nget help'
+NOT_STOPPED_UNKNOWN_TEXT = 'NOT STOPPED\ndo not press B\nlift the robot'
 HOLD_ODOM_LIMIT = 60.0       # s, a stale /odom during a leg: wait this long for steady odometry, then alarm
 HOLD_SCAN_LIMIT = 30.0       # s, a stale /scan during a leg: wait this long for the lidar, then alarm
 MAX_HOLDS = 3                # holds allowed per leg; the next one raises the alarm
@@ -558,8 +559,9 @@ class Robot(abc.ABC):
         """Cancel the running navigation goal (no-op if none). False if the goal is not confirmed ended."""
 
     def emergency_stop(self):
-        """Set the base's emergency stop (never releases it). True if the base says it is on. Optional."""
-        return False
+        """Set the base's emergency stop (never releases it). True if the wheels are then seen disabled, False if
+        seen enabled, None if unknown. Optional."""
+        return None
 
     @abc.abstractmethod
     def dock_start(self): ...
@@ -1117,16 +1119,16 @@ class DeliveryMission:
         confirmed cancelled gets the base's emergency stop, because Nav2 may go on sending speeds."""
         if self._nav_active and not self._cancel_goal():
             try:
-                on = self.robot.emergency_stop() is True
+                on = self.robot.emergency_stop()
             except Exception as e:   # noqa: BLE001
-                on = False
+                on = None
                 self._emit('error', f'emergency_stop: {e}')
-            self._emit('not_stopped', 'emergency stop is on' if on else 'emergency stop not confirmed')
-            # "press B" toggles the emergency stop: never ask for it once the stop is known to be on
-            if on:
+            self._emit('not_stopped', 'emergency stop is on' if on is True else 'emergency stop not confirmed')
+            # "press B" toggles the emergency stop: ask for it only while the wheels are seen enabled
+            if on is True:
                 self._unstopped = NOT_STOPPED_ESTOP_TEXT
-            elif self._unstopped is None:
-                self._unstopped = NOT_STOPPED_TEXT
+            elif self._unstopped != NOT_STOPPED_ESTOP_TEXT:
+                self._unstopped = NOT_STOPPED_TEXT if on is False else NOT_STOPPED_UNKNOWN_TEXT
             try:                       # warn at once: nothing below may delay the screen or the sound
                 self.robot.chime('alarm')
             except Exception:   # noqa: BLE001

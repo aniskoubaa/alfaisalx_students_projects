@@ -558,8 +558,9 @@ The program cancels the Nav2 goal, stops the base, and shows `Stopped`. Afterwar
 
 | Screen | Meaning | Do this |
 |---|---|---|
-| `NOT STOPPED` / `EStop is on` / `do not press B` | The base accepted the emergency stop | Do not press B and do not choose a release: the robot could drive off. Run `stop_stack.sh` (step 5) first, then clear the stop |
-| `NOT STOPPED` / `press B` | The emergency stop was not confirmed either | Press B on the controller or lift the robot, then run `stop_stack.sh` before clearing it |
+| `NOT STOPPED` / `EStop is on` / `do not press B` | `/wheel_status` shows the wheels disabled: the emergency stop is on | Do not press B and do not choose a release: the robot could drive off. Run `stop_stack.sh` (step 5) first, then clear the stop |
+| `NOT STOPPED` / `do not press B` / `lift the robot` | The wheel state is not known, so the emergency stop may be on | Lift the robot, then run `stop_stack.sh` |
+| `NOT STOPPED` / `press B` | The wheels are still seen enabled: the emergency stop did not take | Press B on the controller or lift the robot, then run `stop_stack.sh` before clearing it |
 
 Press B to clear the emergency stop only when the screen showed `Stopped` or the navigation stack has been stopped.
 
