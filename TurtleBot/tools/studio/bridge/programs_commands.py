@@ -229,6 +229,11 @@ class ProgramsMixin:
 
     def h_stop(self, c):
         rid = c.get("run_id")
+        if rid == "all":
+            try:            # a program started by another Studio since this one connected must be stopped too
+                self.rediscover()
+            except Exception as e:      # never a reason not to stop the ones already known
+                log("stop: cannot look for other programs:", e)
         with self.runs_lock:
             if rid == "all":
                 targets = [r for r in self.runs.values() if self.run_alive(r)]

@@ -154,6 +154,9 @@ export async function triggerEstop(): Promise<void> {
   try {
     const r = await api().estop();
     estopFailed = !r.ok;
+    // a stop that did not get through must not leave the screen saying the motors are off
+    if (!r.ok) st().setEstopLocal(false);
+    st().setEstopUnconfirmed(!r.ok);
     if (r.ok) dockingUntil = 0;
     st().addLog(r.ok ? 'warn' : 'error', 'E-stop sent' + (r.ok ? '' : ': ' + r.error), true);
     void inform({
@@ -195,6 +198,7 @@ export async function releaseEstop(): Promise<void> {
   const r = report(await api().bridge('estop_release'), 'Release e-stop');
   if (r.ok) {
     estopFailed = false;
+    st().setEstopUnconfirmed(false);
     st().setEstopLocal(false);
     notify('ok', 'E-stop released.');
   }

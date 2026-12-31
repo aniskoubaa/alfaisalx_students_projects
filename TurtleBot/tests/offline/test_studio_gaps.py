@@ -846,6 +846,20 @@ br = new_bridge()
 br.h_estop({})
 real_service, pressed = br._estop_service, []
 
+# status lists every program that still runs, and Stop all looks for programs started since this bridge did
+many = new_bridge()
+many.runs['old'] = rb.Run('old', 'motion_shapes.py', 1, 'log', 'motion_shapes.py', 0.0, True, proc=Alive())
+for i in range(11):
+    many.runs['done%d' % i] = rb.Run('done%d' % i, 'x.py', 1, 'log', 'x.py', 0.0, False)
+many.run_alive = lambda r: r.run_id == 'old'
+listed = {r['run_id']: r['alive'] for r in many.build_status()['runs']}
+check('status lists an older program that still runs', listed.get('old') is True and len(listed) == 11, str(listed))
+looked = []
+many.rediscover = lambda: looked.append(1)
+many.stop_many = lambda targets: {r.run_id: 'int' for r in targets}
+res = many.h_stop({'run_id': 'all'})
+check('Stop all looks for other programs first', looked and res['stopped'] == ['old'], str(res))
+
 
 def press_during_release(on):
     if not on and not pressed:

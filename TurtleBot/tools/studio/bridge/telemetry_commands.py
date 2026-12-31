@@ -87,7 +87,10 @@ class TelemetryMixin:
         s = self.ros.snapshot()
         slow = self.slow
         with self.runs_lock:
-            runs = [r.info(self.run_alive(r)) for r in list(self.runs.values())[-10:]]
+            # the newest ten, and every older one that still runs: the pages offer Stop only for what is listed
+            every = list(self.runs.values())
+            older = [r.info(True) for r in every[:-10] if self.run_alive(r)]
+            runs = older + [r.info(self.run_alive(r)) for r in every[-10:]]
         runs = [{k: v for k, v in r.items() if k in ("run_id", "name", "pid", "alive", "started_wall", "motion")} for r in runs]
         wall = time.time()
         net = dict(slow.get("net") or {})

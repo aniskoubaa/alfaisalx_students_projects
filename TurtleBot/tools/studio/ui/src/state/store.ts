@@ -68,6 +68,7 @@ export interface StudioState {
   statusAt: number;
   /** Set the moment the E-STOP was pressed here, until Studio reports its state. */
   estopLocal: boolean;
+  estopUnconfirmed: boolean;
   logs: LogEntry[];
   runs: Record<string, Run>;
   selectedRun: string | null;
@@ -96,6 +97,7 @@ export interface StudioActions {
   dispatch(ev: StudioEvent, now?: number): void;
   setSse(s: SseStatus): void;
   setEstopLocal(v: boolean): void;
+  setEstopUnconfirmed(v: boolean): void;
   addLog(level: LogLevel, text: string, local?: boolean, now?: number): void;
   clearRunLines(id: string): void;
   selectRun(id: string | null): void;
@@ -130,6 +132,7 @@ export const initialState = (): StudioState => ({
   status: null,
   statusAt: 0,
   estopLocal: false,
+  estopUnconfirmed: false,
   logs: [],
   runs: {},
   selectedRun: null,
@@ -222,6 +225,7 @@ export function reduceEvent(s: StudioState, ev: StudioEvent, now: number): Parti
     case 'status': {
       const patch: Partial<StudioState> = { status: ev, statusAt: now };
       if (ev.estop && ev.estop.on !== null && ev.estop.on !== undefined) patch.estopLocal = false;
+      if (ev.estop?.on === true) patch.estopUnconfirmed = false;
       if (ev.runs) patch.runs = mergeRuns(s.runs, ev.runs);
       if (ev.teleop) patch.teleopArmed = ev.teleop.armed;
       return patch;
@@ -278,6 +282,7 @@ export const useStudio = create<StudioState & StudioActions>()((set, get) => ({
   dispatch: (ev, now = Date.now()) => set(reduceEvent(get(), ev, now)),
   setSse: (sse) => set({ sse }),
   setEstopLocal: (estopLocal) => set({ estopLocal }),
+  setEstopUnconfirmed: (estopUnconfirmed) => set({ estopUnconfirmed }),
   addLog: (level, text, local = true, now = Date.now()) =>
     set({ logs: pushLog(get().logs, level, text, local, now) }),
   clearRunLines: (id) => {

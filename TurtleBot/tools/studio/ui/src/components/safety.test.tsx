@@ -100,6 +100,9 @@ describe('E-STOP', () => {
       await screen.findByRole('dialog', { name: 'The e-stop may have failed' }),
     ).toBeInTheDocument();
     expect(screen.getByText(/Hold the robot or switch off its power/)).toBeInTheDocument();
+    // the screen must not go on to say that the motors are off
+    expect(useStudio.getState().estopLocal).toBe(false);
+    expect(useStudio.getState().estopUnconfirmed).toBe(true);
   });
 });
 

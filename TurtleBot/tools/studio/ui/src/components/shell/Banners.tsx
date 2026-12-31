@@ -42,6 +42,7 @@ export function Banners() {
   const update = useStudio((s) => s.update);
   const dismissed = useStudio((s) => s.settings.update_dismissed);
   const estop = useStudio(isEstopOn);
+  const unconfirmed = useStudio((s) => s.estopUnconfirmed);
   const now = useNow(500);
 
   const showUpdate = !!(update?.latest && update.newer !== false && dismissed !== update.latest);
@@ -88,6 +89,12 @@ export function Banners() {
               reach the robot. Hold the robot if it moves.
             </>
           )}
+        </Banner>
+      ) : null}
+      {unconfirmed && !estop ? (
+        <Banner tone="red" role="alert" icon={<OctagonAlert size={18} />}>
+          <strong>E-stop was not confirmed.</strong> The motors may still be on. Press it again, and
+          hold the robot or switch off its power if it moves.
         </Banner>
       ) : null}
       {estop ? (

@@ -5039,6 +5039,11 @@ class ProgramsMixin:
 
     def h_stop(self, c):
         rid = c.get("run_id")
+        if rid == "all":
+            try:            # a program started by another Studio since this one connected must be stopped too
+                self.rediscover()
+            except Exception as e:      # never a reason not to stop the ones already known
+                log("stop: cannot look for other programs:", e)
         with self.runs_lock:
             if rid == "all":
                 targets = [r for r in self.runs.values() if self.run_alive(r)]
@@ -6024,7 +6029,10 @@ class TelemetryMixin:
         s = self.ros.snapshot()
         slow = self.slow
         with self.runs_lock:
-            runs = [r.info(self.run_alive(r)) for r in list(self.runs.values())[-10:]]
+            # the newest ten, and every older one that still runs: the pages offer Stop only for what is listed
+            every = list(self.runs.values())
+            older = [r.info(True) for r in every[:-10] if self.run_alive(r)]
+            runs = older + [r.info(self.run_alive(r)) for r in every[-10:]]
         runs = [{k: v for k, v in r.items() if k in ("run_id", "name", "pid", "alive", "started_wall", "motion")} for r in runs]
         wall = time.time()
         net = dict(slow.get("net") or {})
