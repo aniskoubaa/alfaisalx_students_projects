@@ -234,6 +234,10 @@ class MenuIO(abc.ABC):
     def wheels_enabled(self):
         """True / False from /wheel_status, or None if unknown."""
 
+    def stack_gone(self):
+        """True only when the navigation stack is seen to be gone: a check that failed is not "gone"."""
+        return not self.stack_running()
+
     def mission_elsewhere(self):
         """True while a mission that can drive runs and was not started here (not a dry run)."""
         return self.mission_poll() is None
@@ -394,9 +398,9 @@ class Menu:
             self._log('navigation cancel confirmed')
             self.cancel_at = None
         elif now - self.cancel_at >= CANCEL_REPEAT_S:
-            if io.mission_poll() is None:
+            if io.mission_elsewhere():      # only a mission really seen: a failed process check keeps the cancel
                 self.cancel_at = None
-            elif not io.stack_running():
+            elif io.stack_gone():
                 self._log('no navigation stack: nothing left to cancel')
                 self.cancel_at = None
             else:

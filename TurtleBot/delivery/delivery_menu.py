@@ -428,6 +428,12 @@ class RosMenuIO(mc.MenuIO):
     def stack_running(self):
         return self._cached_pgrep(STACK_PATTERN) if not self.dry_run else False
 
+    def stack_gone(self):
+        if self.dry_run:
+            return True
+        # the launch file, and the container that runs Nav2 and can outlive it
+        return all(pgrep_lines(pattern) == [] for pattern in (STACK_PATTERN, 'delivery_container'))
+
     def _spawn(self, cmd, out_path, cwd=None):
         out = open(os.path.expanduser(out_path), 'ab')
         try:   # its own session: it survives this program (a restart of the menu must not stop it)

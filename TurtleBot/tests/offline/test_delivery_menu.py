@@ -1515,6 +1515,24 @@ io, menu = make(docked=True, stack=True)
 run(io, menu, 5.0)
 check('a menu that starts on the dock sends no cancel', not io.called('nav_cancel'))
 
+# a process check that fails must not end the repeated cancel
+io, menu = ended(mc.EXIT_STOPPED)
+io.mission_poll, io.mission_elsewhere, io.stack_gone = (lambda: None), (lambda: False), (lambda: False)
+io.stack_up = False
+n = len(io.called('nav_cancel'))
+run(io, menu, 10.0)
+check('the cancel is repeated when the mission and stack checks fail', len(io.called('nav_cancel')) > n + 1,
+      str(len(io.called('nav_cancel')) - n))
+real_run_ = dmenu.subprocess.run
+for why_, run_ in (('a slow pgrep', no_pgrep), ('a failed pgrep', pgrep_failed)):
+    dmenu.subprocess.run = run_
+    ros = object.__new__(dmenu.RosMenuIO)
+    ros.dry_run = False
+    check(f'{why_}: the navigation stack is not taken as gone', ros.stack_gone() is False)
+dmenu.subprocess.run = lambda *a, **k: dmenu.subprocess.CompletedProcess(a, 1, '', '')
+check('pgrep finds nothing: the navigation stack is gone', ros.stack_gone() is True)
+dmenu.subprocess.run = real_run_
+
 # this base answers success=False even when the stop works: the reply only says that the base answered
 ros = object.__new__(dmenu.RosMenuIO)
 ros.dry_run = False
