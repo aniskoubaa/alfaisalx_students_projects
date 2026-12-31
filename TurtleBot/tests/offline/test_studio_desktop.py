@@ -805,7 +805,7 @@ except st.BridgeError as e:
     said = str(e)
 check('other commands are sent as before', [m['cmd'] for m in sent] == ['run'] and 'as_of' not in sent[0]
       and 'may still' not in said, str((sent, said)))
-link._send = lambda msg: None
+link._send = lambda msg, wait=None: None
 try:
     link.request({'cmd': 'undock'}, 0.05)
 except st.BridgeError as e:
@@ -863,4 +863,30 @@ for root, dirs, _ in os.walk(STUDIO_DIR):
             import shutil
             shutil.rmtree(os.path.join(root, d), ignore_errors=True)
 print(f'\n{fails} failure(s); generated files are in {OUT}')
+# ssh that has stopped reading: a write already stuck must not hold an e-stop back from its fallback
+stuck = threading.Event()
+
+
+class Pipe:
+    def write(self, data):
+        stuck.wait(20)
+
+    def flush(self):
+        pass
+
+
+link = st.Bridge(fa)
+link.connected = True
+link.proc = type('Proc', (), {'stdin': Pipe(), 'poll': lambda self: None})()
+threading.Thread(target=lambda: link._send({'id': 7, 'cmd': 'menu_put'}), daemon=True).start()
+time.sleep(0.1)
+began, why = time.monotonic(), ''
+try:
+    link.request({'cmd': 'estop'}, 2)
+except st.BridgeError as e:
+    why = str(e)
+check('an e-stop gives up on a blocked pipe, so the ssh fallback can run',
+      'not taking commands' in why and time.monotonic() - began < 5, why)
+stuck.set()
+
 sys.exit(1 if fails else 0)

@@ -476,7 +476,7 @@ def link_with(answer_ping=True, answer=False):
     link.connected = True
     link.sent = []
 
-    def _send(msg):
+    def _send(msg, wait=None):
         link.sent.append(msg)
         if (answer_ping and msg['cmd'] == 'ping') or answer:
             slot = link.pending.pop(msg['id'])
@@ -527,6 +527,36 @@ check('a release with no answer says it may have been released', 'timeout' in s 
 link = st.Bridge(App())
 check('relocate without a connection: position not set', said(link, {'cmd': 'relocate'}).startswith(NOT_SET))
 check('relocate has a long enough timeout', st.SLOW_COMMANDS.get('relocate', 15) >= 30)
+
+# things that could still drive: a program started from a terminal, a moving robot, an arm that slips in
+real_which = shutil.which
+shutil.which = lambda name, *a, **k: '/usr/bin/pgrep' if name == 'pgrep' else real_which(name, *a, **k)
+try:
+    for pids, has in ((['12'], 'motion program'), (None, 'cannot tell')):
+        br = new_bridge()
+        br.fake = False
+        br._motion_pids = lambda pids=pids: pids
+        refused('a program started outside Studio (%r)' % (pids,), br, has)
+finally:
+    shutil.which = real_which
+br = new_bridge()
+br.ros.pose_data = lambda: {'x': 0.0, 'y': 0.0, 'yaw': 0.0, 'vx': 0.1, 'wz': 0.0, 'age_s': 0.1, 'seq': 1}
+refused('the robot is moving', br, 'moving')
+
+br = new_bridge()
+seen = []
+br.ros.wait_amcl = lambda *a, **k: seen.append(ask(br, 'teleop_arm', on=True)) or True
+move(br)
+check('driving cannot be armed while the position is being set',
+      seen and not seen[0]['ok'] and seen[0]['error'].startswith('Driving was not armed: ') and not br.tele['armed'],
+      str(seen))
+
+for label, during in (('a disarm', lambda b: b.h_teleop_arm({'on': False})),
+                      ('an e-stop', lambda b: setattr(b, 'estop_gen', b.estop_gen + 1))):
+    br = new_bridge()
+    br.teleop_refusal = lambda deep=False, br=br, during=during: time.sleep(0.05) or during(br) and None
+    r = ask(br, 'teleop_arm', on=True)
+    check('%s during the arming checks wins' % label, not r['ok'] and not br.tele['armed'], str(r))
 
 shutil.rmtree(OUT, ignore_errors=True)
 print(f'\n{"ALL PASSED" if not fails else str(fails) + " FAILED"}')

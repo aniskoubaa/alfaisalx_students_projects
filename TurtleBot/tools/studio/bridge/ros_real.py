@@ -602,13 +602,14 @@ class RosReal(RosBase):
     def cancel_nav_goals(self, timeout=3.0, nav=True):
         """The mission and other programs send their own goals, so cancel_all_actions (this bridge's goals) does not
         reach them. An empty cancel request means every goal of that action server. Dock and undock must answer, and
-        navigation too while it is running (nav); the other motion actions are cancelled where their server is there."""
+        navigation too while it is running (nav); the other motion actions are cancelled where their server is there.
+        The waypoint follower goes first: cancelling only its current goal makes it send the next waypoint."""
         from action_msgs.srv import CancelGoal
         ok = True
-        required = ("dock", "undock") + (("navigate_through_poses",) if nav else ())
-        optional = ("rotate_angle", "drive_distance", "drive_arc", "wall_follow", "navigate_to_position") + \
-            (("navigate_to_pose",) if nav else ())
-        for name in required + optional:
+        followers = ("follow_waypoints", "follow_gps_waypoints") if nav else ()
+        required = ("dock", "undock") + (("navigate_through_poses", "navigate_to_pose") if nav else ())
+        optional = followers + ("rotate_angle", "drive_distance", "drive_arc", "wall_follow", "navigate_to_position")
+        for name in followers + required + optional[len(followers):]:
             service = "/%s/_action/cancel_goal" % name
             try:
                 if name not in self._cancel:

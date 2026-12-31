@@ -143,6 +143,15 @@ class ServiceHandlersMixin:
         other = self.moving_now()
         if other:
             raise BridgeError("%s is still moving the robot: stop it or let it finish first." % other)
+        if not self.fake and shutil.which("pgrep"):     # programs started outside Studio, from a terminal
+            pids = self._motion_pids()
+            if pids is None:
+                raise BridgeError("Studio cannot tell whether a motion program is running.")
+            if pids:
+                raise BridgeError("a motion program is running. Stop it first.")
+        od = self.ros.pose_data()       # anything else that drives, a gamepad for one
+        if od and od["age_s"] < 1.0 and (abs(od["vx"]) > 0.02 or abs(od["wz"]) > 0.05):
+            raise BridgeError("the robot is moving.")
         mapping = self.trips.mapping_running()
         if mapping is None:
             raise BridgeError("Studio cannot tell whether mapping is running.")

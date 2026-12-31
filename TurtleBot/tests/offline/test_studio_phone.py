@@ -147,9 +147,9 @@ trips = {'now': 0, 'most': 0}
 trips_lock = threading.Lock()
 
 
-def spy_send(obj):
+def spy_send(obj, wait=None):
     sent.append(obj.get('cmd'))
-    return real_send(obj)
+    return real_send(obj, wait)
 
 
 def spy_request(cmd, timeout=15.0):

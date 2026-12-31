@@ -2142,13 +2142,14 @@ class RosReal(RosBase):
     def cancel_nav_goals(self, timeout=3.0, nav=True):
         """The mission and other programs send their own goals, so cancel_all_actions (this bridge's goals) does not
         reach them. An empty cancel request means every goal of that action server. Dock and undock must answer, and
-        navigation too while it is running (nav); the other motion actions are cancelled where their server is there."""
+        navigation too while it is running (nav); the other motion actions are cancelled where their server is there.
+        The waypoint follower goes first: cancelling only its current goal makes it send the next waypoint."""
         from action_msgs.srv import CancelGoal
         ok = True
-        required = ("dock", "undock") + (("navigate_through_poses",) if nav else ())
-        optional = ("rotate_angle", "drive_distance", "drive_arc", "wall_follow", "navigate_to_position") + \
-            (("navigate_to_pose",) if nav else ())
-        for name in required + optional:
+        followers = ("follow_waypoints", "follow_gps_waypoints") if nav else ()
+        required = ("dock", "undock") + (("navigate_through_poses", "navigate_to_pose") if nav else ())
+        optional = followers + ("rotate_angle", "drive_distance", "drive_arc", "wall_follow", "navigate_to_position")
+        for name in followers + required + optional[len(followers):]:
             service = "/%s/_action/cancel_goal" % name
             try:
                 if name not in self._cancel:
@@ -5512,6 +5513,17 @@ class TeleopMixin:
             reason = " ".join(reason.split())[:80] if isinstance(reason, str) and reason.strip() else "disarmed"
             was = self.teleop_disarm(reason)
             return {"armed": False, "was_armed": was}
+        entered, gen = time.monotonic(), self.estop_gen
+        try:            # one start of motion at a time: not while a trip or program starts or the position is being set
+            self.lock_motion(REFUSAL_PREFIX["teleop_arm"])
+        except BridgeError as e:
+            raise BridgeError(str(e), armed=False)
+        try:
+            return self._teleop_arm(c, entered, gen)
+        finally:
+            self.motion_lock.release()
+
+    def _teleop_arm(self, c, entered, gen):
         # A disarm is sent at once, an arm only after asking for the time: the disarm can overtake it
         asked = c.get("as_of")
         if isinstance(asked, (int, float)) and self.disarm_asked > asked:
@@ -5527,6 +5539,10 @@ class TeleopMixin:
         now = time.monotonic()
         client = c.get("client") if isinstance(c.get("client"), str) else None      # which window is driving
         with self.tele_lock:
+            # the checks above take time: a disarm or an e-stop that came during them wins
+            if self.disarm_asked > entered or self.estop_gen != gen:
+                raise BridgeError(REFUSAL_PREFIX["teleop_arm"] + "it was stopped while this was being checked.",
+                                  armed=False)
             changed = not self.tele["armed"] or client != self.tele["client"]
             self.tele.update(client=client, armed=True, last_cmd=now, last_move=now, zeroed=True, seq=-1, max_linear=ml, max_angular=ma,
                              armed_t=now)
@@ -5741,6 +5757,15 @@ class ServiceHandlersMixin:
         other = self.moving_now()
         if other:
             raise BridgeError("%s is still moving the robot: stop it or let it finish first." % other)
+        if not self.fake and shutil.which("pgrep"):     # programs started outside Studio, from a terminal
+            pids = self._motion_pids()
+            if pids is None:
+                raise BridgeError("Studio cannot tell whether a motion program is running.")
+            if pids:
+                raise BridgeError("a motion program is running. Stop it first.")
+        od = self.ros.pose_data()       # anything else that drives, a gamepad for one
+        if od and od["age_s"] < 1.0 and (abs(od["vx"]) > 0.02 or abs(od["wz"]) > 0.05):
+            raise BridgeError("the robot is moving.")
         mapping = self.trips.mapping_running()
         if mapping is None:
             raise BridgeError("Studio cannot tell whether mapping is running.")

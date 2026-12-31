@@ -1233,6 +1233,12 @@ try:
     check('a missing undock server is not success', goal_cancel(missing=('undock',))[0] is False)
     check('a motion action the robot does not have is skipped', goal_cancel(missing=('wall_follow',))[0] is True)
     check('a refused cancel is not success', goal_cancel(refused=('rotate_angle',))[0] is False)
+    ok, asked = goal_cancel()
+    check('the waypoint follower is cancelled before the goal it is driving',
+          asked.index('follow_waypoints') < asked.index('navigate_to_pose'), str(asked))
+    check('a navigation that does not answer for its goal is not success',
+          goal_cancel(missing=('navigate_to_pose',))[0] is False)
+    check('a robot without the waypoint follower is fine', goal_cancel(missing=('follow_waypoints',))[0] is True)
 finally:
     for n, m in had.items():
         if m is None:

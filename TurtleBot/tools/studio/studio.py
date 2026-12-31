@@ -2050,6 +2050,7 @@ class Bridge:
         self.app = app
         self.proc = None
         self.lock = threading.Lock()
+        self.write_lock = threading.Lock()      # held while writing to the pipe, which can block
         self.pending = {}
         self.next_id = 1
         self.stderr_tail = collections.deque(maxlen=30)
@@ -2184,9 +2185,29 @@ class Bridge:
             return  # v1.3: the app reconnects by itself and shows the 'reconnecting' state instead of an error
         self.app.conn('error', host, via, msg, kind=kind, detail=list(self.stderr_tail)[-5:])
 
-    def _send(self, obj):
+    def _send(self, obj, wait=None):
+        """Write one command. With wait, give up after that many seconds: ssh that has stopped reading must not hold
+        a stop back from the fallback. The write stays queued, and a stop that arrives late does no harm."""
+        if wait is None:
+            return self._write(obj)
+        failed = []
+
+        def write():
+            try:
+                self._write(obj)
+            except BridgeError as e:
+                failed.append(e)
+        t = threading.Thread(target=write, daemon=True)
+        t.start()
+        t.join(wait)
+        if t.is_alive():
+            raise BridgeError('the link to the robot is not taking commands')
+        if failed:
+            raise failed[0]
+
+    def _write(self, obj):
         data = (json.dumps(obj) + '\n').encode()
-        with self.lock:
+        with self.write_lock:
             p = self.proc
             if p is None or p.poll() is not None:
                 raise BridgeError('not connected')
@@ -2223,7 +2244,12 @@ class Bridge:
         msg = dict(cmd)
         msg['id'] = ident
         try:
-            self._send(msg)
+            stop = name in ('estop', 'stop', 'trip_stop', 'cancel_action', 'mapping_stop') or \
+                (name == 'teleop_arm' and cmd.get('on') is not True)
+            if stop:
+                self._send(msg, min(timeout, 3.0))
+            else:
+                self._send(msg)
         except BridgeError:
             with self.lock:
                 self.pending.pop(ident, None)

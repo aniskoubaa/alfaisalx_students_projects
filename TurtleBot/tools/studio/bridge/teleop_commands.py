@@ -97,6 +97,17 @@ class TeleopMixin:
             reason = " ".join(reason.split())[:80] if isinstance(reason, str) and reason.strip() else "disarmed"
             was = self.teleop_disarm(reason)
             return {"armed": False, "was_armed": was}
+        entered, gen = time.monotonic(), self.estop_gen
+        try:            # one start of motion at a time: not while a trip or program starts or the position is being set
+            self.lock_motion(REFUSAL_PREFIX["teleop_arm"])
+        except BridgeError as e:
+            raise BridgeError(str(e), armed=False)
+        try:
+            return self._teleop_arm(c, entered, gen)
+        finally:
+            self.motion_lock.release()
+
+    def _teleop_arm(self, c, entered, gen):
         # A disarm is sent at once, an arm only after asking for the time: the disarm can overtake it
         asked = c.get("as_of")
         if isinstance(asked, (int, float)) and self.disarm_asked > asked:
@@ -112,6 +123,10 @@ class TeleopMixin:
         now = time.monotonic()
         client = c.get("client") if isinstance(c.get("client"), str) else None      # which window is driving
         with self.tele_lock:
+            # the checks above take time: a disarm or an e-stop that came during them wins
+            if self.disarm_asked > entered or self.estop_gen != gen:
+                raise BridgeError(REFUSAL_PREFIX["teleop_arm"] + "it was stopped while this was being checked.",
+                                  armed=False)
             changed = not self.tele["armed"] or client != self.tele["client"]
             self.tele.update(client=client, armed=True, last_cmd=now, last_move=now, zeroed=True, seq=-1, max_linear=ml, max_angular=ma,
                              armed_t=now)
