@@ -53,6 +53,8 @@ DISPLAY_LINES = 5            # lines on the TurtleBot 4 display
 DISPLAY_CHARS = 18           # characters per line
 POLL = 0.1                   # s, step of the main loop
 DEBOUNCE_S = 0.2             # s, a second press of any button this soon after a press is contact bounce: not counted
+CANCEL_REPEAT_S = 3.0         # s between two cancel requests that got no confirmation
+CANCELLING_LINES = ['Stopping the', 'last trip', 'Please wait']
 REPUBLISH_S = 3.0            # s, publish the current screen again this often (the stock node may restart)
 REDRAW_AFTER_S = 0.6         # s, after a press or a release publish at every step: the stock node acts on button 2 when
                              # it is RELEASED (tested 2026-11-06), so a redraw at the press alone is wiped straight away
@@ -193,6 +195,10 @@ class MenuIO(abc.ABC):
     def nav_cancel(self):
         """Cancel every navigation goal (a trip program that died leaves its goal running). True if asked."""
         return False
+
+    def nav_cancel_done(self):
+        """The answer to the last nav_cancel: True accepted, False refused, None no answer (yet)."""
+        return True
 
     @abc.abstractmethod
     def now(self): ...
@@ -353,10 +359,34 @@ class Menu:
         self.result_at = 0.0
         self.result_lines = []
         self.redraw_until = 0.0
+        self.cancel_at = None        # time of the last unconfirmed nav_cancel, None = nothing to confirm
 
     # ---- helpers
     def _log(self, text):
         self.io.log(text)
+
+    def _cancel_navigation(self):
+        """Cancel every navigation goal and keep doing it until the answer confirms it (_poll_cancel)."""
+        self.cancel_at = self.io.now()
+        self._log(f'cancelling navigation, asked: {self.io.nav_cancel()}')
+
+    def _poll_cancel(self, now):
+        io = self.io
+        if self.cancel_at is None:
+            return
+        if self.state in ('loading', 'mission'):   # a new trip watches its own goal: never cancel that one
+            self.cancel_at = None
+        elif io.nav_cancel_done() is True:
+            self._log('navigation cancel confirmed')
+            self.cancel_at = None
+        elif now - self.cancel_at >= CANCEL_REPEAT_S:
+            if io.mission_poll() is None:
+                self.cancel_at = None
+            elif not io.stack_running():
+                self._log('no navigation stack: nothing left to cancel')
+                self.cancel_at = None
+            else:
+                self._cancel_navigation()
 
     def _goto(self, state):
         if state != self.state:
@@ -470,6 +500,8 @@ class Menu:
             self._goto('custom')
         else:
             self._goto('menu')
+            if self.io.docked() is not True:   # no trip runs: a goal left on Nav2 has nobody watching it
+                self._cancel_navigation()
 
     # ---- one step
     def step(self):
@@ -606,6 +638,8 @@ class Menu:
             return ['A delivery', 'is running']
         if io.custom_poll() is None:
             return ['A program', 'is running']
+        if self.cancel_at is not None:
+            return list(CANCELLING_LINES)
         if kind == 'home':
             if not io.stack_running():   # never start the stack away from the dock: AMCL would assume the dock
                 return ['Not on the map', 'Use the controller', 'then Dock']
@@ -664,6 +698,8 @@ class Menu:
         if io.custom_poll() is None:
             return ['A program', 'is running']
         if entry['moves']:
+            if self.cancel_at is not None:
+                return list(CANCELLING_LINES)
             docked = io.docked()
             if docked is None:
                 return ['Waiting for', 'dock status']
@@ -745,6 +781,9 @@ class Menu:
         if io.custom_poll() is None:
             self._note(['A program', 'is running'])
             return
+        if self.cancel_at is not None:
+            self._note(list(CANCELLING_LINES))
+            return
         self._log(f'start {kind}')
         if not io.start_action(kind):
             self._note([ACTION_TEXT[kind][2]])
@@ -766,6 +805,7 @@ class Menu:
     # ---- polling
     def _poll(self, now):
         io = self.io
+        self._poll_cancel(now)
         if self.state in ('menu', 'confirm', 'help', 'result') and io.mission_elsewhere():
             self._log('a delivery mission was started elsewhere: staying silent')
             self.out_path, self.pending, self.stop_sent = None, None, False
@@ -853,8 +893,9 @@ class Menu:
             shown = last_shown(io.read_text(self.out_path)) if self.out_path else None
             self.result_lines = shown or RESULT_TEXT.get(code, RESULT_TEXT[NO_CODE])
             ended_itself = code in (EXIT_DELIVERED, EXIT_NO_FOOD, EXIT_ALARM, EXIT_STOPPED)
+            if io.docked() is not True:   # also after Stop or an alarm: the trip's own cancel may have been lost
+                self._cancel_navigation()
             if not ended_itself and io.docked() is not True:
-                self._log(f'cancelling navigation, asked: {io.nav_cancel()}')
                 if code != NO_CODE:   # NO_CODE: an earlier menu started it, how it ended is not known
                     self.result_lines = DIED_LINES   # not the dead program's last text, which still says "2 = Stop"
             self._goto('result')

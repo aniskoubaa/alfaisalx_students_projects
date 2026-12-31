@@ -526,6 +526,10 @@ Stopping rules (added 2026-12-24, tested offline only, **NOT VERIFIED on the rea
 
 More stopping rules (added 2026-12-25, tested offline only, **NOT VERIFIED on the real robot**): "Back to the lab" starts from the piece of the way home the robot is on, so a U-shaped path is not cut short; with no `/scan` at all while undocked the mission holds; a mission started by hand while the menu shows its list makes the menu go silent; an own program counts as running while anything it started is still alive (the `ros2` daemon that `ros2` commands leave behind does not count, since 2026-12-27), Stop also ends a `.sh` script, and a restarted menu takes the running program over. The steps for the first try on the robot: [docs/FIRST-ROBOT-TRY.md](docs/FIRST-ROBOT-TRY.md).
 
+**The menu repeats its own cancel (added 2026-12-31, tested offline only, NOT VERIFIED on the real robot).** When a trip ends away from the dock, however it ends, and when the menu starts away from the dock with no trip running, the menu cancels every navigation goal and repeats this every 3 s until Nav2 confirms it or the navigation stack is gone. Until then `Go to food court`, `Back to the lab`, `Dock`, `Undock`, `Wall Follow` and own programs that move answer `Stopping the` / `last trip` / `Please wait`. A menu restart away from the dock therefore also cancels a goal sent by another program, for example Studio or RViz.
+
+**Still open: nothing watches a goal if the menu is not running, or if the mission is frozen rather than dead.** There is no speed gate between Nav2 and the base. In those cases press B on the controller, then run `stop_stack.sh`.
+
 **Exit codes and the log.**
 
 | Code | Meaning |

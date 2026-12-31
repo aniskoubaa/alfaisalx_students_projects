@@ -53,6 +53,7 @@ class FakeIO(mc.MenuIO):
         self.action_started_at = None
         self.action_ok = True
         self.estop_ok = self.power_ok = True
+        self.cancel_done = True                        # the answer to nav_cancel: True, False (refused), None (none)
         self.stamps, self.real = {}, {}                # menu file stamps; real paths that differ from the path (links)
         self.custom_code = -2                          # -2 = no own program; None = running; else exit code
         self.custom_started_at = 0.0
@@ -157,6 +158,9 @@ class FakeIO(mc.MenuIO):
     def nav_cancel(self):
         self.calls.append(('nav_cancel',))
         return True
+
+    def nav_cancel_done(self):
+        return self.cancel_done
 
     def call_power(self):
         self.calls.append(('power',))
@@ -520,7 +524,7 @@ tap(io, menu, 1)
 check('Back to the lab without the stack: "Not on the map" and nothing else',
       last(io) == 'Not on the map\nUse the controller\nthen Dock', last(io))
 check('...the stack is never started away from the dock', not io.called('start_stack') and not io.called('start_mission')
-      and not io.calls)
+      and [c for c in io.calls if c != ('nav_cancel',)] == [])   # only the start-up cancel
 tap(io, menu, 1)
 check('...even if the person presses Select again', not io.called('start_stack'))
 run(io, menu, 30.0)
@@ -529,7 +533,7 @@ check('...and again after the note', not io.called('start_stack') and menu.state
 io, menu = make(docked=False, stack=True)
 tap(io, menu, 1)
 check('Back to the lab with the stack running: asks first', last(io) == 'Back to the lab?\n1 = Yes\n2 = No', last(io))
-check('...nothing started yet', not io.calls)
+check('...nothing started yet', [c for c in io.calls if c != ('nav_cancel',)] == [])
 tap(io, menu, 1)
 check('...Yes: the mission starts with --trip home --allow-undocked and no stack start',
       io.mission_args == ['--route', ROUTE_FILE, '--yes', '--trip', 'home', '--allow-undocked'] and not io.called('start_stack'),
@@ -1279,7 +1283,7 @@ else:
 
 # ---------------------------------------------------------------- a trip program that dies, an early Cancel (2026-12-24)
 for code_, docked_, cancels_, text_ in ((-9, False, 1, ['NEED HELP', 'Trip broke off']), (1, None, 1, ['NEED HELP', 'Trip broke off']),
-                                        (-9, True, 0, ['Trip ended']), (130, False, 0, ['Stopped']), (3, False, 0, ['NEED HELP'])):
+                                        (-9, True, 0, ['Trip ended']), (130, False, 1, ['Stopped']), (3, False, 1, ['NEED HELP'])):
     io, menu = make(stack=True)
     go_to_mission(io, menu)
     io.files[io.called('start_mission')[0][2]] = ''
@@ -1366,6 +1370,55 @@ for fn_ in sent_.callbacks:
     fn_(sent_)
 check('Cancel before the base took the dock / undock goal: cancelled as soon as it is taken', sent_.value.cancels == 1,
       str(sent_.value.cancels))
+
+# ---------------------------------------------------------------- the cancel after a trip is repeated until confirmed
+def ended(code, done=None, stack=True):
+    """A trip that was running ends with `code` away from the dock; nav_cancel is answered with `done`."""
+    io, menu = make(docked=False, stack=stack, mission=True)
+    io.cancel_done = done
+    io.mission_code = code
+    run(io, menu, 0.5)
+    return io, menu
+
+
+for code_ in (mc.EXIT_STOPPED, mc.EXIT_ALARM, -9):
+    io, menu = ended(code_)
+    run(io, menu, 10.0)
+    check(f'trip ended with {code_} away from the dock: the cancel is repeated while unanswered',
+          len(io.called('nav_cancel')) >= 4, str(len(io.called('nav_cancel'))))
+    io.cancel_done = True
+    run(io, menu, 1.0)
+    n = len(io.called('nav_cancel'))
+    run(io, menu, 10.0)
+    check(f'trip ended with {code_}: no more cancels once confirmed', len(io.called('nav_cancel')) == n)
+io, menu = ended(mc.EXIT_STOPPED)
+tap(io, menu, 1)   # leave the result screen
+tap(io, menu, 1)   # the trip entry
+check('no new trip while the last goal is not confirmed cancelled', menu.state == 'note'
+      and 'Please wait' in last(io) and not io.called('start_mission'), repr(last(io)))
+run(io, menu, 8.0)
+menu._begin_action('dock')
+check('no dock either while the last goal is not confirmed cancelled', not io.called('start_action'))
+io.cancel_done = True
+run(io, menu, 8.0)
+tap(io, menu, 1)
+check('after the confirmation the trip can be chosen again', menu.state == 'confirm', menu.state)
+io, menu = ended(mc.EXIT_ALARM, stack=False)
+run(io, menu, 5.0)
+tap(io, menu, 1)
+tap(io, menu, 1)
+check('no navigation stack left: nothing to cancel, the menu does not wait for ever',
+      'Please wait' not in last(io) and len(io.called('nav_cancel')) == 1, repr(last(io)))
+io, menu = ended(mc.EXIT_STOPPED)
+io.mission_code = None            # a new trip was started by hand: its goal must not be cancelled
+n = len(io.called('nav_cancel'))
+run(io, menu, 10.0)
+check('a new trip ends the repeated cancel', len(io.called('nav_cancel')) == n, str(len(io.called('nav_cancel')) - n))
+io, menu = make(docked=False, stack=True)
+check('a menu that starts away from the dock with no trip running cancels what is left', io.called('nav_cancel'))
+io, menu = make(docked=True, stack=True)
+run(io, menu, 5.0)
+check('a menu that starts on the dock sends no cancel', not io.called('nav_cancel'))
 
 print(f'\n{count} checks, {fails} failure(s)')
 sys.exit(1 if fails else 0)

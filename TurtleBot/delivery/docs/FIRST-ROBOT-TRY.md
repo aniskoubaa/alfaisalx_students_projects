@@ -77,6 +77,15 @@ Tested offline only. One person at the controller; the floor ahead clear.
 | J | Press **B** during `Starting`, before the undock | `Stopped`; no undock | |
 | K | Three full trips with nobody touching B, including the wait at the pickup and the docking | no `Stopped` by itself. If one appears, the base disables its wheels on its own: keep the log | |
 
+## The menu's repeated cancel (added 2026-12-31)
+
+Tested offline only.
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| L | Row 6 below (kill the mission while it drives), then `grep cancel ~/robot_code/logs/delivery/menu.log` | the robot stops; `navigation cancel confirmed` within a few seconds | |
+| M | After row 6, choose `Back to the lab` at once | the trip is offered, or `Please wait` for a few seconds and then offered; never stuck on `Please wait` | |
+
 ## Afterwards
 
 - Copy `~/robot_code/logs/delivery/menu.log` and the trip's `menu_*.out` for every line that failed, even if the robot looked right.

@@ -332,6 +332,7 @@ class RosMenuIO(mc.MenuIO):
                         'wall': ActionClient(node, WallFollow, 'wall_follow')}
         self.CancelGoal = CancelGoal
         self.nav_cancel_client = node.create_client(CancelGoal, 'navigate_through_poses/_action/cancel_goal')
+        self.nav_cancel_future = None
         self.estop_client = node.create_client(EStop, 'e_stop')
         self.power_client = node.create_client(RobotPower, 'robot_power')
 
@@ -479,10 +480,22 @@ class RosMenuIO(mc.MenuIO):
         if self.dry_run:
             self.log('DRY RUN would cancel every navigation goal')
             return True
+        if self.nav_cancel_future is not None and not self.nav_cancel_future.done():
+            self.nav_cancel_client.remove_pending_request(self.nav_cancel_future)
+        self.nav_cancel_future = None
         if not self.nav_cancel_client.service_is_ready():
             return False
-        self.nav_cancel_client.call_async(self.CancelGoal.Request())   # zero id and time = every goal
+        self.nav_cancel_future = self.nav_cancel_client.call_async(self.CancelGoal.Request())   # zero = every goal
         return True
+
+    def nav_cancel_done(self):
+        if self.dry_run:
+            return True
+        f = self.nav_cancel_future
+        if f is None or not f.done():
+            return None
+        res = f.result()
+        return res is not None and res.return_code != 1   # 1 = a goal refused to be cancelled
 
     # ---- menu file and own programs
     def path_stamp(self, path):
