@@ -133,6 +133,16 @@ Tested offline only. Robot on its dock, no trip running.
 | X | Stop the stack, then run `start_stack.sh nav --route-dir ...` from two logins within a few seconds | one starts; the other says `Already starting` or `already running` | |
 | Y | With the stack running, `kill -9` only the `ros2 launch ... delivery_stack.launch.py` process, then run `stop_stack.sh` | the navigation container is stopped; `ps` shows no `delivery_container` | |
 
+## EStop from the menu (changed 2026-12-31)
+
+Tested offline only. Robot on blocks or with clear floor, one person at the controller.
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| Z1 | Select `EStop`, then select it again | `EStop ON` both times, within a second or two; the wheels stay disabled | |
+| Z2 | Select `EStop Release`, answer `1 = Yes` | `Release EStop?` first, then `EStop off`; the wheels are enabled and the robot stays still | |
+| Z3 | After Z1, note how long `EStop ON` takes | under 3 s. A `not confirmed` with the wheels really stopped means the wait is too short: keep the log | |
+
 ## Afterwards
 
 - Copy `~/robot_code/logs/delivery/menu.log` and the trip's `menu_*.out` for every line that failed, even if the robot looked right.
@@ -141,7 +151,7 @@ Tested offline only. Robot on its dock, no trip running.
 ## Known limits, not tested here
 
 - Losing Wi-Fi changes nothing: the trip runs on the robot. Stop it with button 2 or the controller.
-- `EStop` on the menu shows `EStop ON` when the request is sent, not when the base confirms it. Do not rely on the screen: check the wheels.
+- `EStop` on the menu shows `EStop ON` when the request is sent, not when the base confirms it. Do not rely on the screen: check the wheels. *(2026-12-31: the menu now waits for the base's answer and `/wheel_status`; see "EStop from the menu" above.)*
 - If the trip program is killed while the robot is docking, the screen shows `NEED HELP` but the base may finish the dock.
 - Stop on a `.sh` own program ends the shell at once, so a `trap ... INT` clean-up in the script may not run.
 - The navigation stack started or restarted away from the dock (also during the wait at the pickup) assumes the robot is on the dock. Nothing in the software catches this yet. *(2026-12-25: `start_stack.sh nav` now refuses unless `/dock_status` says docked. Still not caught: a robot moved by hand while the stack keeps running, and the launch file started without the script.)*

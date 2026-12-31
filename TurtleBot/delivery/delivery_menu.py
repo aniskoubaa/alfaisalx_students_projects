@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Front-panel menu of the delivery robot: "Go to food court" / "Back to the lab" at the top of the TurtleBot 4 display
-menu, then Dock, Undock, EStop, Wall Follow Left, Wall Follow Right, Power and Help.
+menu, then Dock, Undock, EStop, Wall Follow Left, Wall Follow Right, Power, EStop Release and Help.
 
 THIS PROGRAM CAN MOVE THE ROBOT, but only after a person presses a front-panel button: Dock, Undock and Wall Follow are
 the same actions the stock menu runs, and a delivery trip needs a second press ("1 = Yes") before anything starts. The
@@ -337,6 +337,7 @@ class RosMenuIO(mc.MenuIO):
         self.nav_cancel_client = node.create_client(CancelGoal, 'navigate_through_poses/_action/cancel_goal')
         self.nav_cancel_future = None
         self.estop_client = node.create_client(EStop, 'e_stop')
+        self.estop_future = None
         self.power_client = node.create_client(RobotPower, 'robot_power')
 
     # ---- callbacks
@@ -576,8 +577,17 @@ class RosMenuIO(mc.MenuIO):
             return False
         request = self.EStop.Request()
         request.e_stop_on = bool(on)
-        self.estop_client.call_async(request)
+        self.estop_future = self.estop_client.call_async(request)
         return True
+
+    def estop_reply(self):
+        if self.dry_run:
+            return True
+        f = self.estop_future
+        if f is None or not f.done():
+            return None
+        res = f.result()
+        return bool(res is not None and res.success)
 
     def call_power(self):
         if self.dry_run:

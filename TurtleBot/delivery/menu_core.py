@@ -15,6 +15,8 @@ Screens and states:
   menu      the entries with a ">" in front of the chosen one.
   confirm   TRIP and Power ask "1 = Yes / 2 = No". Nothing happens without that second press, and a Yes in the
             first CONFIRM_ARM_S of the question is ignored. With no answer for CONFIRM_EXPIRE_S the menu comes back.
+  estop     EStop (it only sets the emergency stop) or EStop Release (asked first) is waiting for the base: "EStop ON"
+            or "EStop off" shows only when the answer and /wheel_status agree, at most ESTOP_WAIT.
   note      a short text (a result or a refusal) that goes back to the menu after a few seconds or on any press.
   help      what the buttons do.
   action    Dock, Undock or Wall Follow is running; 2 = Cancel.
@@ -80,11 +82,13 @@ DEFAULT_ROUTE_DIR = '~/robot_code/routes/current'   # env DELIVERY_ROUTE_DIR rep
 DEFAULT_OUT_DIR = '~/robot_code/logs/delivery'      # menu.log and menu_<date>_<time>.out go here
 EXIT_REFUSED, EXIT_DELIVERED, EXIT_NO_FOOD, EXIT_ALARM, EXIT_STOPPED = 2, 0, 4, 3, 130   # same as delivery_core
 
-ENTRIES = ('trip', 'dock', 'undock', 'estop', 'wall_left', 'wall_right', 'power', 'help')
+ENTRIES = ('trip', 'dock', 'undock', 'estop', 'wall_left', 'wall_right', 'power', 'estop_release', 'help')
 LABELS = {'dock': 'Dock', 'undock': 'Undock', 'estop': 'EStop', 'wall_left': 'Wall Follow Left',
-          'wall_right': 'Wall Follow Right', 'power': 'Power', 'help': 'Help'}
+          'wall_right': 'Wall Follow Right', 'power': 'Power', 'estop_release': 'EStop Release', 'help': 'Help'}
 TRIP_LABELS = {'full': 'Go to food court', 'home': 'Back to the lab'}
-CONFIRM_TITLES = {'full': 'Go to food court?', 'home': 'Back to the lab?', 'power': 'Power off?'}
+CONFIRM_TITLES = {'full': 'Go to food court?', 'home': 'Back to the lab?', 'power': 'Power off?',
+                  'release': 'Release EStop?'}
+ESTOP_WAIT = 3.0             # s, time the base has to answer e_stop and /wheel_status to agree
 ACTION_TEXT = {   # while running, if it worked, if it failed
     'dock': (['Docking...'], 'Docked', 'Dock failed'),
     'undock': (['Undocking...'], 'Undocked', 'Undock failed'),
@@ -98,7 +102,7 @@ MISSION_STOPPING_LINES = ['Stopping', 'please wait']
 RESULT_TEXT = {EXIT_DELIVERED: ['Delivery done'], EXIT_NO_FOOD: ['Back at the lab'], EXIT_ALARM: ['NEED HELP'],
                EXIT_STOPPED: ['Stopped'], NO_CODE: ['Trip ended']}
 DIED_LINES = ['NEED HELP', 'Trip broke off']   # the trip program ended without saying how (killed, crashed)
-PUBLISHING = ('menu', 'confirm', 'note', 'help', 'action', 'starting', 'loading', 'custom',
+PUBLISHING = ('menu', 'confirm', 'note', 'help', 'action', 'starting', 'loading', 'custom', 'estop',
               'result')   # this program draws
 
 
@@ -322,6 +326,10 @@ class MenuIO(abc.ABC):
         """Call the e_stop service with e_stop_on=on. False if it cannot be called."""
 
     @abc.abstractmethod
+    def estop_reply(self):
+        """The base's answer to the last call_estop: True done, False refused, None no answer yet."""
+
+    @abc.abstractmethod
     def call_power(self):
         """Call the robot_power service (powers the robot off). False if it cannot be called."""
 
@@ -351,6 +359,8 @@ class Menu:
         self.note_lines, self.note_until = [], 0.0
         self.pending = None          # what the confirm screen is about: 'full', 'home' or 'power'
         self.confirm_at = 0.0        # time the question appeared (CONFIRM_ARM_S)
+        self.estop_on = True         # what the running e_stop call asked for, and when to give up on it
+        self.estop_deadline = 0.0
         self.action = None           # kind of the running action
         self.action_deadline = 0.0
         self.stack_deadline = 0.0
@@ -479,6 +489,8 @@ class Menu:
             return self.note_lines
         if self.state == 'help':
             return HELP_LINES
+        if self.state == 'estop':
+            return ['EStop' if self.estop_on else 'EStop release', 'please wait']
         if self.state == 'action':
             return ACTION_TEXT[self.action][0] + ['2 = Cancel']
         if self.state == 'starting':
@@ -608,12 +620,23 @@ class Menu:
         elif key == 'help':
             self._goto('help')
         elif key == 'estop':
-            self._estop()
+            self._estop(True)    # only ever sets the stop, also with no wheel status
+        elif key == 'estop_release':
+            self.pending = 'release'
+            self._goto('confirm')
         else:
             self._begin_action(key)
 
     def _confirmed(self):
         what, self.pending = self.pending, None
+        if what == 'release':
+            if self.cancel_at is not None:   # a navigation goal may still be active: it would drive off
+                self._note(list(CANCELLING_LINES))
+            elif self.io.mission_poll() is None:
+                self._note(['A delivery', 'is running'])
+            else:
+                self._estop(False)
+            return
         if what == 'power':
             ok = self.io.call_power()
             self._log(f'power off requested, accepted: {ok}')
@@ -801,15 +824,27 @@ class Menu:
         self.action_deadline = io.now() + ACTION_TIMEOUT[kind]
         self._goto('action')
 
-    def _estop(self):
-        wheels = self.io.wheels_enabled()
-        if wheels is None:
-            self._note(['EStop?', 'no wheel status'])
+    def _estop(self, on):
+        sent = self.io.call_estop(on)
+        self._log(f'estop {"on" if on else "off"} requested, sent: {sent}')
+        if not sent:
+            self._note(['EStop failed' if on else 'Release failed'])
             return
-        on = bool(wheels)   # wheels enabled -> stop them; wheels disabled -> release (the stock menu toggles too)
-        ok = self.io.call_estop(on)
-        self._log(f'estop {"on" if on else "off"} requested, accepted: {ok}')
-        self._note((['EStop ON'] if on else ['EStop off']) if ok else ['EStop failed'])
+        self.estop_on, self.estop_deadline = on, self.io.now() + ESTOP_WAIT
+        self._goto('estop')
+
+    def _poll_estop(self, now):
+        """Report the stop only when the base's answer and /wheel_status agree."""
+        reply, wheels = self.io.estop_reply(), self.io.wheels_enabled()
+        if reply is False:
+            self._log('estop refused by the base')
+            self._note(['EStop failed' if self.estop_on else 'Release failed'], REFUSED_S)
+        elif reply and wheels is not None and bool(wheels) != self.estop_on:
+            self._note(['EStop ON' if self.estop_on else 'EStop off'])
+        elif now >= self.estop_deadline:
+            self._log(f'estop not confirmed: answer {reply}, wheels enabled {wheels}')
+            self._note(['EStop sent' if self.estop_on else 'Release sent', 'not confirmed', 'check the wheels'],
+                       REFUSED_S)
 
     # ---- polling
     def _poll(self, now):
@@ -821,7 +856,9 @@ class Menu:
             self.elsewhere = True
             self._goto('mission')
             return
-        if self.state == 'action':
+        if self.state == 'estop':
+            self._poll_estop(now)
+        elif self.state == 'action':
             result = io.action_poll()
             if result is None and (now > self.action_deadline or io.stop_file_exists()):
                 self._log(f'cancel {self.action}: ' + ('STOP file' if io.stop_file_exists() else 'timeout'))

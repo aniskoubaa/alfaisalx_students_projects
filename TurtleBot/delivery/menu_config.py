@@ -23,9 +23,9 @@ entries") and delivery/menu.example.yaml.
         timeout: 300                # seconds, 1 to 3600; then the program is stopped
         after: dock                 # where it goes: below this entry (built-in id or another own id); default: the end
 
-Locked (the file cannot change them): the trip entry stays first, Dock, EStop and Power stay, names and order of
-the built-in entries stay. Any error rejects the WHOLE file and the menu is today's menu, so a typo can never
-half-apply.
+Locked (the file cannot change them): the trip entry stays first, Dock, EStop, Power and EStop Release stay, names
+and order of the built-in entries stay. Any error rejects the WHOLE file and the menu is today's menu, so a typo can
+never half-apply.
 """
 import argparse
 import json
@@ -34,11 +34,12 @@ import posixpath
 import re
 import sys
 
-BUILTIN_IDS = ('trip', 'dock', 'undock', 'estop', 'wall_left', 'wall_right', 'power', 'help')   # = menu_core.ENTRIES
-LOCKED = ('trip', 'dock', 'estop', 'power')
+# = menu_core.ENTRIES
+BUILTIN_IDS = ('trip', 'dock', 'undock', 'estop', 'wall_left', 'wall_right', 'power', 'estop_release', 'help')
+LOCKED = ('trip', 'dock', 'estop', 'power', 'estop_release')
 HIDEABLE = ('undock', 'wall_left', 'wall_right', 'help')
 BUILTIN_LABELS = ('Go to food court', 'Back to the lab', 'Dock', 'Undock', 'EStop', 'Wall Follow Left',
-                  'Wall Follow Right', 'Power', 'Help')   # an own entry may not look like one of them
+                  'Wall Follow Right', 'Power', 'EStop Release', 'Help')   # an own entry may not look like one of them
 DISPLAY_CHARS = 18
 MAX_LABEL = DISPLAY_CHARS - 1     # one character of every menu line is the ">" cursor
 MAX_ENTRIES = 8
@@ -295,7 +296,8 @@ def _check_places(res):
 def preview(res):
     """The menu as the display shows it: (key, label) pairs. The first entry is shown for a docked robot."""
     labels = {'trip': 'Go to food court', 'dock': 'Dock', 'undock': 'Undock', 'estop': 'EStop',
-              'wall_left': 'Wall Follow Left', 'wall_right': 'Wall Follow Right', 'power': 'Power', 'help': 'Help'}
+              'wall_left': 'Wall Follow Left', 'wall_right': 'Wall Follow Right', 'power': 'Power',
+              'estop_release': 'EStop Release', 'help': 'Help'}
     labels.update({k: e['label'] for k, e in res.custom.items()})
     return [(k, labels[k]) for k in res.layout()]
 

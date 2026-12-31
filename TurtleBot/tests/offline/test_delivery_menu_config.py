@@ -50,8 +50,8 @@ entries:
 check('builtin ids are the ids of menu_core.ENTRIES, in the same order', tuple(cfg.BUILTIN_IDS) == mc.ENTRIES)
 check('locked and hideable together are all built-in ids, none twice',
       sorted(cfg.LOCKED + cfg.HIDEABLE) == sorted(cfg.BUILTIN_IDS))
-check('locked: trip, dock, estop, power. hideable: undock, wall follow left and right, help',
-      set(cfg.LOCKED) == {'trip', 'dock', 'estop', 'power'} and set(cfg.HIDEABLE) == {'undock', 'wall_left', 'wall_right', 'help'})
+check('locked: trip, dock, estop, power, estop release. hideable: undock, wall follow left and right, help',
+      set(cfg.LOCKED) == {'trip', 'dock', 'estop', 'power', 'estop_release'} and set(cfg.HIDEABLE) == {'undock', 'wall_left', 'wall_right', 'help'})
 
 # ---------------------------------------------------------------- empty and minimal files
 r = parse('')
@@ -68,8 +68,8 @@ check('defaults: no args, no confirm, does not move, default timeout, program st
 # ---------------------------------------------------------------- hide
 r = parse('hide: [undock, wall_left, wall_right, help]')
 check('hide: undock, wall follow and help can be hidden, the order of the rest stays',
-      r.ok and r.layout() == ['trip', 'dock', 'estop', 'power'], r.layout())
-for locked in ('trip', 'dock', 'estop', 'power'):
+      r.ok and r.layout() == ['trip', 'dock', 'estop', 'power', 'estop_release'], r.layout())
+for locked in ('trip', 'dock', 'estop', 'power', 'estop_release'):
     check(f'hide: {locked} is locked and the file is rejected', not parse(f'hide: [{locked}]').ok and 'locked' in errs(f'hide: [{locked}]'),
           errs(f'hide: [{locked}]'))
 check('hide: an unknown name is an error', not parse('hide: [banana]').ok)
@@ -142,11 +142,11 @@ def after(value):
 
 
 check('after: dock puts it right below Dock', after('dock').layout() == ['trip', 'dock', 'lights', 'undock', 'estop', 'wall_left',
-                                                                         'wall_right', 'power', 'help'])
+                                                                         'wall_right', 'power', 'estop_release', 'help'])
 check('after: trip puts it second, nothing can go above the trip entry', after('trip').layout()[:2] == ['trip', 'lights'])
 check('after: an unknown id is an error', not after('nothing').ok and 'nothing' in errs(ONE + '    after: nothing\n'))
 check('after: a hidden built-in still marks the place', parse('hide: [undock]\n' + ONE + '    after: undock\n').layout()
-      == ['trip', 'dock', 'lights', 'estop', 'wall_left', 'wall_right', 'power', 'help'])
+      == ['trip', 'dock', 'lights', 'estop', 'wall_left', 'wall_right', 'power', 'estop_release', 'help'])
 two = ('entries:\n  - {id: a, label: A, program: a.py, after: dock}\n  - {id: b, label: B, program: b.py, after: dock}\n'
        '  - {id: c, label: C, program: c.py, after: a}\n')
 check('after: same place = file order; after another custom entry = right below it', parse(two).layout()[:6]

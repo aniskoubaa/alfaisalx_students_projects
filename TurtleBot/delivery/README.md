@@ -579,7 +579,7 @@ It sends SIGINT to Nav2, then the filters, then localization and SLAM, waits up 
 
 **Why it exists.** The first version showed `Going to food court` as a temporary message, and it vanished at the next button press. People wanted the delivery as a real menu entry above Dock, Undock and Power. The stock menu of the robot (`turtlebot4_node`) has a fixed list of entries, so one cannot be added without changing that program. While a text is on `/hmi/display/message`, the stock buttons 1, 3 and 4 do nothing, button 2 clears the text, and the stock program acts when a button is *released*. So `delivery_menu.py` draws its own menu through that message channel and redraws after every press and release. It needs no sudo and changes no stock file. (Source read: `display.cpp` of turtlebot4 `jazzy`; behaviour then tested on the robot.)
 
-**What is on the screen.** The first entry depends on the dock: `>Go to food court` when the robot is docked, `>Back to the lab` when it is not. Below it: Dock, Undock, EStop, Wall Follow Left, Wall Follow Right, Power, Help. The `>` marks the highlighted entry.
+**What is on the screen.** The first entry depends on the dock: `>Go to food court` when the robot is docked, `>Back to the lab` when it is not. Below it: Dock, Undock, EStop, Wall Follow Left, Wall Follow Right, Power, EStop Release (added 2026-12-31), Help. The `>` marks the highlighted entry.
 
 | Button | What it does in the menu |
 |---|---|
@@ -591,6 +591,8 @@ It sends SIGINT to Nav2, then the filters, then localization and SLAM, waits up 
 The menu ignores a second press within 0.2 s (debounce), so a bouncing button cannot answer `1 = Yes` by itself. Since 2026-12-31 it also takes no `1 = Yes` in the first 1.5 s of a question, so a double press does not start a trip or power the robot off: read the question, then press. A question with no answer for 15 s goes back to the menu, so one press later cannot start anything.
 
 **If the menu cannot check for a running mission** (the process list takes more than 5 s on a loaded Pi, since 2026-12-31), it takes a delivery as still running and asks again: it starts no trip, dock or undock, and it does not cancel a goal or stop the navigation stack.
+
+**EStop and EStop Release (changed 2026-12-31).** *Replaced behaviour:* `EStop` used to switch the emergency stop on or off depending on the last wheel status, so a triple press released it again and an old status could release it instead of setting it. Now `EStop` only sets the stop, also when no wheel status has arrived. Releasing is its own entry, `EStop Release`, which asks `1 = Yes / 2 = No` and is refused while a navigation goal is not confirmed cancelled. `EStop ON` and `EStop off` appear only when the base has answered and `/wheel_status` agrees; otherwise, after 3 s, the screen says `not confirmed` / `check the wheels`. Before releasing, make sure that nothing can drive (see "How to stop it at any time").
 
 **During a trip.** The screen shows the status text and `2 = Stop`. At the food court it shows `Food placed?` / `>Back to the lab` / `Press button 1` (button 3 also works). At the lab it shows `Your food is here` / `>Done, thank you` / `Press button 1` (button 4 also works). After a stop or an alarm the text stays until a button is pressed; then the menu offers `Back to the lab`, which drives from the nearest route pose and docks (`delivery_mission.py --trip home`). `Back to the lab` refuses with `Not on the map` when the navigation stack is not running.
 
@@ -663,7 +665,7 @@ entries:
 
 **Locked rules (the file cannot change them).**
 - The trip entry (`Go to food court` / `Back to the lab`) is always first. It cannot be hidden, renamed or moved.
-- Dock, EStop and Power are always present.
+- Dock, EStop, Power and EStop Release are always present.
 - The built-in names and order are fixed; own entries cannot reuse a built-in id or label.
 - Only `undock`, `wall_left`, `wall_right` and `help` can be hidden.
 - Any error rejects the whole file, never part of it, and the robot shows today's standard menu. A missing file gives the standard menu and is only logged. An invalid file gives the standard menu plus a short note on the screen at start (`Menu file error ... Standard menu`) and a log entry.

@@ -4,7 +4,7 @@
 version: 1
 
 # Built-in entries that can be hidden: undock, wall_left, wall_right, help.
-# The trip entry (first), Dock, EStop and Power cannot be hidden, renamed or moved.
+# The trip entry (first), Dock, EStop, Power and EStop Release cannot be hidden, renamed or moved.
 hide: [wall_left, wall_right]
 
 entries:

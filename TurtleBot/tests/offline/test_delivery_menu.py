@@ -53,6 +53,8 @@ class FakeIO(mc.MenuIO):
         self.action_started_at = None
         self.action_ok = True
         self.estop_ok = self.power_ok = True
+        self.estop_answer = True                       # the base's answer to e_stop: True, False, None (none)
+        self.wheels_follow = True                      # /wheel_status follows an accepted e_stop
         self.cancel_done = True                        # the answer to nav_cancel: True, False (refused), None (none)
         self.stamps, self.real = {}, {}                # menu file stamps; real paths that differ from the path (links)
         self.custom_code = -2                          # -2 = no own program; None = running; else exit code
@@ -153,7 +155,12 @@ class FakeIO(mc.MenuIO):
 
     def call_estop(self, on):
         self.calls.append(('estop', on))
+        if self.estop_ok and self.estop_answer and self.wheels_follow:
+            self.wheels_v = not on
         return self.estop_ok
+
+    def estop_reply(self):
+        return self.estop_answer
 
     def nav_cancel(self):
         self.calls.append(('nav_cancel',))
@@ -304,9 +311,9 @@ tap(io, menu, 4)
 check('5th Down scrolls the window by one', last(io) == ' Dock\n Undock\n EStop\n Wall Follow Left\n>Wall Follow Right', last(io))
 for _ in range(5):
     tap(io, menu, 4)
-check('Down at the bottom does nothing: last five entries, Help chosen', last(io) == ' EStop\n Wall Follow Left\n Wall Follow Right\n Power\n>Help', last(io))
+check('Down at the bottom does nothing: last five entries, Help chosen', last(io) == ' Wall Follow Left\n Wall Follow Right\n Power\n EStop Release\n>Help', last(io))
 tap(io, menu, 3)
-check('Up moves the marker, the window stays', last(io).split('\n')[3] == '>Power', last(io))
+check('Up moves the marker, the window stays', last(io).split('\n')[3] == '>EStop Release', last(io))
 tap(io, menu, 2)
 check('Back returns the cursor to the top', last(io) == '>Go to food court\n Dock\n Undock\n EStop\n Wall Follow Left', last(io))
 tap(io, menu, 3)
@@ -353,7 +360,7 @@ check('menu start is logged with the route dir', logged(io, 'menu started') and 
 
 # ---------------------------------------------------------------- Help
 io, menu = make()
-for _ in range(7):
+for _ in range(8):
     tap(io, menu, 4)
 tap(io, menu, 1)
 check('Help screen', last(io) == '1 Select  2 Back\n3 Up  4 Down\nTop = delivery', last(io))
@@ -766,16 +773,44 @@ tap(io, menu, 1)
 check('EStop with wheels enabled: e_stop_on=True and "EStop ON"', io.called('estop') == [('estop', True)] and last(io) == 'EStop ON', str(io.calls))
 run(io, menu, mc.NOTE_S + 0.5)
 check('...the menu comes back', menu.state == 'menu')
-io, menu = at_entry(3, wheels=False)
+for wheels_ in (False, None):
+    io, menu = at_entry(3, wheels=wheels_)
+    tap(io, menu, 1)
+    check(f'EStop only ever sets the stop (wheels enabled: {wheels_})', io.called('estop') == [('estop', True)], str(io.calls))
+io, menu = at_entry(3)
 tap(io, menu, 1)
-check('EStop with wheels disabled: e_stop_on=False and "EStop off"', io.called('estop') == [('estop', False)] and last(io) == 'EStop off')
-io, menu = at_entry(3, wheels=None)
 tap(io, menu, 1)
-check('EStop without wheel status: nothing is called', not io.calls and lines(last(io))[0] == 'EStop?')
+tap(io, menu, 1)
+check('three presses on EStop never release it', ('estop', False) not in io.called('estop'), str(io.calls))
 io, menu = at_entry(3)
 io.estop_ok = False
 tap(io, menu, 1)
 check('EStop service missing: "EStop failed"', last(io) == 'EStop failed')
+for answer_, follow_, shown_ in ((False, True, 'EStop failed'), (None, True, 'EStop sent'), (True, False, 'EStop sent')):
+    io, menu = at_entry(3)
+    io.estop_answer, io.wheels_follow = answer_, follow_
+    tap(io, menu, 1)
+    run(io, menu, mc.ESTOP_WAIT)
+    check(f'base answers {answer_}, wheels follow {follow_}: no "EStop ON", "{shown_}"',
+          not any('EStop ON' in text for _, text in io.published) and lines(last(io))[0] == shown_ and fits([last(io)]),
+          last(io))
+
+io, menu = at_entry(7, wheels=False)
+tap(io, menu, 1)
+check('EStop Release asks first', last(io) == 'Release EStop?\n1 = Yes\n2 = No' and not io.calls, last(io))
+tap(io, menu, 1)
+check('...Yes releases, "EStop off"', io.called('estop') == [('estop', False)] and last(io) == 'EStop off', (str(io.calls), last(io)))
+io, menu = at_entry(7, wheels=False)
+tap(io, menu, 1)
+tap(io, menu, 2)
+check('...No releases nothing', menu.state == 'menu' and not io.calls)
+io, menu = at_entry(7, wheels=False, stack=True)
+io.cancel_done = None
+tap(io, menu, 1)
+menu.cancel_at = io.t + mc.CONFIRM_ARM_S      # still unconfirmed when Yes is pressed
+tap(io, menu, 1)
+check('no release while a navigation goal is not confirmed cancelled', not io.called('estop')
+      and lines(last(io))[0] == 'Stopping the', (str(io.calls), last(io)))
 
 io, menu = at_entry(6)
 tap(io, menu, 1)
@@ -961,18 +996,19 @@ check('menu file valid: own entry below Dock', menu.state == 'menu' and screen_l
       screen_lines(io))
 check('menu file valid: the trip entry is first and the log says what was loaded', menu.keys[0] == 'trip' and logged(io, 'menu file loaded'))
 io, menu = make_file('hide: [undock, wall_left, wall_right, help]\n')
-check('hide: the hidden entries are gone, Dock EStop Power stay', menu.keys == ['trip', 'dock', 'estop', 'power']
-      and screen_lines(io) == ['>Go to food court', ' Dock', ' EStop', ' Power'], screen_lines(io))
+check('hide: the hidden entries are gone, Dock EStop Power EStop Release stay',
+      menu.keys == ['trip', 'dock', 'estop', 'power', 'estop_release']
+      and screen_lines(io) == ['>Go to food court', ' Dock', ' EStop', ' Power', ' EStop Release'], screen_lines(io))
 tap(io, menu, 4)
 tap(io, menu, 4)
 tap(io, menu, 4)
 tap(io, menu, 4)
-check('hide: the cursor stops on the last entry', screen_lines(io)[-1] == '>Power', screen_lines(io))
+check('hide: the cursor stops on the last entry', screen_lines(io)[-1] == '>EStop Release', screen_lines(io))
 many = 'entries:\n' + ''.join(f'  - {{id: e{i}, label: Entry {i}, program: a.py}}\n' for i in range(8))
 io, menu = make_file(many)
-for _ in range(15):
+for _ in range(16):
     tap(io, menu, 4)
-check('16 entries: scrolling shows 5 lines and reaches the last one', len(screen_lines(io)) == 5 and screen_lines(io)[-1] == '>Entry 7', screen_lines(io))
+check('17 entries: scrolling shows 5 lines and reaches the last one', len(screen_lines(io)) == 5 and screen_lines(io)[-1] == '>Entry 7', screen_lines(io))
 io, menu = make_file(BASE, docked=False)
 check('trip label still follows the dock status with a menu file', screen_lines(io)[0] == '>Back to the lab', screen_lines(io))
 
@@ -981,6 +1017,7 @@ io, menu = make_file(None)
 io.set_menu_file(BASE)
 run(io, menu, 5.0)
 check('reload: a change is not read while the menu just sits there', 'lights' not in menu.keys)
+tap(io, menu, 4)
 tap(io, menu, 4)
 tap(io, menu, 4)
 tap(io, menu, 4)
