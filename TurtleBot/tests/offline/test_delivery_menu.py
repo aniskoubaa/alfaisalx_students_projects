@@ -1404,6 +1404,31 @@ for fn_ in sent_.callbacks:
 check('Cancel before the base took the dock / undock goal: cancelled as soon as it is taken', sent_.value.cancels == 1,
       str(sent_.value.cancels))
 
+# ---------------------------------------------------------------- "could not check" is not "no mission runs"
+def no_pgrep(*a, **k):
+    raise dmenu.subprocess.TimeoutExpired('pgrep', 5)
+
+
+def pgrep_failed(*a, **k):
+    return dmenu.subprocess.CompletedProcess(a, 3, '', '')
+
+
+for why_, run_ in (('a slow pgrep', no_pgrep), ('a failed pgrep', pgrep_failed)):
+    real_run_ = dmenu.subprocess.run
+    dmenu.subprocess.run = run_
+    try:
+        ros_ = object.__new__(dmenu.RosMenuIO)   # only the process checks: no ROS
+        ros_.dry_run, ros_.mission_proc, ros_.mission_lines, ros_.mission_lines_at = False, None, [], -1e9
+        check(f'{why_}: a trip the menu did not start is taken as still running', ros_.mission_poll() is None,
+              str(ros_.mission_poll()))
+        check(f'{why_}: the idle menu does not go silent for a mission nobody has seen', ros_.mission_elsewhere() is False)
+        own_ = type('P', (), {'poll': lambda s: 1})()
+        ros_.mission_proc = own_
+        check(f'{why_}: the exit code of the own mission is kept for later', ros_.mission_poll() is None
+              and ros_.mission_proc is own_)
+    finally:
+        dmenu.subprocess.run = real_run_
+
 # ---------------------------------------------------------------- the cancel after a trip is repeated until confirmed
 def ended(code, done=None, stack=True):
     """A trip that was running ends with `code` away from the dock; nav_cancel is answered with `done`."""

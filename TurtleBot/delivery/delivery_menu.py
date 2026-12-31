@@ -223,11 +223,14 @@ def real_mission(cmdline):
 
 
 def pgrep_lines(pattern):
-    """The command lines of the processes that match, as pgrep -af prints them without the pid."""
+    """The command lines of the processes that match, as pgrep -af prints them without the pid. None = could not check
+    (pgrep too slow or not started): not the same as "nothing matches"."""
     try:
         r = subprocess.run(['pgrep', '-af', pgrep_regex(pattern)], capture_output=True, text=True, timeout=5)
     except (OSError, subprocess.TimeoutExpired):
-        return []
+        return None
+    if r.returncode not in (0, 1):   # 0 = matches, 1 = none, anything else = pgrep itself failed
+        return None
     return [line.split(' ', 1)[1] for line in r.stdout.splitlines() if ' ' in line]
 
 
@@ -419,7 +422,7 @@ class RosMenuIO(mc.MenuIO):
     def mission_elsewhere(self):
         if self.dry_run or (self.mission_proc is not None and self.mission_proc.poll() is None):
             return False
-        return any(real_mission(line) for line in self._missions(IDLE_PGREP_S))
+        return any(real_mission(line) for line in self._missions(IDLE_PGREP_S) or ())   # only a mission really seen
 
     def stack_running(self):
         return self._cached_pgrep(STACK_PATTERN) if not self.dry_run else False
@@ -530,7 +533,10 @@ class RosMenuIO(mc.MenuIO):
             return mc.NO_CODE
         if self.mission_proc is not None and self.mission_proc.poll() is None:
             return None
-        if self._missions():   # started by hand, or by a menu that has been restarted
+        missions = self._missions()
+        if missions is None:   # could not check: taken as still running (no new trip or dock, no cancel), asked again
+            return None
+        if missions:           # started by hand, or by a menu that has been restarted
             self.mission_proc = None               # the old trip's exit code says nothing about this one
             return None
         return mc.NO_CODE if self.mission_proc is None else self.mission_proc.poll()
