@@ -219,7 +219,9 @@ def run(io, menu, seconds):
         io.sleep(mc.POLL)
 
 
-def tap(io, menu, number, hold=0.3, after=0.3):
+def tap(io, menu, number, hold=0.3, after=0.3, read=True):
+    if read and number == 1 and menu.state == 'confirm':
+        run(io, menu, mc.CONFIRM_ARM_S)               # a person reads a question before answering it
     io.down.add(number)
     run(io, menu, hold)
     io.down.discard(number)
@@ -830,12 +832,29 @@ n0 = len(io.published)
 run(io, menu, 1.5)
 check('...and only for a moment, no flood afterwards', len(io.published) - n0 <= 3, str(len(io.published) - n0))
 
+# ---------------------------------------------------------------- a double or triple press must not answer a question
+io, menu = make()
+for _ in range(3):
+    tap(io, menu, 1, hold=0.2, after=0.2, read=False)
+check('double press: the question stays, nothing starts', menu.state == 'confirm' and not io.calls, str(io.calls))
+tap(io, menu, 2, read=False)
+check('double press: 2 = No is taken at once', menu.state == 'menu' and not io.calls, menu.state)
+tap(io, menu, 1)
+tap(io, menu, 1)
+check('...and a Yes after the question has been read starts the trip', len(io.called('start_stack')) == 1, str(io.calls))
+io, menu = make(docked=False, stack=True)
+menu._mission_ended(1, io.t)                             # an alarm is on the screen
+for _ in range(3):
+    tap(io, menu, 1, hold=0.2, after=0.2, read=False)
+check('three presses on an alarm screen do not send the robot home', menu.state == 'confirm'
+      and not io.called('start_mission'), str(io.calls))
+
 # ---------------------------------------------------------------- contact bounce (a physical button is not clean)
 io, menu = make()
 tap(io, menu, 1, hold=0.1, after=0.1)                    # Select on "Go to food court": the question comes up
 check('bounce: first press opens the question', menu.state == 'confirm', menu.state)
-tap(io, menu, 1, hold=0.1, after=0.3)                    # 0.2 s later is a real second press
-check('bounce: a press 0.2 s later still counts', menu.state != 'confirm', menu.state)
+tap(io, menu, 1, hold=0.1, after=0.3, read=False)        # 0.2 s later is a real second press
+check('bounce: a press 0.2 s later still counts', logged(io, 'Yes ignored') and not logged(io, 'contact bounce'))
 io, menu = make()
 menu.last_press = io.t                                   # a press just counted
 io.down.add(1)
@@ -1163,8 +1182,9 @@ tap(io, menu, 1)
 check('refused: ~/STOP appears while the question is on the screen', menu.state == 'note' and not io.called('custom_start'), (menu.state, last(io)))
 io, menu = make_file(CONF)
 lights(io, menu)
+run(io, menu, mc.CONFIRM_ARM_S)
 io.mission_code = None
-tap(io, menu, 1)
+tap(io, menu, 1, read=False)
 check('refused: a delivery starts while the question is on the screen', menu.state == 'note' and not io.called('custom_start'))
 io, menu = make_file(BASE, stack=True)
 io.custom_code = None

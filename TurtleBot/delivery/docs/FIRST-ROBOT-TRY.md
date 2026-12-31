@@ -105,6 +105,14 @@ Tested offline only.
 | Q | One full trip, standing next to the robot | a sound and `Moving` / `stand clear` about 5 s before the undock, both drives and the dock | |
 | R | Press button 2 during `stand clear` | `Stopped`; the robot does not move | |
 
+## Double press (added 2026-12-31)
+
+Tested offline only. Robot on its dock.
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| S | Press button 1 twice quickly on `Go to food court`, then press 2 | the question `Go to food court?` stays after the double press; nothing starts; 2 goes back to the menu | |
+
 ## Afterwards
 
 - Copy `~/robot_code/logs/delivery/menu.log` and the trip's `menu_*.out` for every line that failed, even if the robot looked right.

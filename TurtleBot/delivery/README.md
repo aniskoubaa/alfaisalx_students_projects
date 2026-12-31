@@ -586,7 +586,7 @@ It sends SIGINT to Nav2, then the filters, then localization and SLAM, waits up 
 | 3 | Up |
 | 4 | Down |
 
-The menu ignores a second press within 0.2 s (debounce), so a bouncing button cannot answer `1 = Yes` by itself.
+The menu ignores a second press within 0.2 s (debounce), so a bouncing button cannot answer `1 = Yes` by itself. Since 2026-12-31 it also takes no `1 = Yes` in the first 1.5 s of a question, so a double press does not start a trip or power the robot off: read the question, then press.
 
 **During a trip.** The screen shows the status text and `2 = Stop`. At the food court it shows `Food placed?` / `>Back to the lab` / `Press button 1` (button 3 also works). At the lab it shows `Your food is here` / `>Done, thank you` / `Press button 1` (button 4 also works). After a stop or an alarm the text stays until a button is pressed; then the menu offers `Back to the lab`, which drives from the nearest route pose and docks (`delivery_mission.py --trip home`). `Back to the lab` refuses with `Not on the map` when the navigation stack is not running.
 
@@ -773,6 +773,7 @@ The campus test plan [docs/CAMPUS-TEST-PLAN.md](docs/CAMPUS-TEST-PLAN.md) (added
 | `GOAL_ANSWER_TIMEOUT` | `delivery_mission.py` | none (waited forever) | 5 s | `goThroughPoses` of `nav2_simple_commander` waited for the goal answer with no time limit, so the mission froze with the stop button dead. `go_through` now sends the goal itself: after 5 s without an answer, or on a stop request, the leg fails the normal way, and an unanswered goal is cancelled by cancelling every goal on the server |
 | `RESHOW_PERIOD` | `delivery_core.py` | 5 s | 0.5 s | A press of button 2 wiped the screen for up to 3 s. The mission re-publishes the text this often while it waits for a button; the menu also redraws after the press and after the release |
 | Button debounce | `menu_core.py` | none | 0.2 s | A bouncing button could answer `1 = Yes` |
+| `CONFIRM_ARM_S` | `menu_core.py` | none | 1.5 s | A double press on Select answered `1 = Yes`, and three presses after an alarm sent the robot home (2026-12-31) |
 | Button polling | `ros_buttons.py` | every message (about 95 Hz) | every 0.1 s | The idle menu used 33 % of a core |
 | OAK-D camera container | `robot/start_stack.sh` | left running | stopped at each stack start (`pkill -INT -f __node:=oakd_container`); `--keep-camera` skips this | The container (not used by the delivery) burns about 100 % of a core even with the camera stopped. It comes back at the next reboot. No installed file changed (MAINTENANCE.md, Known issues). To undo: use `--keep-camera`, or reboot |
 

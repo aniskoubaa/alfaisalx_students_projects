@@ -13,7 +13,8 @@ Undock, EStop, Wall Follow Left, Wall Follow Right, Power, Help. Five entries sh
 
 Screens and states:
   menu      the entries with a ">" in front of the chosen one.
-  confirm   TRIP and Power ask "1 = Yes / 2 = No". Nothing happens without that second press.
+  confirm   TRIP and Power ask "1 = Yes / 2 = No". Nothing happens without that second press, and a Yes in the
+            first CONFIRM_ARM_S of the question is ignored.
   note      a short text (a result or a refusal) that goes back to the menu after a few seconds or on any press.
   help      what the buttons do.
   action    Dock, Undock or Wall Follow is running; 2 = Cancel.
@@ -61,6 +62,7 @@ REDRAW_AFTER_S = 0.6         # s, after a press or a release publish at every st
 IDLE_TOP_S = 30.0            # s, with no press for this long the cursor goes back to the top entry (the delivery)
 NOTE_S = 3.0                 # s, a result text stays this long, then the menu comes back
 REFUSED_S = 10.0             # s, a refusal ("Cannot start" and the reason) stays this long
+CONFIRM_ARM_S = 1.5          # s, a question takes no "Yes" sooner than this: a double press must not answer it
 RESULT_RETURN_S = 60.0       # s, after a docked, successful mission the menu comes back by itself
 MISSION_LOAD_S = 90.0        # s, the menu keeps the screen at most this long after starting the mission
 CUSTOM_TERM_S = 15.0         # s, an own program still runs this long after SIGINT: SIGTERM
@@ -347,6 +349,7 @@ class Menu:
         self.last_text = None
         self.note_lines, self.note_until = [], 0.0
         self.pending = None          # what the confirm screen is about: 'full', 'home' or 'power'
+        self.confirm_at = 0.0        # time the question appeared (CONFIRM_ARM_S)
         self.action = None           # kind of the running action
         self.action_deadline = 0.0
         self.stack_deadline = 0.0
@@ -392,6 +395,8 @@ class Menu:
         if state != self.state:
             self._log(f'state {self.state} -> {state}')
         self.state = state
+        if state == 'confirm':
+            self.confirm_at = self.io.now()
         if state not in PUBLISHING:
             self.last_pub = self.last_text = None
         if state == 'menu':
@@ -556,7 +561,10 @@ class Menu:
                 self._select(self.keys[self.cursor])
         elif state == 'confirm':
             if number == 1:
-                self._confirmed()
+                if self.io.now() - self.confirm_at < CONFIRM_ARM_S - 1e-6:
+                    self._log('Yes ignored: the question has only just appeared')
+                else:
+                    self._confirmed()
             elif number == 2:
                 self._to_menu()
         elif state in ('note', 'help'):
