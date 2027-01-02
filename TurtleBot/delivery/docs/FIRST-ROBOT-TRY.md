@@ -79,6 +79,7 @@ Tested offline only. One person at the controller; the floor ahead clear.
 | I | Press **B** halfway to the pickup, wait for the screen, press **B** again | `Stopped` within a second or two; after the second press the robot does **not** move | |
 | J | Press **B** during `Starting`, before the undock | `Stopped`; no undock | |
 | J2 | Press **B** while the robot is on the dock, then start a trip; press **B** again | `Cannot start` / `EStop is on`; the robot does not move, also not after the second press | |
+| J3 | Press button 2 as a drive starts, right after `stand clear` goes away, a few times (added 2027-01-02) | `Stopped`, never `NOT STOPPED` or `EStop is on`; the robot does not go on | |
 | K | Three full trips with nobody touching B, including the wait at the pickup and the docking | no `Stopped` by itself. If one appears, the base disables its wheels on its own: keep the log | |
 
 ## The menu's repeated cancel (added 2026-12-31)

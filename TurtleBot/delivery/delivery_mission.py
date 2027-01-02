@@ -574,19 +574,27 @@ class RosRobot(core.Robot):
         if self.goal_unanswered:
             sent = self.goal_future
             young = time.monotonic() - self.goal_sent < GOAL_ANSWER_TIMEOUT
-            if sent is not None and (sent.done() or (young and self._wait(sent.done, end))):   # it came after all
+
+            def answered():
+                return sent is not None and sent.done()
+
+            if not answered():   # cancel every goal at once: the answer to this one may be late or never come
+                f = self._cancel_all()
+
+                def cancelled():
+                    res = f.result() if f.done() else None
+                    # 1 = refused. An empty list right after sending may only mean that the goal has not arrived yet.
+                    return res is not None and res.return_code != 1 and (not young or bool(res.goals_canceling))
+                self._wait(lambda: answered() or (f.done() and (sent is None or cancelled())), end)
+            if answered():   # it came after all
                 node.goal_handle = sent.result()
                 if node.goal_handle is None or not node.goal_handle.accepted:
                     self.goal_unanswered = False
                     return True
                 node.result_future = node.goal_handle.get_result_async()
                 self.goal_unanswered = False   # only now: an error above must not look like "no goal" next time
-            else:   # the server may have taken a goal whose answer was lost: cancel all goals it holds
-                f = self._cancel_all()
-                self._wait(f.done, end)
-                res = f.result() if f.done() else None
-                # 1 = refused. An empty list right after sending may only mean that the goal has not arrived yet.
-                ok = res is not None and res.return_code != 1 and (not young or bool(res.goals_canceling))
+            else:   # the server may have taken a goal whose answer was lost: the reply to "cancel all" decides
+                ok = cancelled()
                 log('cancelled every navigation goal: ' + ('done' if ok else 'NOT confirmed'))
                 self.goal_unanswered = not ok
                 return ok

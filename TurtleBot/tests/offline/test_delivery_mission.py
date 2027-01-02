@@ -1277,6 +1277,34 @@ for what_, reply, age, want in (('no answer', _Later(10 ** 9, None), 100.0, Fals
                                 ('a goal just sent and now cancelling', reply_(0, ['g']), 0.0, True)):
     robot_, _ = real_cancel(False, unanswered=True, all_reply=reply, age=age)
     check(f'RosRobot.cancel_nav, unanswered goal, {what_}: {want}', robot_.cancel_nav() is want)
+
+
+def late(all_reply, goal_spins):
+    """An unanswered goal that was just sent. Its answer arrives after goal_spins spins; the reply to "cancel all"
+    only counts its spins from the moment that was asked."""
+    robot, asked = real_cancel(True, unanswered=True, all_reply=all_reply, age=0.0)
+    result = _Later(2, None)
+    handle = types.SimpleNamespace(accepted=True, cancel_goal_async=lambda: asked.append('handle') or _Later(1, None),
+                                   get_result_async=lambda: asked.append('result') or result)
+    goal = robot.goal_future = _Later(goal_spins, handle)
+
+    def spin(node, timeout_sec):
+        time.sleep(0.001)
+        goal.spin()
+        if 'result' in asked:
+            result.spin()
+        if 'all' in asked:
+            all_reply.spin()
+    robot.rclpy = types.SimpleNamespace(spin_once=spin)
+    return robot, asked
+
+
+robot_, asked_ = late(_Later(3, types.SimpleNamespace(return_code=0, goals_canceling=['g'])), 10 ** 9)
+check('Stop before Nav2 answers: "cancel all" goes out at once and its reply confirms in the same try',
+      robot_.cancel_nav() is True and asked_ == ['all'], str(asked_))
+robot_, asked_ = late(_Later(1, types.SimpleNamespace(return_code=0, goals_canceling=[])), 5)
+check('an empty reply to "cancel all", then the answer to the goal: cancelled by its handle',
+      robot_.cancel_nav() is True and asked_ == ['all', 'result', 'handle'], str(asked_))
 for what_, ready, success, wheels_after, want in (
         ('answers False, wheels disabled', True, False, False, True),
         ('answers True, wheels still enabled', True, True, True, False),
