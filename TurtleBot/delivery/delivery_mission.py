@@ -83,6 +83,7 @@ a run is printed at the end. NOT VERIFIED: a long route on campus, whether is_ac
 0 = nothing; Jazzy sources), and the "attention" and "alarm" chimes.
 """
 import argparse
+import errno
 import json
 import math
 import os
@@ -141,7 +142,13 @@ RUN_ID = None   # set in main(); every console and log line carries it
 
 
 def log(text):
-    print(f'{time.strftime("%H:%M:%S")} ' + (f'run={RUN_ID} ' if RUN_ID else '') + text, flush=True)
+    """Print a line. Never raises: a full disk loses the line, a lost terminal or ssh pipe is a stop request."""
+    global stop_request
+    try:
+        print(f'{time.strftime("%H:%M:%S")} ' + (f'run={RUN_ID} ' if RUN_ID else '') + text, flush=True)
+    except OSError as e:
+        if e.errno in (errno.EPIPE, errno.EIO):   # without a terminal a dropped ssh session sends no SIGHUP
+            stop_request = stop_request or 'the output is gone'
 
 
 last_screen = None   # the text write_state() got last
@@ -920,9 +927,12 @@ def run_mission(args):
         log(f'event log: {path} (and {os.path.basename(path)[:-4]}.jsonl)')
 
         def logger(t, event, detail):
-            logfile.write(f'{time.strftime("%H:%M:%S")} run={RUN_ID} {event} {detail}'.rstrip() + '\n')
-            jsonl.write(json.dumps({'run': RUN_ID, 'time': time.strftime('%Y-%m-%dT%H:%M:%S'), 'mono': round(t, 3),
-                                    'event': event, 'detail': detail}, ensure_ascii=False) + '\n')
+            try:
+                logfile.write(f'{time.strftime("%H:%M:%S")} run={RUN_ID} {event} {detail}'.rstrip() + '\n')
+                jsonl.write(json.dumps({'run': RUN_ID, 'time': time.strftime('%Y-%m-%dT%H:%M:%S'), 'mono': round(t, 3),
+                                        'event': event, 'detail': detail}, ensure_ascii=False) + '\n')
+            except OSError:   # the line still goes to the output below
+                pass
             log(f'[{event}] {detail}'.rstrip())
 
         motion_active = True
@@ -934,8 +944,11 @@ def run_mission(args):
                                       route_name=os.path.basename(os.path.dirname(os.path.realpath(args.route)))).run()
         log(f'result: {result.outcome} (exit {result.code}) {result.reason}'.rstrip())
         summary = core.format_summary(result)
-        logfile.write(summary + '\n')   # exactly one, and the last line of the text log
-        jsonl.write(json.dumps({'run': RUN_ID, 'event': 'summary', 'detail': summary}, ensure_ascii=False) + '\n')
+        try:
+            logfile.write(summary + '\n')   # exactly one, and the last line of the text log
+            jsonl.write(json.dumps({'run': RUN_ID, 'event': 'summary', 'detail': summary}, ensure_ascii=False) + '\n')
+        except OSError as e:
+            log(f'warning: cannot write the event log: {e}')
         log(summary)
         log(f'longest /odom gap during the run: {robot.longest_odom_gap:.3f} s')
         code = result.code
@@ -948,9 +961,12 @@ def run_mission(args):
                 robot.stop_motion()   # always: zero velocity for STOP_BURST s
             except Exception as e:   # noqa: BLE001
                 log(f'warning: final stop failed: {e}')
-        if logfile:
-            logfile.close()
-            jsonl.close()
+        for f in (logfile, jsonl):
+            try:
+                if f:
+                    f.close()
+            except OSError as e:
+                log(f'warning: cannot close the event log: {e}')
         robot.close()
     return code
 

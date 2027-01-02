@@ -719,7 +719,10 @@ class DeliveryMission:
         t = self.robot.now()
         self.events.append((t, event, detail))
         if self.logger:
-            self.logger(t, event, detail)
+            try:
+                self.logger(t, event, detail)
+            except Exception:   # noqa: BLE001 - logging must never end a trip (full disk)
+                pass
 
     def _show(self, text, force=True):
         text = display_text(text)

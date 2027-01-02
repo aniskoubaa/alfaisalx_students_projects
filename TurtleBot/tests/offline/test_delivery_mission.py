@@ -5,6 +5,8 @@ Usage (from the repo root or from this folder): python test_delivery_mission.py
 import contextlib
 import copy
 import io
+import signal
+import errno
 import json
 import os
 import random
@@ -1576,6 +1578,61 @@ robot_.odom_watch = _ns(update=lambda t: None)
 robot_.tracker = _ns(update_odom=lambda t, x, y: None)
 robot_._on_odom(_ns(pose=_ns(pose=_ns(position=_ns(x=3.0, y=4.0)))))
 check('RosRobot: /odom gives the position for the jump check', robot_.odom_position() == (3.0, 4.0))
+
+# ---------------------------------------------------------------- a full disk or a lost terminal
+def disk_full(*a, **k):
+    raise OSError(errno.ENOSPC, 'No space left on device')
+
+
+r = FakeRobot(presses=GOOD_PRESSES)
+res = core.DeliveryMission(r, route(), logger=disk_full).run()
+check('a log that cannot be written does not end the trip', res.code == 0, f'{res.code} {res.reason}')
+
+
+class _FullFile:
+    write = close = disk_full
+
+
+def full_disk_run():
+    """run_mission from end to end with a fake robot and an event log on a full disk."""
+    robot = FakeRobot(presses=GOOD_PRESSES)
+    robot.node = types.SimpleNamespace(is_docked=True)
+    robot.odom_time, robot.battery_level, robot.longest_odom_gap, robot.motion_started = 1.0, 0.9, 0.0, False
+    robot.close = lambda: None
+    real = dm.RosRobot, dm.open_log, core.bt_file_problem, core.stack_route_problem, dm.STOP_FILE
+    handlers = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM)}
+    dm.RosRobot, dm.open_log = lambda dry_run: robot, lambda d: (_FullFile(), _FullFile(), 'x.log')
+    core.bt_file_problem, core.stack_route_problem = lambda p: None, lambda p: None
+    dm.STOP_FILE = os.path.join(tempfile.mkdtemp(prefix='tb4_stop_'), 'STOP')
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            return dm.run_mission(dm.parse_args(['--route', os.path.join(DELIVERY, 'route.example.yaml'), '--yes']))
+    finally:
+        dm.RosRobot, dm.open_log, core.bt_file_problem, core.stack_route_problem, dm.STOP_FILE = real
+        for s, handler in handlers.items():
+            signal.signal(s, handler)
+        dm.motion_active = False
+
+
+code_ = full_disk_run()
+check('the whole program with a full disk: delivered, exit 0', code_ == 0, str(code_))
+
+
+def print_fails(number):
+    def boom(*a, **k):
+        raise OSError(number, 'x')
+    dm.print, dm.stop_request = boom, None
+    try:
+        dm.log('a line')
+        return dm.stop_request
+    finally:
+        del dm.print
+        dm.stop_request = None
+
+
+check('a line that cannot be printed never raises: a lost pipe or terminal is a stop request, a full disk is not',
+      [print_fails(n) for n in (errno.EPIPE, errno.EIO, errno.ENOSPC)] ==
+      ['the output is gone', 'the output is gone', None])
 
 # ---------------------------------------------------------------- nobody took the food is not "delivered"
 r = FakeRobot(presses=[(1, 3.0, 0.5, 3)])

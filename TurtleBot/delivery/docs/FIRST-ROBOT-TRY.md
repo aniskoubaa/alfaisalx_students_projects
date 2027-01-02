@@ -130,6 +130,14 @@ Tested offline only.
 | Z10 | In every `Back to the lab` trip, note the `position` line of its `menu_*.out` (`std ... m ... rad`), also after a trip that drove well | values to decide a limit later; none is set now | |
 | Z11 | During all trips above | never `Position jumped`. If it appears with the robot standing where it should, keep the log | |
 
+## A dropped session without a terminal (added 2027-01-02)
+
+Tested offline only.
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| Z12 | Start the mission from the laptop with `ssh ubuntu@ADDRESS "..."` (no terminal), then Ctrl+C on the laptop while it drives | the robot stops at the latest at the next logged event; note how long it takes, and use button B if it drives on | |
+
 ## Warning before every start (added 2026-12-31)
 
 Tested offline only.
