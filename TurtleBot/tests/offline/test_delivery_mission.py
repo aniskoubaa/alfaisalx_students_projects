@@ -1205,10 +1205,39 @@ r, res = unconfirmed(estop_ok=None, stop_presses=[(45.0, 1.0)])
 check('unconfirmed cancel and unknown wheels: the screen never asks for button B',
       r.shows[-1] == core.display_text(core.NOT_STOPPED_UNKNOWN_TEXT)
       and core.display_text(core.NOT_STOPPED_TEXT) not in r.shows, repr(r.shows[-1]))
+estopped = core.display_text('Stopped\nEStop is on')
 r, res = unconfirmed(answers=(False,), stop_presses=[(45.0, 1.0)])
-check('a cancel confirmed at the second try is a normal stop', res.code == core.EXIT_STOPPED
-      and r.shows[-1] == 'Stopped' and r.calls.count('cancel_nav') == 2 and 'emergency_stop' not in r.calls,
-      f'{res.code} {r.shows[-1]!r}')
+calls = [c for c in r.calls if c in ('cancel_nav', 'emergency_stop')]
+check('Stop: the emergency stop comes after the first unconfirmed cancel; confirmed at the second try the goal is '
+      'gone, and the screen says that the stop is on', res.code == core.EXIT_STOPPED and r.shows[-1] == estopped
+      and calls == ['cancel_nav', 'emergency_stop', 'cancel_nav'] and core.STOPPING_TEXT in r.shows,
+      f'{res.code} {r.shows[-1]!r} {calls}')
+r, res = unconfirmed(answers=(False,), safety_fn=lambda r: 'BUMP' if r.t - r.start > 45 else None)
+check('an alarm with a late confirmation: "NEED HELP" says that the emergency stop is on',
+      r.shows[-1] == core.display_text('NEED HELP\nBUMP\nEStop is on'), repr(r.shows[-1]))
+for what_, kw in (('a stale sensor', {'stale_fn': stale_between('scan', 45.0, 60.0)}),
+                  ('a failed leg', {'nav_results': ['failed', 'succeeded', 'succeeded', 'succeeded']})):
+    r, res = unconfirmed(answers=(False,), **kw)
+    check(f'{what_}, one slow cancel in a trip that goes on: no emergency stop, no "Stopping", delivered',
+          res.code == 0 and 'emergency_stop' not in r.calls and core.STOPPING_TEXT not in r.shows,
+          f'{res.code} {res.reason} {r.calls.count("emergency_stop")}')
+
+
+class StopScreen(FakeRobot):
+    def cancel_nav(self):
+        self.seen_at_cancel = self.shows[-1]
+        return super().cancel_nav()
+
+
+r = StopScreen(presses=GOOD_PRESSES, stop_presses=[(45.0, 1.0)])
+res = run(r)
+check('Stop: "Stopping" is on the screen before the cancel is sent, then "Stopped"',
+      r.seen_at_cancel == core.STOPPING_TEXT and r.shows[-1] == 'Stopped' and res.code == core.EXIT_STOPPED,
+      f'{r.seen_at_cancel!r} {r.shows[-1]!r}')
+r, res = unconfirmed(stale_fn=stale_between('scan', 45.0, 60.0))
+check('a NOT STOPPED warning is never replaced by "Stopping"',
+      core.STOPPING_TEXT not in r.shows[r.shows.index(core.display_text(core.NOT_STOPPED_ESTOP_TEXT)):],
+      str(r.shows[-4:]))
 
 
 def real_cancel(result_ends, unanswered=False, sent=None, all_reply=None, age=100.0):

@@ -554,7 +554,7 @@ The event log is written to `~/robot_code/logs/delivery_<date>_<time>.log` (fold
 
 The program cancels the Nav2 goal, stops the base, and shows `Stopped`. Afterwards press B again to clear the emergency stop.
 
-**If the screen shows `NOT STOPPED` (added 2026-12-31, tested offline only, NOT VERIFIED on the real robot).** The program could not get Nav2 to confirm, after two tries, that the goal is cancelled, so Nav2 may still be sending speeds. It then sets the base's emergency stop itself and exits 3, on Stop as on an alarm. It never releases that stop.
+**If the screen shows `NOT STOPPED` (added 2026-12-31, tested offline only, NOT VERIFIED on the real robot).** The program could not get Nav2 to confirm, after two tries, that the goal is cancelled, so Nav2 may still be sending speeds. It then sets the base's emergency stop itself and exits 3, on Stop as on an alarm. It never releases that stop. *(2027-01-02, tested offline only: on Stop and on an alarm the screen shows `Stopping` at once, and the emergency stop is now set after the first unconfirmed try, not the second. If the second try then confirms the cancel, the screen shows `Stopped` or `NEED HELP` with `EStop is on`: the goal is gone, so choose `EStop Release` before the next trip. During a trip that goes on, after a stale sensor or a failed leg, the emergency stop still comes only after two tries.)*
 
 | Screen | Meaning | Do this |
 |---|---|---|

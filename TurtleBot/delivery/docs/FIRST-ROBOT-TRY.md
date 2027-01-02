@@ -65,8 +65,9 @@ Tested offline only. Needs the robot, lifted or on blocks, and one person at the
 | # | Do this | Expected | OK? |
 |---|---|---|---|
 | E | Start a trip, then from a second login freeze Nav2 (`pkill -STOP -f '[d]elivery_container'`) and press button 2 | within about 10 s the screen shows `NOT STOPPED` / `EStop is on` / `do not press B`; the wheels are disabled | |
+| E2 | In E, watch the screen and the wheels from the moment of the press (added 2027-01-02) | `Stopping` at once; the wheels are disabled within about 5 s, before the `NOT STOPPED` screen | |
 | F | Then `bash ~/robot_code/delivery/robot/stop_stack.sh` (or `pkill -CONT -f '[d]elivery_container'` first if it does not end), and only after that clear the emergency stop | the robot stays still | |
-| G | On every normal stop in "Stop cases, one trip each" | `Stopped`, never `NOT STOPPED`. A `NOT STOPPED` on a normal stop means the cancel takes longer than allowed: keep the log | |
+| G | On every normal stop in "Stop cases, one trip each" | `Stopped`, never `NOT STOPPED`. A `NOT STOPPED` on a normal stop means the cancel takes longer than allowed: keep the log. The same for `Stopped` / `EStop is on` (added 2027-01-02): one cancel took more than 3 s, so the program set the emergency stop; choose `EStop Release` | |
 
 ## Emergency stop during a trip (added 2026-12-31)
 
