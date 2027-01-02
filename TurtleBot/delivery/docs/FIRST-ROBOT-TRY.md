@@ -217,6 +217,15 @@ Tested offline only. One person at the controller; clear floor.
 - Copy `~/robot_code/logs/delivery/menu.log` and the trip's `menu_*.out` for every line that failed, even if the robot looked right.
 - Write the date, the release from `deploy.py status` and the result of each line into the TB-29 block of the [roadmap](../../ROADMAP.md).
 
+## Waiting for robot time (added 2027-01-02)
+
+Not built. Each needs the robot first.
+
+| # | Do this | Then | OK? |
+|---|---|---|---|
+| W1 | With the stack running and the robot standing off the dock, run `python3 sensor_report.py --seconds 60` ([examples](../../examples/README.md)) a few times, also while the camera and other programs run; note the largest `/scan` gap | if it stays well under 2 s, lower `SCAN_STALE` and `source_timeout` together. Until then the robot can drive up to about 0.4 m on old lidar data | |
+| W2 | Plan time with a clear floor for a stop gate between the collision monitor and the base: the mission publishes "alive", and the gate passes zero speed when that stops | until it exists, a frozen or killed mission with the menu service not running leaves Nav2 driving: stop with the controller or the power button | |
+
 ## Known limits, not tested here
 
 - Losing Wi-Fi changes nothing: the trip runs on the robot. Stop it with button 2 or the controller.
