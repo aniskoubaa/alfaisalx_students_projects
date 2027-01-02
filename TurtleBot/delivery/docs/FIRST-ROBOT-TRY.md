@@ -35,6 +35,8 @@ The stack now starts only when `/dock_status` says docked. The check was tested 
 
 If A fails, go back with `deploy.py rollback` and keep the `menu_*.out`.
 
+Also do check H (under "Emergency stop during a trip") before the first trip. Since 2027-01-02 a trip is refused with `EStop is on` when `/wheel_status` reads `wheels_enabled: false` on the dock. This relies on the record of 2026-10-24, where the docked robot read enabled again after each emergency stop release. If H reads `false` with no stop set, no trip can start: go back with `deploy.py rollback`.
+
 ## Stop cases, one trip each
 
 Start each trip from the front-panel menu (`Go to food court`) unless the line says otherwise. Do them in order; stop at the first one that does not behave as written, and keep the logs.
@@ -75,6 +77,7 @@ Tested offline only. One person at the controller; the floor ahead clear.
 | H | Before any trip, robot on the dock: `ros2 topic echo --once /wheel_status` | `wheels_enabled: true`. Note the value if it is false on the dock | |
 | I | Press **B** halfway to the pickup, wait for the screen, press **B** again | `Stopped` within a second or two; after the second press the robot does **not** move | |
 | J | Press **B** during `Starting`, before the undock | `Stopped`; no undock | |
+| J2 | Press **B** while the robot is on the dock, then start a trip; press **B** again | `Cannot start` / `EStop is on`; the robot does not move, also not after the second press | |
 | K | Three full trips with nobody touching B, including the wait at the pickup and the docking | no `Stopped` by itself. If one appears, the base disables its wheels on its own: keep the log | |
 
 ## The menu's repeated cancel (added 2026-12-31)

@@ -1294,8 +1294,15 @@ check('emergency stop set while still on the dock: the robot does not undock',
       f'{res.code} {r.calls}')
 r, res = with_wheels(lambda r: None)
 check('no /wheel_status at all: a normal delivery', res.code == 0, f'{res.code} {res.reason}')
-r, res = with_wheels(lambda r: not r.is_docked())
-check('wheels reported off only on the dock: a normal delivery', res.code == 0, f'{res.code} {res.reason}')
+r, res = with_wheels(wheels(0.0, before=False))
+check('emergency stop on before the trip starts: refused on the dock, no undock goal',
+      res.code == core.EXIT_REFUSED and 'EStop is on' in res.reason and 'undock_start' not in r.calls
+      and 'set_initial_pose' not in r.calls and r.shows[-1] == core.display_text('Cannot start\nEStop is on'),
+      f'{res.code} {res.reason} {r.shows[-1]!r}')
+r, res = with_wheels(lambda r: False if r.t - r.start >= 5.0 else None)
+check('the first /wheel_status arrives late and says off: refused before the undock goal',
+      res.code == core.EXIT_REFUSED and 'EStop is on' in res.reason and 'undock_start' not in r.calls
+      and 'set_initial_pose' in r.calls, f'{res.code} {res.reason} {r.calls}')
 _wheel_robot = object.__new__(dm.RosRobot)
 _wheel_robot.wheels = None
 check('RosRobot: wheels unknown until /wheel_status arrives', _wheel_robot.wheels_enabled() is None)

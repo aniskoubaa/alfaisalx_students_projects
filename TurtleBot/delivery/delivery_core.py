@@ -651,6 +651,8 @@ def preflight_problems(robot, route, allow_undocked=False):
     elif not docked and not allow_undocked:
         problems.append('the robot is not on the dock (put it on the dock, or use --allow-undocked if it is already '
                         'localized on the route map)')
+    if docked and robot.wheels_enabled() is False:   # on the dock the wheels read enabled unless the stop is on
+        problems.append('EStop is on')
     battery = robot.battery()
     if battery is None:
         problems.append('no /battery_state')
@@ -723,7 +725,8 @@ class DeliveryMission:
 
     def _check_wheels(self):
         """The emergency stop is a stop request: cancel now, so that clearing it cannot make the robot drive on.
-        On the dock, before the undock, only a change from enabled to disabled counts."""
+        On the dock, before the undock, only a change from enabled to disabled counts here; wheels that are off from the
+        start are refused by preflight_problems and again before the undock goal."""
         wheels = self.robot.wheels_enabled()
         if wheels:
             self._wheels_seen_on = True
@@ -786,6 +789,8 @@ class DeliveryMission:
             return
         self._stand_clear()
         self._tick(False)
+        if self.robot.wheels_enabled() is False:   # off since before the trip: the base might run the goal on release
+            raise _Refuse('EStop is on')
         self._emit('undock_start')
         self.robot.undock_start()
         end = self.robot.now() + UNDOCK_TIMEOUT
