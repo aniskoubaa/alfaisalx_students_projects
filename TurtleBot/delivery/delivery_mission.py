@@ -120,6 +120,7 @@ SERVER_WAIT = 5.0             # s, wait for the dock / undock action server
 SERVICE_WAIT = 3.0            # s, wait for a costmap-clearing call
 DEFAULT_LOG_DIR = '~/robot_code/logs'
 LOCK_FILE = os.path.expanduser('~/.delivery_mission.lock')   # held by the one mission that may drive
+FOOD_FILE = os.path.expanduser('~/.delivery_food_on_board')   # exists while an order is on the robot
 STOP_FILE = os.path.expanduser('~/STOP')   # replaced by motion_shapes.STOP_FILE when that can be imported
 
 # chimes: (frequency Hz, length s); kept short, the Create 3 plays them in order
@@ -369,6 +370,16 @@ class RosRobot(core.Robot):
             return len(core.poses_ahead(self.goal_poses, p.x, p.y))
         except AttributeError:
             return None
+
+    def set_food_on_board(self, on):
+        if on:
+            with open(FOOD_FILE, 'w', encoding='utf-8'):
+                pass
+        elif os.path.exists(FOOD_FILE):
+            os.remove(FOOD_FILE)
+
+    def food_on_board(self):
+        return os.path.exists(FOOD_FILE)
 
     def set_stop_button(self, armed):
         self.stop_armed = bool(armed)

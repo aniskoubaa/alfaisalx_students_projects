@@ -104,6 +104,15 @@ Tested offline only. Robot off the dock, two metres of clear floor, one person a
 | P | `python3 motion_probe.py wall:left:30`, then close the terminal | the robot stops | |
 | P2 | The same without a terminal: from the laptop `ssh ubuntu@ADDRESS "source /etc/turtlebot4/setup.bash; python3 ~/robot_code/delivery/robot/motion_probe.py wall:left:30"`, then Ctrl+C on the laptop while it moves | the robot stops within a few seconds (added 2027-01-02; if it goes on, note after how long it stops and stop it with B) | |
 
+## Food on board after a stop (added 2027-01-02)
+
+Tested offline only.
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| Z7 | Press "food placed" at the food court, press button 2 on the way back, then `Back to the lab` and press button 1 at the lab | `Your food is here` and a sound before docking; `Thank you!` / `Docked` | |
+| Z8 | After that, `Back to the lab` on a later stopped trip that had no food | no food prompt | |
+
 ## Warning before every start (added 2026-12-31)
 
 Tested offline only.

@@ -70,6 +70,7 @@ class FakeRobot(core.Robot):
         self.wheels_fn = None             # fn(robot) -> True / False / None, like /wheel_status
         self.warned_at, self.starts = -1e9, []   # last "stand clear" screen; (what, seconds after it) per start
         self.cancel_answers, self.estop_ok = [], True   # cancel_nav answers in order (then True); e_stop reply
+        self.food_marker = False          # what survives a run: set_food_on_board
         self.nav_count = 0
         self.initial_pose = None
 
@@ -130,6 +131,12 @@ class FakeRobot(core.Robot):
         if self.latched:
             return core.STOP_BUTTON_REASON
         return self.stop_fn(self) if self.stop_fn else None
+
+    def set_food_on_board(self, on):
+        self.food_marker = on
+
+    def food_on_board(self):
+        return self.food_marker
 
     def set_stop_button(self, armed):
         self.armed = armed
@@ -1495,6 +1502,49 @@ for what_, kw in (('Stop', {'stop_presses': [(45.0, 1.0)]}), ('a stale sensor', 
     first = r.calls.index('cancel_nav')
     between = r.calls[first + 1:r.calls.index('cancel_nav', first + 1)]
     check(f'{what_}: zero speed is sent between the two cancel tries', 'stop_motion' in between, str(between))
+
+# ---------------------------------------------------------------- food on board survives a stopped trip
+r = FakeRobot(presses=GOOD_PRESSES, stop_fn=lambda r: 'x' if r.nav_count == 2 else None)
+res = run(r)
+check('stopped on the way home with food on board: that is remembered', res.code == 130 and r.food_marker is True,
+      f'{res.code} {r.food_marker}')
+
+
+def home_run(marker, **kw):
+    r = FakeRobot(docked=False, pos=(10.0, 0.5), **kw)
+    r.food_marker = marker
+    return r, core.DeliveryMission(r, route(), trip='home').run()
+
+
+r, res = home_run(True, presses=[(1, 3.0, 0.5, 1)])
+check('"Back to the lab" with food on board: the normal hand-off, then docked',
+      res.code == core.EXIT_DELIVERED and res.outcome == 'returned_delivered' and 'arrive' in r.chimes
+      and core.display_text(core.HANDOFF_TEXT) in r.shows and r.shows[-1] == 'Thank you!\nDocked'
+      and r.food_marker is False, f'{res.code} {res.outcome} {r.shows[-1]!r}')
+r, res = home_run(True)
+check('...nobody takes it: docked anyway, the food message stays and it is still remembered',
+      r.shows[-1] == core.display_text(core.HANDOFF_TEXT) and r.food_marker is True and 'handoff_timeout' in str(res.events),
+      f'{res.code} {r.shows[-1]!r}')
+r, res = home_run(False)
+check('"Back to the lab" without food: no prompt, as before',
+      res.outcome == 'returned' and res.code == core.EXIT_NO_FOOD and core.display_text(core.HANDOFF_TEXT) not in r.shows
+      and r.shows[-1] == 'Back at the lab', f'{res.outcome} {r.shows[-1]!r}')
+for what_, kw, want in (('received', {'presses': GOOD_PRESSES}, False), ('no food at the pickup', {}, False),
+                        ('hand-off timeout', {'presses': [(1, 3.0, 0.5, 3)]}, True)):
+    r = FakeRobot(**kw)
+    r.food_marker = True      # left by an earlier trip
+    run(r)
+    check(f'a full trip, {what_}: food on board afterwards is {want}', r.food_marker is want, str(r.food_marker))
+real_food_, dm.FOOD_FILE = dm.FOOD_FILE, os.path.join(tempfile.mkdtemp(prefix='tb4_food_'), 'food')
+try:
+    robot_ = object.__new__(dm.RosRobot)
+    seen_ = [robot_.food_on_board()]
+    for on_ in (True, True, False, False):
+        robot_.set_food_on_board(on_)
+        seen_.append(robot_.food_on_board())
+    check('RosRobot: food on board is kept in a file', seen_ == [False, True, True, False, False], str(seen_))
+finally:
+    dm.FOOD_FILE = real_food_
 
 # ---------------------------------------------------------------- only one mission at a time
 class FakeFcntl:

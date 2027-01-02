@@ -132,12 +132,17 @@ check('walk accepts delivered and no_food, solo accepts only delivered', cg.eval
 check('stages need more clean runs the closer they are to the demo',
       walk.need < solo.need < demo.need)
 
+# ---------------------------------------------------------------- "Back to the lab" trips are no runs of the stage
+alone = cg.evaluate(runs_of(line(0, 'returned_delivered')), next(iter(cg.STAGES)))
+check('a "Back to the lab" trip that handed over an order does not count toward a stage', alone.streak == 0,
+      str(alone.streak))
+
 # ---------------------------------------------------------------- measured battery use
 full = runs_of(line(start=0.90, end=0.84), line(4, 'no_food', start=0.80, end=0.72))
 values = cg.battery_per_100m(full, 200.0)
 check('battery per 100 m = charge used / route length x 100', [round(v, 4) for v in values] == [0.03, 0.04], str(values))
 skipped = runs_of(line(3, 'alarm'), line(4, 'returned'), line(130, 'stopped'), line(start=None, end=0.5),
-                  line(end=None), line(start=0.5, end=0.6))
+                  line(end=None), line(start=0.5, end=0.6), line(0, 'returned_delivered'))
 check('partial trips, missing readings and a charge that went up are not measured',
       cg.battery_per_100m(skipped, 100.0) == [], str(cg.battery_per_100m(skipped, 100.0)))
 with tempfile.TemporaryDirectory() as tmp:

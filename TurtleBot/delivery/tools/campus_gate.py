@@ -134,7 +134,7 @@ def evaluate(runs, stage_name, max_duration=None):
     stage = STAGES[stage_name]
     # not counted and not breaking the row: a run stopped on purpose, a "Back to the lab" trip (it does not drive the
     # whole route) and a run of another route than the newest one
-    whole = [r for r in runs if r.exit != STOPPED and r.outcome != 'returned']
+    whole = [r for r in runs if r.exit != STOPPED and not r.outcome.startswith('returned')]
     route = next((r.route for r in reversed(whole) if r.route), '')
     counted = [r for r in whole if not route or r.route in ('', route)]
     streak = 0

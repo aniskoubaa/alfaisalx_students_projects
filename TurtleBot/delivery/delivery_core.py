@@ -502,6 +502,13 @@ class Robot(abc.ABC):
     def after_undock(self):  # noqa: B027 (optional hook: the default does nothing)
         """Called once after a good undock. The ROS adapter stops the OAK-D camera here. Optional."""
 
+    def set_food_on_board(self, on):  # noqa: B027 (optional hook: without it nothing is remembered)
+        """Remember, across runs, whether an order is on the robot."""
+
+    def food_on_board(self):
+        """What set_food_on_board() stored last, in this run or an earlier one."""
+        return False
+
     def set_stop_button(self, armed):  # noqa: B027 (optional hook: the default does nothing)
         """armed=True: from now on a press of front-panel button 2 makes stop_requested() return 'button 2' (the mission
         arms it while it drives, undocks, docks or prepares). armed=False: button 2 means nothing (the mission disarms
@@ -753,6 +760,33 @@ class DeliveryMission:
         self._pause(self.route.settings.hands_clear_s, battery_check=battery_check)
         if before:
             self._show(before)
+
+    def _remember_food(self, on):
+        try:
+            self.robot.set_food_on_board(on)
+        except Exception as e:   # noqa: BLE001 - never end a trip over this
+            self._emit('error', f'set_food_on_board: {e}')
+
+    def _food_on_board(self):
+        try:
+            return bool(self.robot.food_on_board())
+        except Exception as e:   # noqa: BLE001
+            self._emit('error', f'food_on_board: {e}')
+            return False
+
+    def _hand_off(self):
+        """At the lab with an order: True once "received" is pressed, False after handoff_timeout_s."""
+        s = self.route.settings
+        self._chime('arrive')
+        got = self._wait_button((SELECT_BUTTON, s.button_received), s.handoff_timeout_s, HANDOFF_TEXT)
+        if got:
+            self._remember_food(False)
+            self._chime('thanks')
+            self._show(f'Thank you!\nDocking\n{STOP_HINT}')
+        else:
+            self._emit('handoff_timeout', 'docking anyway, food message stays')
+            self._show(HANDOFF_TEXT)
+        return got
 
     # ---- steps
     def _preflight(self):
@@ -1037,7 +1071,6 @@ class DeliveryMission:
         r = self.route
         s = r.settings
         placed = (SELECT_BUTTON, s.button_placed)
-        received = (SELECT_BUTTON, s.button_received)
         self._preflight()
         self._prepare()
         self._show(f'Going to food court\n{STOP_HINT}')
@@ -1048,6 +1081,7 @@ class DeliveryMission:
         # pickup
         self._chime('arrive')
         food = self._wait_button(placed, s.pickup_timeout_s, PICKUP_TEXT)
+        self._remember_food(food)   # after a stop or an alarm, "Back to the lab" then still hands the order over
         if food:
             self._chime('thanks')
             self._show('Thank you!')
@@ -1059,14 +1093,7 @@ class DeliveryMission:
 
         # handoff
         if food:
-            self._chime('arrive')
-            got = self._wait_button(received, s.handoff_timeout_s, HANDOFF_TEXT)
-            if got:
-                self._chime('thanks')
-                self._show(f'Thank you!\nDocking\n{STOP_HINT}')
-            else:
-                self._emit('handoff_timeout', 'docking anyway, food message stays')
-                self._show(HANDOFF_TEXT)
+            got = self._hand_off()
         else:
             got = False
             self._show(f'No food today\nDocking\n{STOP_HINT}')
@@ -1094,7 +1121,8 @@ class DeliveryMission:
 
     def _mission_home(self):
         """Back to the lab: the robot is away from the dock and already localized on the route map. Drive the
-        inbound poses from the one nearest the robot, dock with the normal retry, no handoff prompt."""
+        inbound poses from the one nearest the robot, dock with the normal retry. A handoff prompt only if an order was
+        left on board."""
         r = self.route
         self._preflight()
         if self.robot.is_docked():
@@ -1108,10 +1136,18 @@ class DeliveryMission:
         self._show(f'Going to the lab\n{STOP_HINT}')
         self._chime('start')
         self._leg('inbound', poses)
-        self._show(f'Docking\n{STOP_HINT}')
+        food = self._food_on_board()
+        got = False
+        if food:
+            got = self._hand_off()
+        else:
+            self._show(f'Docking\n{STOP_HINT}')
         self._dock()
-        self._show('Back at the lab')
-        return EXIT_NO_FOOD, 'returned', 'back to the lab trip'
+        if not food:
+            self._show('Back at the lab')
+            return EXIT_NO_FOOD, 'returned', 'back to the lab trip'
+        self._show('Thank you!\nDocked' if got else HANDOFF_TEXT)
+        return EXIT_DELIVERED, 'returned_delivered', 'back to the lab trip'
 
     def _stop_motion(self):
         """False when a dock or undock goal is not confirmed ended."""
