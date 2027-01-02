@@ -711,6 +711,7 @@ class RosRobot(core.Robot):
             msg.twist.angular.z = 0.0
             self.vel_pub.publish(msg)
             time.sleep(1.0 / STOP_RATE)
+            self.button_poller.poll()
         return ended
 
     def close(self):
@@ -725,10 +726,14 @@ class _ActionRun:
     def __init__(self, robot, client, goal):
         self.robot = robot
         self.handle = self.result_future = self.send_future = None
-        self.cancel_tried = False
-        self.failed = not client.wait_for_server(timeout_sec=SERVER_WAIT)
-        if not self.failed:
-            self.send_future = client.send_goal_async(goal)
+        self.cancel_tried = self.failed = False
+        end = time.monotonic() + SERVER_WAIT
+        while not client.wait_for_server(timeout_sec=0.2):   # short waits: a Stop press must not fall out of the queue
+            robot.button_poller.poll()
+            if time.monotonic() >= end or robot.stop_requested():
+                self.failed = True   # no server, or stopped before anything was sent
+                return
+        self.send_future = client.send_goal_async(goal)
 
     def poll(self):
         if self.failed:

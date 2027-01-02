@@ -1208,6 +1208,35 @@ def _cancel(robot, slow):
 check('a slow costmap clear keeps reading the buttons (a Stop press is not lost)', _polls(_clear) >= 4)
 check('a slow navigation cancel keeps reading the buttons', _polls(_cancel) >= 4)
 
+
+def server_wait(ready_after, stop_after=None):
+    """An _ActionRun whose server answers wait_for_server after `ready_after` calls. (run, polls, goals sent)."""
+    calls, polls, sent = [], [], []
+    robot = object.__new__(dm.RosRobot)
+    robot.button_poller = types.SimpleNamespace(poll=lambda: polls.append(1))
+    robot.stop_requested = lambda: 'x' if stop_after is not None and len(polls) >= stop_after else None
+    client = types.SimpleNamespace(wait_for_server=lambda timeout_sec: calls.append(1) or len(calls) > ready_after,
+                                   send_goal_async=lambda g: sent.append(1))
+    return dm._ActionRun(robot, client, None), len(polls), len(sent)
+
+
+run_, polls_, sent_n = server_wait(3)
+check('a slow dock / undock server: the buttons are read while waiting, then the goal is sent',
+      polls_ == 3 and sent_n == 1 and not run_.failed, f'{polls_} {sent_n}')
+run_, polls_, sent_n = server_wait(10 ** 6, stop_after=2)
+check('Stop while waiting for the dock / undock server: no goal is sent', polls_ == 2 and sent_n == 0 and run_.failed,
+      f'{polls_} {sent_n}')
+burst_, polls_ = object.__new__(dm.RosRobot), []
+burst_.undock_run = burst_.dock_run = None
+burst_.button_poller = types.SimpleNamespace(poll=lambda: polls_.append(1))
+burst_.vel_pub = types.SimpleNamespace(publish=lambda m: None)
+burst_.TwistStamped = lambda: types.SimpleNamespace(header=types.SimpleNamespace(), twist=types.SimpleNamespace(
+    linear=types.SimpleNamespace(), angular=types.SimpleNamespace()))
+burst_.node = types.SimpleNamespace(get_clock=lambda: types.SimpleNamespace(
+    now=lambda: types.SimpleNamespace(to_msg=lambda: 0)))
+burst_.stop_motion()
+check('the zero speed burst keeps reading the buttons', len(polls_) >= 5, str(len(polls_)))
+
 U5 = [core.Pose(10.0, 0.0, 180.0), core.Pose(5.0, 0.0, 180.0), core.Pose(0.0, 0.0, 90.0), core.Pose(0.0, 0.8, 0.0),
       core.Pose(6.0, 0.8, 0.0), core.Pose(8.0, 0.8, 0.0)]
 check('home_poses: a U-shaped way home is not cut short by a pose of the other arm', core.home_poses(U5, 8.0, 0.1) == U5)
