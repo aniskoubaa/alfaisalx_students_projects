@@ -203,8 +203,11 @@ else:
         # flock: the lock is free unless FAKE_LOCKED is set
         'flock': '#!/bin/bash\n[ -z "$FAKE_LOCKED" ]\n',
         'pkill': '#!/bin/bash\necho "$@" >> "$HOME/fake_pkill.log"\nexit 0\n',
-        'setsid': '#!/bin/bash\necho "$@" >> "$HOME/fake_setsid.log"\nexit 0\n',
+        # file descriptor 9 is start_stack.sh's lock: what lives on after the script must not have it open
+        'setsid': '#!/bin/bash\nif (: >&9) 2>/dev/null; then echo setsid >> "$HOME/fake_lock_held.log"; fi\n'
+                  'echo "$@" >> "$HOME/fake_setsid.log"\nexit 0\n',
         'ros2': r'''#!/bin/bash
+if (: >&9) 2>/dev/null; then echo "ros2 $1 $2" >> "$HOME/fake_lock_held.log"; fi
 echo "$@" >> "$HOME/fake_ros2.log"
 case "$*" in
   *"--field header.stamp"*) echo "sec: $(date +%s)"; echo "nanosec: 0"; echo "---" ;;
@@ -360,6 +363,13 @@ exit 0
           r.returncode == 0 and 0 <= calls.find('/dock_status') < calls.find('/start_motor')
           and 'delivery_stack.launch.py' in launched(home) and 'oakd' in log_of(home, 'fake_pkill.log'),
           '%s %s | %s' % (r.returncode, r.stderr[-300:], calls))
+    r, home = run_sh(S('start_stack.sh'), nav, {'FAKE_DOCKED': 'true'})
+    end = time.monotonic() + 20
+    while not log_of(home, 'fake_setsid.log') and time.monotonic() < end:   # it runs in the background
+        time.sleep(0.1)
+    check('start_stack: no program it starts holds its lock (a later start could never take it)',
+          r.returncode == 0 and log_of(home, 'fake_setsid.log') and not log_of(home, 'fake_lock_held.log'),
+          '%s %s' % (r.returncode, log_of(home, 'fake_lock_held.log')))
     r, home = run_sh(S('start_stack.sh'), nav + ['--dry-run'], {'FAKE_DOCKED': 'false'})
     check('start_stack nav --dry-run only prints the dock check',
           r.returncode == 0 and 'echo --once /dock_status' in r.stdout and not log_of(home, 'fake_ros2.log')

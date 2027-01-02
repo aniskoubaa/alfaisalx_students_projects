@@ -184,7 +184,7 @@ pause() {
 if [ "$DRY" = 1 ]; then
   echo "[dry-run] timeout 40 ros2 service call /start_motor std_srvs/srv/Empty"
 else
-  timeout 40 ros2 service call /start_motor std_srvs/srv/Empty > "$LOGDIR/start_motor.log" 2>&1 || echo "WARNING: could not start the lidar motor (see $LOGDIR/start_motor.log)"
+  timeout 40 ros2 service call /start_motor std_srvs/srv/Empty > "$LOGDIR/start_motor.log" 2>&1 9>&- || echo "WARNING: could not start the lidar motor (see $LOGDIR/start_motor.log)"
 fi
 
 if [ "$MODE" = map ]; then
