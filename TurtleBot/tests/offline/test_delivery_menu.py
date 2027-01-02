@@ -53,6 +53,7 @@ class FakeIO(mc.MenuIO):
         self.action_after = 4.0
         self.action_started_at = None
         self.action_ok = True
+        self.stack_stop_at, self.stop_takes = None, 2.0   # how long stop_stack.sh needs
         self.state_file = None                         # what mission_state() reads
         self.action_cancelled_at = None
         self.cancel_takes = 0.5                        # s until a cancelled action goal has ended (None = never)
@@ -109,6 +110,8 @@ class FakeIO(mc.MenuIO):
 
     # processes
     def stack_running(self):
+        if self.stack_stop_at is not None and self.t - self.stack_stop_at >= self.stop_takes:
+            self.stack_up, self.stack_stop_at = False, None
         return self.stack_up
 
     def start_stack(self, route_dir, out_path):
@@ -129,6 +132,7 @@ class FakeIO(mc.MenuIO):
 
     def stop_stack_background(self):
         self.calls.append(('stop_stack',))
+        self.stack_stop_at = self.t
 
     def start_mission(self, args, out_path):
         self.calls.append(('start_mission', tuple(args), out_path))
@@ -696,10 +700,11 @@ check('a known exit code is kept even after a SIGINT', menu.result_code == 0 and
 io, menu, out = loading()
 tap(io, menu, 2)
 io.mission_code = 130
-run(io, menu, 1.0)
+run(io, menu, 3.0)            # the stack is stopped (the fake takes 2 s)
 tap(io, menu, 1)
 tap(io, menu, 1)
 tap(io, menu, 1)
+run(io, menu, 5.0)            # the stack was stopped after the last trip, so it starts first
 check('the next trip after a stop while loading starts clean', menu.state == 'loading'
       and last(io) == 'Starting\nplease wait\n2 = Stop', last(io))
 
@@ -1459,6 +1464,46 @@ for code_, docked_, cancels_, text_ in ((-9, False, 1, ['NEED HELP', 'Trip broke
           len(io.called('nav_cancel')) == cancels_ and lines(last(io))[:len(text_)] == text_,
           f'{io.called("nav_cancel")} {last(io)!r}')
 
+
+# ---------------------------------------------------------------- the old stack is still shutting down
+def after_trip(stop_takes):
+    io, menu = make(stack=True)
+    io.stop_takes = stop_takes
+    go_to_mission(io, menu)
+    io.mission_code = 0
+    run(io, menu, 1.0)
+    tap(io, menu, 1)          # leave the result screen
+    run(io, menu, 1.0)
+    n = len(io.called('start_mission'))
+    tap(io, menu, 1)          # Select
+    return io, menu, n
+
+
+io, menu, n_ = after_trip(60.0)
+check('a trip right after docking: "Please wait" while the old stack is still there, nothing is started',
+      lines(last(io)) == mc.STOPPING_STACK_LINES and len(io.called('start_mission')) == n_
+      and not io.called('start_stack'), f'{menu.state} {last(io)!r}')
+run(io, menu, 65.0)
+tap(io, menu, 1)
+tap(io, menu, 1)
+run(io, menu, 1.0)
+check('...and once it is gone the trip starts the stack anew', len(io.called('start_stack')) == 1, str(io.calls[-4:]))
+io, menu, n_ = after_trip(10 ** 6)
+run(io, menu, mc.STACK_STOP_S)
+tap(io, menu, 1)
+tap(io, menu, 1)
+run(io, menu, 1.0)
+check('a stack that never stops does not block the menu for good', len(io.called('start_mission')) == n_ + 1,
+      f'{menu.state} {last(io)!r}')
+
+ros = object.__new__(dmenu.RosMenuIO)
+ros.dry_run = False
+real_pgrep_lines_ = dmenu.pgrep_lines
+for left_, want_ in ((None, True), ('delivery_stack.launch.py', False), ('delivery_container', False),
+                     ('nav2.launch.py', False), ('localization.launch.py', False)):
+    dmenu.pgrep_lines = lambda p, left_=left_: ['1 x'] if p == left_ else []
+    check(f'RosMenuIO.stack_stopped with {left_} left: {want_}', ros.stack_stopped() is want_)
+dmenu.pgrep_lines = real_pgrep_lines_
 
 # ---------------------------------------------------------------- started elsewhere, or before a restart (2026-12-25)
 io, menu = make(stack=True)

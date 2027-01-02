@@ -138,6 +138,14 @@ Tested offline only.
 |---|---|---|---|
 | Z12 | Start the mission from the laptop with `ssh ubuntu@ADDRESS "..."` (no terminal), then Ctrl+C on the laptop while it drives | the robot stops at the latest at the next logged event; note how long it takes, and use button B if it drives on | |
 
+## A trip right after docking (added 2027-01-02)
+
+Tested offline only.
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| Z13 | As soon as a trip has docked, choose the same trip again and confirm; note how long `Please wait` lasts | `Closing the last trip` / `Please wait`, then a normal start a little later; never a refusal two minutes after Yes | |
+
 ## Warning before every start (added 2026-12-31)
 
 Tested offline only.

@@ -75,6 +75,8 @@ CUSTOM_RESULT_S = 30.0       # s, the result of an own program stays this long, 
 ARMED_CHECK_S = 0.5          # s, how often the output file is read for ARMED_MARK while the mission loads
 ARMED_MARK = '[stop_button] armed'   # the mission's log line: from here on it handles the buttons itself
 STACK_START_TIMEOUT = 150.0  # s, start_stack.sh must be done within this time
+STACK_STOP_S = 90.0          # s, stop_stack.sh waits up to 20 s for each of its four groups. Never held longer
+STOPPING_STACK_LINES = ['Closing the', 'last trip', 'Please wait']
 ACTION_TIMEOUT = {'dock': 120.0, 'undock': 60.0, 'wall_left': 20.0, 'wall_right': 20.0}   # s, then cancel
 WALL_FOLLOW_SECONDS = 10     # s, max_runtime of the wall follow goal (same as the stock menu)
 ACTION_CANCEL_WAIT = 15.0    # s, for a cancelled dock / undock / wall follow goal to end (base stalls, TB-25)
@@ -253,6 +255,10 @@ class MenuIO(abc.ABC):
         """True only when the navigation stack is seen to be gone: a check that failed is not "gone"."""
         return not self.stack_running()
 
+    def stack_stopped(self):
+        """True once nothing that would keep start_stack.sh from starting is left after stop_stack.sh."""
+        return self.stack_gone()
+
     def mission_elsewhere(self):
         """True while a mission that can drive runs and was not started here (not a dry run)."""
         return self.mission_poll() is None
@@ -393,6 +399,7 @@ class Menu:
         self.result_lines = []
         self.redraw_until = 0.0
         self.cancel_at = None        # time of the last unconfirmed nav_cancel, None = nothing to confirm
+        self.stack_stop_at = None    # when the menu last started stop_stack.sh, None = it is gone
         self.cancel_text = ''        # what to show once the cancelled action has ended
         self.sweep_until = None      # until then cancel_actions() is still to be sent
 
@@ -701,6 +708,10 @@ class Menu:
             return ['A program', 'is running']
         if self.cancel_at is not None:
             return list(CANCELLING_LINES)
+        if self.stack_stop_at is not None:   # a trip started now would find the old stack and be lost with it
+            if io.now() - self.stack_stop_at < STACK_STOP_S and not io.stack_stopped():
+                return list(STOPPING_STACK_LINES)
+            self.stack_stop_at = None
         if kind == 'home':
             if not io.stack_running():   # never start the stack away from the dock: AMCL would assume the dock
                 return ['Not on the map', 'Use the controller', 'then Dock']
@@ -742,10 +753,14 @@ class Menu:
         self.stop_sent = sent
         self._log(f'stop while the mission loads, SIGINT sent: {sent}')
 
+    def _stop_stack(self):
+        self.stack_stop_at = self.io.now()
+        self.io.stop_stack_background()
+
     def _cancel_start(self):
         self._log('trip cancelled while the stack starts: stopping the stack')
         self.io.stack_cancel()
-        self.io.stop_stack_background()
+        self._stop_stack()
         self._note(['Cancelled'])
 
     # ---- own entries
@@ -991,7 +1006,7 @@ class Menu:
         elsewhere, self.elsewhere = self.elsewhere, False
         if io.docked() is True and not elsewhere:   # a hand-started mission's stack is its owner's to stop
             self._log('docked: stopping the navigation stack')
-            io.stop_stack_background()
+            self._stop_stack()
         else:
             self._log('the navigation stack keeps running (not docked, or the mission was not started here)')
         if code == EXIT_REFUSED and self.out_path:
