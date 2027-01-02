@@ -16,7 +16,7 @@ What it provides (all on the default, un-namespaced topic names):
   publishes   /odom 20 Hz + /tf odom->base_link 50 Hz (optional drift), /tf_static base_link->rplidar_link
               (+90 deg yaw) and base_link->base_footprint, /scan 5 Hz (360 beams, 0.15..12 m, ray cast on the map,
               NOT published while docked, like the real lidar), /dock_status 1 Hz, /battery_state 1 Hz,
-              /hmi/buttons on change, /hazard_detection (empty vectors at 1 Hz; BUMP when the ground truth collides)
+              /hmi/buttons on change and at 1 Hz, /hazard_detection (empty vectors at 1 Hz; BUMP when the ground truth collides)
   actions     /undock (about 6 s, backs 0.3 m), /dock (succeeds only within 1.0 m of the dock pose),
               /wall_follow (irobot_create_msgs/WallFollow: follows the nearest wall on the chosen side at about 0.2 m/s,
               about 0.3 m from the robot centre (0.13 m from its edge), turns in at openings, ends after max_runtime;
@@ -752,6 +752,8 @@ def run(args):
             self.scan_pub.publish(m)
 
         def pub_slow(self):
+            if self.release_at is None:   # the real publisher never goes quiet; the mission checks for that
+                self.send_buttons(None)
             with self.lock:
                 docked = self.docked
                 dist = math.hypot(self.x - dock[0], self.y - dock[1])

@@ -1256,7 +1256,8 @@ except OSError:
 check('a failure while the goal is being sent still cancels navigation',
       'cancel_nav' in r.calls[[i for i, c in enumerate(r.calls) if str(c).startswith('go_through')][0]:], str(r.calls[-6:]))
 
-_scan_robot = types.SimpleNamespace(odom_time=time.monotonic(), scan_time=None, node=types.SimpleNamespace(is_docked=False),
+_scan_robot = types.SimpleNamespace(odom_time=time.monotonic(), scan_time=None, battery_time=None,
+                                    dock_time=None, buttons_time=None, node=types.SimpleNamespace(is_docked=False),
                                     undocked_since=None)
 check('RosRobot: the lidar has a moment to start after an undock', dm.RosRobot.stale_sensor(_scan_robot) is None)
 _scan_robot.undocked_since -= dm.SCAN_FIRST + 1
@@ -1622,11 +1623,12 @@ class _FullFile:
     write = close = disk_full
 
 
-def full_disk_run():
+def full_disk_run(have_buttons=True):
     """run_mission from end to end with a fake robot and an event log on a full disk."""
     robot = FakeRobot(presses=GOOD_PRESSES)
     robot.node = types.SimpleNamespace(is_docked=True)
     robot.odom_time, robot.battery_level, robot.longest_odom_gap, robot.motion_started = 1.0, 0.9, 0.0, False
+    robot.have_buttons = have_buttons
     robot.close = lambda: None
     real = dm.RosRobot, dm.open_log, core.bt_file_problem, core.stack_route_problem, dm.STOP_FILE
     handlers = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM)}
@@ -1662,6 +1664,50 @@ def print_fails(number):
 check('a line that cannot be printed never raises: a lost pipe or terminal is a stop request, a full disk is not',
       [print_fails(n) for n in (errno.EPIPE, errno.EIO, errno.ENOSPC)] ==
       ['the output is gone', 'the output is gone', None])
+
+# ---------------------------------------------------------------- silent battery, dock status or buttons
+for kind_, label_ in (('battery', 'Battery data'), ('dock', 'Dock status'), ('buttons', 'Buttons')):
+    r = FakeRobot(presses=GOOD_PRESSES, stale_fn=stale_between(kind_, 45.0, 60.0))
+    res = run(r)
+    check(f'a silent {kind_} topic during a leg: hold, then the trip goes on',
+          res.code == 0 and any(e[1] == 'hold' and e[2].startswith(kind_) for e in res.events), f'{res.code} {res.reason}')
+    r = FakeRobot(presses=GOOD_PRESSES, stale_fn=stale_between(kind_, 45.0, 10 ** 6))
+    res = run(r)
+    check(f'...silent for good: alarm "{label_} lost"', res.code == core.EXIT_ALARM and res.reason == f'{label_} lost'
+          and fits(r.shows), f'{res.code} {res.reason}')
+    if kind_ == 'buttons':
+        paused_ = [s for s in r.shows if s.startswith('Paused')]
+        check('with silent buttons the pause screen offers no Stop', paused_ and core.STOP_HINT not in paused_[0],
+              str(paused_))
+
+robot_ = object.__new__(dm.RosRobot)
+robot_.node = types.SimpleNamespace(is_docked=True)
+robot_.undocked_since = None
+robot_.button_poller = types.SimpleNamespace(poll=lambda: None)
+now_ = time.monotonic()
+for name_, limit_, want_ in (('battery_time', dm.STATUS_STALE, 'battery'), ('dock_time', dm.STATUS_STALE, 'dock'),
+                             ('buttons_time', dm.BUTTONS_STALE, 'buttons')):
+    robot_.odom_time = time.monotonic()
+    for age_, expect_ in ((None, None), (limit_ - 5.0, None), (limit_ + 5.0, want_)):
+        setattr(robot_, name_, None if age_ is None else time.monotonic() - age_)
+        check(f'RosRobot.stale_sensor: {name_} {"never heard" if age_ is None else f"{age_:g} s old"}',
+              robot_.stale_sensor() == expect_, str(robot_.stale_sensor()))
+    setattr(robot_, name_, None)
+robot_.buttons_time = time.monotonic() - 100.0
+robot_.button_poller = types.SimpleNamespace(poll=lambda: setattr(robot_, 'buttons_time', time.monotonic()))
+check('button messages still queued are read before silence is judged', robot_.stale_sensor() is None)
+robot_._on_battery(types.SimpleNamespace(percentage=0.5))
+robot_._on_dock_status(None)
+check('RosRobot: the time of the last battery and dock message is kept',
+      time.monotonic() - robot_.battery_time < 5 and time.monotonic() - robot_.dock_time < 5)
+out_ = io.StringIO()
+real_wait_, dm.STARTUP_WAIT = dm.STARTUP_WAIT, 0.0   # no waiting: the clock of this file may stand still
+try:
+    with contextlib.redirect_stdout(out_):
+        code_ = full_disk_run(have_buttons=False)
+finally:
+    dm.STARTUP_WAIT = real_wait_
+check('no /hmi/buttons message at the start: the trip is refused', code_ == core.EXIT_REFUSED, str(code_))
 
 # ---------------------------------------------------------------- nobody took the food is not "delivered"
 r = FakeRobot(presses=[(1, 3.0, 0.5, 3)])

@@ -53,6 +53,8 @@ NOT_STOPPED_TEXT = 'NOT STOPPED\npress B'
 NOT_STOPPED_ESTOP_TEXT = 'NOT STOPPED\nEStop is on\ndo not press B\nget help'
 NOT_STOPPED_UNKNOWN_TEXT = 'NOT STOPPED\ndo not press B\nlift the robot'
 HOLD_ODOM_LIMIT = 60.0       # s, a stale /odom during a leg: wait this long for steady odometry, then alarm
+HOLD_LABEL = {'odom': 'odometry', 'scan': 'lidar', 'battery': 'battery data', 'dock': 'dock status',
+              'buttons': 'buttons'}
 ODOM_JUMP = 1.0              # m, /odom this far from before a hold: the base restarted or the robot was moved. Far
                              # more than the held robot can have moved (stalls: MAINTENANCE.md, TB-25)
 HOLD_SCAN_LIMIT = 30.0       # s, a stale /scan during a leg: wait this long for the lidar, then alarm
@@ -491,7 +493,8 @@ class Robot(abc.ABC):
     @abc.abstractmethod
     def stale_sensor(self):
         """'odom' if /odom is older than 2 s, 'scan' if the lidar is running (undocked) but its scans are older than
-        2 s, else None. These are transient (TB-25, lidar restarts), so the mission holds instead of alarming."""
+        2 s, 'battery' / 'dock' / 'buttons' if that topic went silent for far longer than its rate explains, else None.
+        These can be transient (TB-25, lidar restarts), so the mission holds first and alarms after the limit."""
 
     def nav_alive(self):
         """True / False if Nav2 is alive (lifecycle_manager_navigation/is_active), None if not known yet. Polled by the
@@ -912,9 +915,10 @@ class DeliveryMission:
     def _hold(self, kind):
         """Navigation is cancelled and the base stopped; wait for the sensor to come back. Alarm after the limit."""
         limit = HOLD_ODOM_LIMIT if kind == 'odom' else HOLD_SCAN_LIMIT
-        label = 'odometry' if kind == 'odom' else 'lidar'
+        label = HOLD_LABEL[kind]
         before = self._last_shown
-        self._show(f'Paused\nwaiting for\n{label}\n{STOP_HINT}')
+        hint = '' if kind == 'buttons' else f'\n{STOP_HINT}'   # with silent buttons there is no Stop to offer
+        self._show(f'Paused\nwaiting for\n{label}{hint}')
         self._emit('hold', f'{kind} stale, waiting up to {limit:g} s')
         start = self.robot.now()
         while True:

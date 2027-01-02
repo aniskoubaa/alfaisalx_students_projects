@@ -146,6 +146,14 @@ Tested offline only.
 |---|---|---|---|
 | Z13 | As soon as a trip has docked, choose the same trip again and confirm; note how long `Please wait` lasts | `Closing the last trip` / `Please wait`, then a normal start a little later; never a refusal two minutes after Yes | |
 
+## Silent topics (added 2027-01-02)
+
+Tested offline only.
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| Z14 | Check all trip logs above for `hold buttons`, `hold battery` and `hold dock` | none; if one appears on a healthy robot, roll back and report the log | |
+
 ## Warning before every start (added 2026-12-31)
 
 Tested offline only.

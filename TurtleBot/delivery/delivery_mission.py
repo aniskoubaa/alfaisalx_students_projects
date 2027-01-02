@@ -110,6 +110,8 @@ STARTUP_WAIT = 30.0           # s, wait for /odom, /dock_status and /battery_sta
 DRY_RUN_NAV_WAIT = 8.0        # s, how long the dry run waits for Nav2
 ODOM_STALE = 2.0              # s, no /odom for this long while moving: hold
 SCAN_STALE = 2.0              # s, no /scan for this long while undocked and moving: hold
+STATUS_STALE = 60.0           # s, /battery_state and /dock_status come at 1 Hz, base stalls last about 12 s (TB-25)
+BUTTONS_STALE = 15.0          # s, /hmi/buttons comes at about 95 Hz from the Pi itself
 SCAN_FIRST = 5.0              # s, time the lidar has to send its first /scan after an undock before the same hold
 ALIVE_PERIOD = 2.0            # s, send the Nav2 liveness call at most this often
 ALIVE_TIMEOUT = 1.5           # s, no answer to a liveness call after this long counts as "not alive"
@@ -178,6 +180,7 @@ class RosRobot(core.Robot):
     """core.Robot on ROS 2. ONE node only (a TurtleBot4Navigator); all subscriptions sit on it (TB-25).
     ROS is imported here, not at the top of the file, so --help works without ROS."""
 
+    battery_time = dock_time = buttons_time = None   # when each was last heard, None = never
     def __init__(self, dry_run, bt_file=BT_FILE):
         global STOP_FILE
         import rclpy
@@ -197,6 +200,7 @@ class RosRobot(core.Robot):
         from geometry_msgs.msg import PoseWithCovarianceStamped
         from nav_msgs.msg import Odometry
         from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
+        from irobot_create_msgs.msg import DockStatus
         from sensor_msgs.msg import BatteryState, LaserScan
         from std_srvs.srv import Trigger
         from std_msgs.msg import String
@@ -263,6 +267,7 @@ class RosRobot(core.Robot):
                               history=HistoryPolicy.KEEP_LAST, depth=1)
         node.create_subscription(PoseWithCovarianceStamped, 'amcl_pose', self._on_amcl, amcl_qos)
         node.create_subscription(BatteryState, '/battery_state', self._on_battery, qos_profile_sensor_data)
+        node.create_subscription(DockStatus, '/dock_status', self._on_dock_status, qos_profile_sensor_data)  # age only
         self.button_poller = ButtonPoller('delivery_mission_buttons', self._on_buttons)   # about 95 Hz: polled
         node.create_subscription(HazardDetectionVector, '/hazard_detection', self._on_hazard, qos_profile_sensor_data)
         node.create_subscription(LaserScan, '/scan', self._on_scan, qos_profile_sensor_data)
@@ -304,9 +309,14 @@ class RosRobot(core.Robot):
     def _on_battery(self, msg):
         if math.isfinite(msg.percentage):
             self.battery_level = float(msg.percentage)
+            self.battery_time = time.monotonic()
+
+    def _on_dock_status(self, _msg):
+        self.dock_time = time.monotonic()
 
     def _on_buttons(self, msg):
         self.have_buttons = True
+        self.buttons_time = time.monotonic()
         before = self.state
         self.state = [bool(b) for b in msg.button]
         self.latch = [a or b for a, b in zip(self.latch, self.state)]
@@ -366,6 +376,14 @@ class RosRobot(core.Robot):
         now = time.monotonic()
         if self.odom_time is None or now - self.odom_time > ODOM_STALE:
             return 'odom'
+        if self.battery_time is not None and now - self.battery_time > STATUS_STALE:
+            return 'battery'
+        if self.dock_time is not None and now - self.dock_time > STATUS_STALE:
+            return 'dock'
+        if self.buttons_time is not None:
+            self.button_poller.poll()   # take what queued, so that only real silence counts
+            if time.monotonic() - self.buttons_time > BUTTONS_STALE:
+                return 'buttons'
         if self.node.is_docked is not False:
             self.undocked_since = None
             return None
@@ -899,12 +917,13 @@ def run_mission(args):
     logfile = jsonl = None
     code = core.EXIT_REFUSED
     try:
-        got = wait_for(robot, '/odom, /dock_status and /battery_state (ROS starts slowly on the Pi)',
+        got = wait_for(robot, '/odom, /dock_status, /battery_state and /hmi/buttons (ROS starts slowly on the Pi)',
                        lambda: (robot.odom_time is not None and robot.node.is_docked is not None
-                                and robot.battery_level is not None), STARTUP_WAIT)
+                                and robot.battery_level is not None and robot.have_buttons), STARTUP_WAIT)
         if not got:
             missing = [n for n, v in (('/odom', robot.odom_time), ('/dock_status', robot.node.is_docked),
-                                      ('/battery_state', robot.battery_level)) if v is None]
+                                      ('/battery_state', robot.battery_level),
+                                      ('/hmi/buttons', robot.have_buttons or None)) if v is None]
             log('SETUP FAILED: missing ' + ', '.join(missing) +
                 '. Restart the base application (see HOW-TO-CONNECT.md)')
             return core.EXIT_REFUSED
