@@ -141,6 +141,52 @@ finally:
 check('the output is gone during a move: the running goal is cancelled and waited for',
       out == 'stopped the output is gone' and server.asked == ['cancel'] and server.result.done() and clock.t < 5.0,
       f'{out} {server.asked} {clock.t:.1f}')
+
+class RosStarted(Exception):
+    pass
+
+
+def stub_ros():
+    """Stand-ins for everything main() imports. Starting ROS raises RosStarted: nothing after it runs."""
+    def init(**kw):
+        raise RosStarted
+
+    names = {'rclpy': {'init': init}, 'rclpy.action': {'ActionClient': None}, 'rclpy.node': {'Node': None},
+             'rclpy.qos': {'qos_profile_sensor_data': None}, 'rclpy.signals': {'SignalHandlerOptions':
+             types.SimpleNamespace(NO=0)}, 'action_msgs': {}, 'action_msgs.srv': {'CancelGoal': None},
+             'builtin_interfaces': {}, 'builtin_interfaces.msg': {'Duration': None}, 'irobot_create_msgs': {},
+             'irobot_create_msgs.action': dict.fromkeys(['DriveDistance', 'Dock', 'RotateAngle', 'Undock',
+                                                         'WallFollow']),
+             'irobot_create_msgs.msg': {'DockStatus': None}, 'nav_msgs': {}, 'nav_msgs.msg': {'Odometry': None},
+             'sensor_msgs': {}, 'sensor_msgs.msg': {'BatteryState': None, 'LaserScan': None}}
+    for name, attrs in names.items():
+        module = sys.modules[name] = types.ModuleType(name)
+        module.__dict__.update(attrs)
+
+
+def start_main():
+    try:
+        return mp.main(['drive:0.5'])
+    except RosStarted:
+        return 'started'
+
+
+stub_ros()
+handled = [getattr(signal, n) for n in ('SIGINT', 'SIGTERM', 'SIGHUP') if hasattr(signal, n)]
+before = {s: signal.getsignal(s) for s in handled}
+real_stop_file = mp.STOP_FILE
+try:
+    mp.STOP_FILE = __file__
+    check('a batch refuses to start while ~/STOP exists, before ROS is started', start_main() == 2)
+    mp.STOP_FILE = __file__ + '.not-there'
+    started = start_main()
+    ours = {s: signal.getsignal(s) is mp.on_signal for s in handled}
+    check('Ctrl+C and SIGTERM (and a hang-up) set the stop reason once the batch runs',
+          started == 'started' and all(ours.values()), f'{started} {ours}')
+finally:
+    mp.STOP_FILE = real_stop_file
+    for s, handler in before.items():
+        signal.signal(s, handler)
 source = open(os.path.join(ROBOT, 'motion_probe.py'), encoding='utf-8').read()
 check('ROS is started without its own signal handler (it would shut down before a cancel can be sent)',
       'SignalHandlerOptions.NO' in source and 'SIGHUP' in source and 'spin_until_future_complete' not in source)

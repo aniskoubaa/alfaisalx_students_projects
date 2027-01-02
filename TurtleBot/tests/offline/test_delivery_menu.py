@@ -1547,6 +1547,35 @@ check('the launch file is dead but its container still runs: the navigation stac
       ros.stack_gone() is False)
 dmenu.subprocess.run = real_run_
 
+# the real cancel of every goal and its answer (only the stand-in menu was tested)
+def cancel_io(ready=True):
+    ros = object.__new__(dmenu.RosMenuIO)
+    ros.dry_run, ros.nav_cancel_future, sent, dropped = False, None, [], []
+
+    def call(request):
+        sent.append(request)
+        future = type('F', (), {'res': None, 'done': lambda s: s.res is not None, 'result': lambda s: s.res})()
+        return future
+    ros.CancelGoal = type('C', (), {'Request': staticmethod(lambda: 'every goal')})
+    ros.nav_cancel_client = type('Cl', (), {'service_is_ready': lambda s: ready, 'call_async': lambda s, q: call(q),
+                                            'remove_pending_request': lambda s, f: dropped.append(f)})()
+    return ros, sent, dropped
+
+
+ros, sent, dropped = cancel_io()
+check('RosMenuIO.nav_cancel_done before any cancel: not known', ros.nav_cancel_done() is None)
+check('RosMenuIO.nav_cancel sends the request for every goal', ros.nav_cancel() is True and sent == ['every goal'])
+check('...not confirmed until the answer is in', ros.nav_cancel_done() is None)
+first_ = ros.nav_cancel_future
+ros.nav_cancel()
+check('...a repeat drops the unanswered request and sends a new one', dropped == [first_] and len(sent) == 2)
+for code_, want in ((0, True), (1, False), (3, True)):
+    ros.nav_cancel_future.res = type('R', (), {'return_code': code_})()
+    check(f'RosMenuIO.nav_cancel_done, return code {code_}: {want}', ros.nav_cancel_done() is want)
+ros, sent, dropped = cancel_io(ready=False)
+check('RosMenuIO.nav_cancel with no service: says so, sends nothing', ros.nav_cancel() is False and not sent
+      and ros.nav_cancel_done() is None)
+
 # this base answers success=False even when the stop works: the reply only says that the base answered
 ros = object.__new__(dmenu.RosMenuIO)
 ros.dry_run = False

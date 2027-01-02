@@ -1387,6 +1387,27 @@ res = run(r)
 check('a Stop during the warning: that drive never starts', res.code == 130 and r.calls.count('go_through') == 1,
       f'{res.code} {r.calls}')
 
+
+# ---------------------------------------------------------------- the last check before a goal, and zero speed
+def as_warning_ends(before):
+    """A stop that arrives after the last wait step of "stand clear": only the check right before the goal sees it."""
+    return lambda r: 'x' if before(r) and r.warned_at + 2.0 <= r.t < r.warned_at + 100 else None
+
+
+for what_, before, goal, drives in (('the undock', lambda r: 'undock_start' not in r.calls, 'undock_start', 0),
+                                    ('a drive', lambda r: r.nav_count == 0 and 'undock_start' in r.calls,
+                                     'go_through', 0),
+                                    ('the way back', lambda r: r.nav_count == 1, 'go_through', 1)):
+    r = FakeRobot(presses=GOOD_PRESSES, stop_fn=as_warning_ends(before))
+    res = run(r)
+    check(f'a Stop as the warning before {what_} ends: that goal is not sent',
+          res.code == core.EXIT_STOPPED and r.calls.count(goal) == drives, f'{res.code} {r.calls.count(goal)}')
+for what_, kw in (('Stop', {'stop_presses': [(45.0, 1.0)]}), ('a stale sensor', {'stale_fn': stale_between('scan', 45.0, 60.0)})):
+    r, res = unconfirmed(answers=(False,), **kw)
+    first = r.calls.index('cancel_nav')
+    between = r.calls[first + 1:r.calls.index('cancel_nav', first + 1)]
+    check(f'{what_}: zero speed is sent between the two cancel tries', 'stop_motion' in between, str(between))
+
 # ---------------------------------------------------------------- only one mission at a time
 class FakeFcntl:
     LOCK_EX, LOCK_NB = 2, 4
@@ -1421,6 +1442,13 @@ lock_ = FakeFcntl(held=False)
 code_, out_ = main_output(NO_ROUTE, lock_)
 check('the lock is free: the mission takes it, goes on, and releases it at its end',
       'another delivery' not in out_ and len(lock_.files) == 1 and lock_.files[0].closed, out_)
+lock_, seen_ = FakeFcntl(held=False), []
+real_run_mission_, dm.run_mission = dm.run_mission, lambda args: seen_.append(lock_.files[0].closed) or 0
+try:
+    main_output(NO_ROUTE, lock_)
+finally:
+    dm.run_mission = real_run_mission_
+check('the lock stays held while the mission runs', seen_ == [False] and lock_.files[0].closed, str(seen_))
 code_, out_ = main_output(NO_ROUTE + ['--dry-run'], FakeFcntl(held=True))
 check('a dry run is not held off by the lock', 'another delivery' not in out_, out_)
 if dm.fcntl is not None:   # the real lock (Linux)
