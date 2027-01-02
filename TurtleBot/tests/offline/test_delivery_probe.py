@@ -122,6 +122,25 @@ mp.stop_signal = None
 old, mp.STOP_FILE = mp.STOP_FILE, __file__
 check('the ~/STOP file is a stop reason', mp.stop_reason() == f'{__file__} exists')
 mp.STOP_FILE = old
+
+
+def lost(*args, **kw):
+    raise BrokenPipeError(32, 'Broken pipe')
+
+
+real_print, mp.print = print, lost
+clock = Clock()
+server = Server(clock)
+try:
+    out = mp.run_goal('wall', server, lambda: None, None, 60.0, clock.spin, mp.make_say(None), mp.stop_reason, clock)
+except mp.Stopped as e:
+    out = f'stopped {e}'
+finally:
+    mp.print = real_print
+    mp.stop_signal = None
+check('the output is gone during a move: the running goal is cancelled and waited for',
+      out == 'stopped the output is gone' and server.asked == ['cancel'] and server.result.done() and clock.t < 5.0,
+      f'{out} {server.asked} {clock.t:.1f}')
 source = open(os.path.join(ROBOT, 'motion_probe.py'), encoding='utf-8').read()
 check('ROS is started without its own signal handler (it would shut down before a cancel can be sent)',
       'SignalHandlerOptions.NO' in source and 'SIGHUP' in source and 'spin_until_future_complete' not in source)

@@ -19,8 +19,10 @@ Steps, run in the order given; the first failed step stops the batch and no late
     wait:S        wait S seconds
     face:dock     turn on the spot to face the point where the program started (use only when it started on the dock)
 
-To stop: Ctrl+C, SIGTERM, a dropped ssh session or `touch ~/STOP`. The running goal is cancelled and waited for; if
-that cannot be confirmed the program says so: press B. A batch refuses to start while ~/STOP exists.
+To stop: Ctrl+C, SIGTERM, a dropped ssh session or `touch ~/STOP`. Without a terminal a dropped session sends no
+signal: a line that can no longer be printed counts as a stop, and a running goal prints one every 2 s.
+The running goal is cancelled and waited for; if that cannot be confirmed the program says so: press B. A batch refuses
+to start while ~/STOP exists.
 
 Every line is also written to the log file given with --log. It sends no /cmd_vel: the Create 3 actions keep their own
 bump and cliff stops. Exit code 0 = every step succeeded, 1 = a step failed, 2 = setup failure.
@@ -35,6 +37,7 @@ import time
 STOP_FILE = os.path.expanduser('~/STOP')
 ANSWER_WAIT = 20.0     # s, for the server to answer a goal
 CANCEL_WAIT = 15.0     # s, for a cancelled goal to be answered and to end (the base can stall for 12 s, TB-25)
+BEAT_S = 2.0           # s between two lines while a goal runs, so that a lost output is noticed during the move
 stop_signal = None
 
 
@@ -49,6 +52,25 @@ def on_signal(signum, frame):
 
 def stop_reason():
     return stop_signal or (f'{STOP_FILE} exists' if os.path.exists(STOP_FILE) else None)
+
+
+def make_say(logfile):
+    """say(text): print a line with the time and add it to logfile. A print that fails (a dropped ssh session without
+    a terminal gets no SIGHUP) becomes the stop reason; say() itself never raises, so the clean-up goes on."""
+    def say(text):
+        global stop_signal
+        line = f'{time.strftime("%H:%M:%S")} {text}'
+        try:
+            if logfile:
+                logfile.write(line + '\n')
+                logfile.flush()
+        except OSError:
+            pass
+        try:
+            print(line, flush=True)
+        except OSError:
+            stop_signal = stop_signal or 'the output is gone'
+    return say
 
 
 def wait_until(ready, seconds, spin, stop=stop_reason, clock=time.monotonic):
@@ -103,7 +125,16 @@ def run_goal(name, client, cancel_all, goal, timeout, spin, say, stop=stop_reaso
             say(f'{name}: goal refused')
             return None
         result = handle.get_result_async()
-        if not wait_until(result.done, timeout, spin, stop, clock):
+        beat = clock() + BEAT_S
+
+        def ended():
+            nonlocal beat
+            if not result.done() and clock() >= beat:
+                beat = clock() + BEAT_S
+                say(f'{name}: running')
+            return result.done()
+
+        if not wait_until(ended, timeout, spin, stop, clock):
             say(f'{name}: no result after {timeout:.0f} s')
             return None
         pending = False
@@ -141,15 +172,7 @@ def main(argv=None):
 
     logfile = open(args.log, 'a') if args.log else None
 
-    def say(text):
-        line = f'{time.strftime("%H:%M:%S")} {text}'
-        try:
-            if logfile:
-                logfile.write(line + '\n')
-                logfile.flush()
-            print(line, flush=True)
-        except OSError:   # a dropped ssh session must not stop the clean-up
-            pass
+    say = make_say(logfile)
 
     if os.path.exists(STOP_FILE):
         say(f'REFUSING: {STOP_FILE} exists (left from an earlier stop). Delete it first: rm {STOP_FILE}')
