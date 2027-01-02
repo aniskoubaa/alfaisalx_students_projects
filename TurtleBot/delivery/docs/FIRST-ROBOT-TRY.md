@@ -121,6 +121,15 @@ Tested offline only.
 |---|---|---|---|
 | Z9 | Run a trip by hand over ssh with the menu running; press button 2 on the way back with "food placed" | after the end the menu shows `Stopped`, not `Trip ended` | |
 
+## Position after a pause (added 2027-01-02)
+
+Tested offline only.
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| Z10 | In every `Back to the lab` trip, note the `position` line of its `menu_*.out` (`std ... m ... rad`), also after a trip that drove well | values to decide a limit later; none is set now | |
+| Z11 | During all trips above | never `Position jumped`. If it appears with the robot standing where it should, keep the log | |
+
 ## Warning before every start (added 2026-12-31)
 
 Tested offline only.

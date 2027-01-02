@@ -72,6 +72,8 @@ class FakeRobot(core.Robot):
         self.warned_at, self.starts = -1e9, []   # last "stand clear" screen; (what, seconds after it) per start
         self.cancel_answers, self.estop_ok = [], True   # cancel_nav answers in order (then True); e_stop reply
         self.food_marker = False          # what survives a run: set_food_on_board
+        self.lost_marker = False          # what survives a run: set_position_lost
+        self.odom_fn = None               # fn(robot) -> (x, y) of /odom, or None
         self.nav_count = 0
         self.initial_pose = None
 
@@ -132,6 +134,15 @@ class FakeRobot(core.Robot):
         if self.latched:
             return core.STOP_BUTTON_REASON
         return self.stop_fn(self) if self.stop_fn else None
+
+    def odom_position(self):
+        return self.odom_fn(self) if self.odom_fn else None
+
+    def set_position_lost(self, lost):
+        self.lost_marker = lost
+
+    def position_lost(self):
+        return self.lost_marker
 
     def set_food_on_board(self, on):
         self.food_marker = on
@@ -1503,6 +1514,68 @@ for what_, kw in (('Stop', {'stop_presses': [(45.0, 1.0)]}), ('a stale sensor', 
     first = r.calls.index('cancel_nav')
     between = r.calls[first + 1:r.calls.index('cancel_nav', first + 1)]
     check(f'{what_}: zero speed is sent between the two cancel tries', 'stop_motion' in between, str(between))
+
+# ---------------------------------------------------------------- a base restart or a carried robot during a hold
+def odom_jumps(by):
+    """/odom at (6, 0) until the end of the stale window at 60 s, then `by` metres away."""
+    return lambda r: (6.0, 0.0) if r.t - r.start < 50.0 else (6.0 - by, 0.0)
+
+
+def with_odom(by, kind='odom', **kw):
+    r = FakeRobot(presses=GOOD_PRESSES, stale_fn=stale_between(kind, 45.0, 60.0), **kw)
+    r.odom_fn = odom_jumps(by) if by is not None else None
+    return r, run(r)
+
+
+for kind_ in ('odom', 'scan'):
+    r, res = with_odom(6.0, kind_)
+    check(f'/odom jumps over a stale {kind_} hold: alarm "Position jumped", no further goal, and that is remembered',
+          res.code == core.EXIT_ALARM and res.reason == 'Position jumped' and r.calls.count('go_through') == 1
+          and r.shows[-1] == core.display_text('NEED HELP\nPosition jumped') and r.lost_marker is True,
+          f'{res.code} {res.reason} {r.calls.count("go_through")}')
+for by_ in (0.0, core.ODOM_JUMP - 0.2, None):
+    r, res = with_odom(by_)
+    check(f'/odom after the hold {by_} m from before: the trip goes on', res.code == 0 and not r.lost_marker,
+          f'{res.code} {res.reason}')
+r = FakeRobot(docked=False, pos=(10.0, 0.5))
+r.lost_marker = True
+res = core.DeliveryMission(r, route(), trip='home').run()
+check('after a jump "Back to the lab" is refused: no goal',
+      res.code == core.EXIT_REFUSED and 'Position lost' in res.reason and 'go_through' not in r.calls
+      and fits(r.shows), f'{res.code} {res.reason}')
+r = FakeRobot(presses=GOOD_PRESSES)
+r.lost_marker = True
+res = run(r)
+check('a start on the dock sets the position anew: the memory of the jump is cleared', res.code == 0
+      and not r.lost_marker, f'{res.code} {res.reason}')
+r = FakeRobot(docked=False, pos=(10.0, 0.5))
+r.position_spread = lambda: (0.25, 0.1, 0.05)
+res = core.DeliveryMission(r, route(), trip='home').run()
+check('the spread AMCL gave is logged, and does not stop the trip',
+      res.code == core.EXIT_NO_FOOD and any('std 0.25 0.10 m 0.05 rad' in str(e) for e in res.events),
+      f'{res.code} {res.reason}')
+real_lost_, dm.LOST_FILE = dm.LOST_FILE, os.path.join(tempfile.mkdtemp(prefix='tb4_lost_'), 'lost')
+try:
+    robot_ = object.__new__(dm.RosRobot)
+    seen_ = [robot_.position_lost()]
+    for lost_ in (True, False, False):
+        robot_.set_position_lost(lost_)
+        seen_.append(robot_.position_lost())
+    check('RosRobot: a lost position is kept in a file', seen_ == [False, True, False, False], str(seen_))
+finally:
+    dm.LOST_FILE = real_lost_
+_ns = types.SimpleNamespace
+robot_ = object.__new__(dm.RosRobot)
+cov_ = [0.0] * 36
+cov_[0], cov_[7], cov_[35] = 0.25, 0.04, 0.01
+robot_._on_amcl(_ns(pose=_ns(pose=_ns(position=_ns(x=1.0, y=2.0)), covariance=cov_)))
+check('RosRobot: the spread of /amcl_pose is the root of its covariance',
+      [round(v, 3) for v in robot_.position_spread()] == [0.5, 0.2, 0.1], str(robot_.position_spread()))
+robot_.odom_time, robot_.motion_started = None, False
+robot_.odom_watch = _ns(update=lambda t: None)
+robot_.tracker = _ns(update_odom=lambda t, x, y: None)
+robot_._on_odom(_ns(pose=_ns(pose=_ns(position=_ns(x=3.0, y=4.0)))))
+check('RosRobot: /odom gives the position for the jump check', robot_.odom_position() == (3.0, 4.0))
 
 # ---------------------------------------------------------------- nobody took the food is not "delivered"
 r = FakeRobot(presses=[(1, 3.0, 0.5, 3)])

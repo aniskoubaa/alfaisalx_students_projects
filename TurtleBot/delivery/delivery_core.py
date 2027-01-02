@@ -53,6 +53,8 @@ NOT_STOPPED_TEXT = 'NOT STOPPED\npress B'
 NOT_STOPPED_ESTOP_TEXT = 'NOT STOPPED\nEStop is on\ndo not press B\nget help'
 NOT_STOPPED_UNKNOWN_TEXT = 'NOT STOPPED\ndo not press B\nlift the robot'
 HOLD_ODOM_LIMIT = 60.0       # s, a stale /odom during a leg: wait this long for steady odometry, then alarm
+ODOM_JUMP = 1.0              # m, /odom this far from before a hold: the base restarted or the robot was moved. Far
+                             # more than the held robot can have moved (stalls: MAINTENANCE.md, TB-25)
 HOLD_SCAN_LIMIT = 30.0       # s, a stale /scan during a leg: wait this long for the lidar, then alarm
 MAX_HOLDS = 3                # holds allowed per leg; the next one raises the alarm
 HAZARD_MAX_AGE = 1.0         # s, a hazard report older than this (no newer message) counts as gone
@@ -511,6 +513,21 @@ class Robot(abc.ABC):
         """What set_food_on_board() stored last, in this run or an earlier one."""
         return False
 
+    def odom_position(self):
+        """(x, y) of the last /odom message, odom frame, or None."""
+        return None
+
+    def set_position_lost(self, lost):  # noqa: B027 (optional hook: without it nothing is remembered)
+        """Remember, across runs, that the position on the map cannot be trusted."""
+
+    def position_lost(self):
+        """What set_position_lost() stored last, in this run or an earlier one."""
+        return False
+
+    def position_spread(self):
+        """Standard deviation (x m, y m, yaw rad) AMCL gave with the last position, or None. Logged only."""
+        return None
+
     def set_stop_button(self, armed):  # noqa: B027 (optional hook: the default does nothing)
         """armed=True: from now on a press of front-panel button 2 makes stop_requested() return 'button 2' (the mission
         arms it while it drives, undocks, docks or prepares). armed=False: button 2 means nothing (the mission disarms
@@ -790,6 +807,20 @@ class DeliveryMission:
             self._show(HANDOFF_TEXT)
         return got
 
+    def _check_jump(self, before):
+        """After a hold: the robot was standing, so /odom must be about where it was. Else nobody knows where it is."""
+        after = self.robot.odom_position()
+        if before is None or after is None:
+            return
+        jump = math.hypot(after[0] - before[0], after[1] - before[1])
+        if jump > ODOM_JUMP:
+            self._emit('position_jump', f'{jump:.2f} m during the hold')
+            try:
+                self.robot.set_position_lost(True)
+            except Exception as e:   # noqa: BLE001 - the alarm must follow
+                self._emit('error', f'set_position_lost: {e}')
+            raise _Alarm('Position jumped')
+
     # ---- steps
     def _preflight(self):
         problems = preflight_problems(self.robot, self.route, self.allow_undocked)
@@ -806,6 +837,10 @@ class DeliveryMission:
         if docked and initial_pose:
             self.robot.set_initial_pose(self.route.dock_pose)
             self._emit('initial_pose', f'{tuple(self.route.dock_pose)}')
+            try:
+                self.robot.set_position_lost(False)   # on the dock the position is known again
+            except Exception as e:   # noqa: BLE001 - never end a trip over this
+                self._emit('error', f'set_position_lost: {e}')
         elif initial_pose:
             self._emit('initial_pose', 'skipped: --allow-undocked, the robot must already be localized')
         else:
@@ -954,6 +989,7 @@ class DeliveryMission:
                 self.robot.sleep(POLL)
             if stale:
                 remaining = self._remaining(remaining)
+                before = self.robot.odom_position()
                 self._halt(ending=False)
                 if self._unstopped:
                     raise _Alarm('Cancel failed')
@@ -964,6 +1000,7 @@ class DeliveryMission:
                 began = self.robot.now()
                 self.holds += 1
                 self._hold(stale)
+                self._check_jump(before)
                 deadline += self.robot.now() - began
                 last_t = self.robot.now()
                 continue
@@ -1119,7 +1156,9 @@ class DeliveryMission:
             self._tick(False)
             pos = self.robot.position()
             if pos is not None:
-                self._emit('position', f'{pos[0]:.2f} {pos[1]:.2f}')
+                spread = self.robot.position_spread()   # no limit on it: what is normal here is not measured yet
+                self._emit('position', f'{pos[0]:.2f} {pos[1]:.2f}' +
+                           (' std {:.2f} {:.2f} m {:.2f} rad'.format(*spread) if spread else ''))
                 return pos
             if self.robot.now() > end:
                 raise _Refuse('No position from AMCL (robot not on the map)')
@@ -1135,6 +1174,8 @@ class DeliveryMission:
             self._emit('home', 'already docked, nothing to do')
             self._show('Already docked')
             return EXIT_NO_FOOD, 'returned', 'already docked'
+        if self.robot.position_lost():   # "Position jumped" earlier: driving from here could go anywhere
+            raise _Refuse('Position lost. Carry robot to the dock')
         self._prepare(initial_pose=False)
         x, y = self._wait_position()
         poses = home_poses(r.inbound, x, y)

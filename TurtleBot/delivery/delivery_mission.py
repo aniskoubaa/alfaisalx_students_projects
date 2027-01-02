@@ -122,6 +122,7 @@ DEFAULT_LOG_DIR = '~/robot_code/logs'
 LOCK_FILE = os.path.expanduser('~/.delivery_mission.lock')   # held by the one mission that may drive
 FOOD_FILE = os.path.expanduser('~/.delivery_food_on_board')   # exists while an order is on the robot
 STATE_FILE = os.path.expanduser(core.MISSION_STATE_FILE)
+LOST_FILE = os.path.expanduser('~/.delivery_position_lost')   # exists after /odom jumped, until a start on the dock
 STOP_FILE = os.path.expanduser('~/STOP')   # replaced by motion_shapes.STOP_FILE when that can be imported
 
 # chimes: (frequency Hz, length s); kept short, the Create 3 plays them in order
@@ -225,6 +226,8 @@ class RosRobot(core.Robot):
         self.have_buttons = False
         self.stop_armed = self.stop_latched = False   # front-panel button 2 = stop, only while armed
         self.amcl_xy = None                           # (x, y) of the last /amcl_pose, map frame
+        self.amcl_std = None                          # (x m, y m, yaw rad) standard deviation it came with
+        self.odom_xy = None                           # (x, y) of the last /odom, odom frame
         self.initial_pose_set = False
         self.nav_rejected = self.goal_unanswered = False
         self.NavigateThroughPoses, self.CancelGoal = NavigateThroughPoses, CancelGoal
@@ -272,12 +275,15 @@ class RosRobot(core.Robot):
         self.odom_time = now
         self.odom_watch.update(self.odom_time)
         p = msg.pose.pose.position
+        self.odom_xy = (float(p.x), float(p.y))
         self.tracker.update_odom(self.odom_time, p.x, p.y)
 
     def _on_amcl(self, msg):
         p = msg.pose.pose.position
         if math.isfinite(p.x) and math.isfinite(p.y):
             self.amcl_xy = (float(p.x), float(p.y))
+            c = getattr(msg.pose, 'covariance', None)
+            self.amcl_std = None if c is None else tuple(math.sqrt(max(0.0, float(c[i]))) for i in (0, 7, 35))
 
     def _on_collision(self, msg):
         self.tracker.set_action(msg.action_type)
@@ -386,6 +392,22 @@ class RosRobot(core.Robot):
             return len(core.poses_ahead(self.goal_poses, p.x, p.y))
         except AttributeError:
             return None
+
+    def odom_position(self):
+        return self.odom_xy
+
+    def set_position_lost(self, lost):
+        if lost:
+            with open(LOST_FILE, 'w', encoding='utf-8'):
+                pass
+        elif os.path.exists(LOST_FILE):
+            os.remove(LOST_FILE)
+
+    def position_lost(self):
+        return os.path.exists(LOST_FILE)
+
+    def position_spread(self):
+        return self.amcl_std
 
     def set_food_on_board(self, on):
         if on:
