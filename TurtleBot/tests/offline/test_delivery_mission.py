@@ -1108,14 +1108,51 @@ class _Taken:
         return _Later(1, None)
 
 
-taken_ = _Taken()
-sent_ = _Later(3, taken_)
-robot_ = types.SimpleNamespace(node=None, rclpy=types.SimpleNamespace(spin_once=lambda n, timeout_sec: sent_.spin()))
-run_ = dm._ActionRun(robot_, types.SimpleNamespace(wait_for_server=lambda timeout_sec: True,
-                                                   send_goal_async=lambda g: sent_), None)
-run_.cancel()
-check('dock / undock stopped before the base took the goal: waits for it, then cancels', taken_.cancels == 1,
-      str(taken_.cancels))
+def action_run(sent, ended=None):
+    """An _ActionRun whose goal answer is `sent`; every spin advances it and the goal's result."""
+    def spin(n, timeout_sec):
+        sent.spin()
+        if ended is not None:
+            ended.spin()
+        time.sleep(0.001)
+    robot = object.__new__(dm.RosRobot)
+    robot.node, robot.rclpy = None, types.SimpleNamespace(spin_once=spin)
+    robot.button_poller = types.SimpleNamespace(poll=lambda: None)
+    return dm._ActionRun(robot, types.SimpleNamespace(wait_for_server=lambda timeout_sec: True,
+                                                      send_goal_async=lambda g: sent), None)
+
+
+def cancel_all(goals, asked):
+    answer = _Later(0, types.SimpleNamespace(return_code=0, goals_canceling=goals))
+    return lambda: asked.append(1) or answer
+
+
+real_wait_, core.CANCEL_WAIT = core.CANCEL_WAIT, 0.1
+try:
+    taken_, result_ = _Taken(), _Later(8, None)
+    taken_.get_result_async = lambda: result_
+    ok_ = action_run(_Later(3, taken_), result_).cancel(cancel_all([], []))
+    check('dock / undock stopped before the base took the goal: waits for it, cancels it, and for its end',
+          taken_.cancels == 1 and ok_ is True and result_.done(), str((taken_.cancels, ok_)))
+    stuck_ = _Taken()
+    run_ = action_run(_Later(1, stuck_))
+    ok_ = [run_.cancel(cancel_all([], [])), run_.cancel(cancel_all([], asked_ := []))]
+    check('dock / undock: a cancelled goal that does not end is not confirmed; a later try cancels every goal too',
+          ok_ == [False, False] and stuck_.cancels == 2 and asked_ == [1], str((ok_, stuck_.cancels, asked_)))
+    for goals_, want_ in (([], False), (['goal'], True)):
+        asked_ = []
+        ok_ = action_run(_Later(10 ** 9, _Taken())).cancel(cancel_all(goals_, asked_))
+        check(f'dock / undock goal never answered: every goal is cancelled, confirmed only if one was ({want_})',
+              asked_ == [1] and ok_ is want_, str((asked_, ok_)))
+finally:
+    core.CANCEL_WAIT = real_wait_
+
+_stop_robot = object.__new__(dm.RosRobot)
+_stop_robot.vel_pub, _stop_robot.dock_run = None, None
+for ended_ in (True, False):
+    _stop_robot.undock_run = types.SimpleNamespace(cancel=lambda cancel_all, e=ended_: e)
+    check(f'RosRobot.stop_motion: {ended_} when the undock goal is {"" if ended_ else "not "}confirmed ended',
+          _stop_robot.stop_motion() is ended_)
 
 
 def _polls(method):
@@ -1183,6 +1220,57 @@ def unconfirmed(estop_ok=True, answers=(False,) * 10, **kw):
     r.cancel_answers, r.estop_ok = list(answers), estop_ok
     return r, run(r)
 
+
+def stop_in_action(start_call, answers):
+    """Stop pressed while the dock or undock action runs; stop_motion answers `answers` in order, then True."""
+    r = FakeRobot(presses=GOOD_PRESSES, stop_fn=lambda r: 'x' if start_call in r.calls else None)
+    left = list(answers)
+
+    def stop_motion():
+        r.calls.append('stop_motion')
+        return left.pop(0) if left else True
+    r.stop_motion = stop_motion
+    return r, run(r)
+
+
+for call_ in ('undock_start', 'dock_start'):
+    r, res = stop_in_action(call_, (False,) * 20)
+    check(f'Stop after {call_}, goal never confirmed ended: emergency stop and NOT STOPPED, never "Stopped"',
+          res.outcome == 'not_stopped' and res.code == core.EXIT_ALARM and 'emergency_stop' in r.calls
+          and r.shows[-1] == core.display_text(core.NOT_STOPPED_ESTOP_TEXT) and 'Stopped' not in r.shows
+          and r.calls.count('stop_motion') >= core.ACTION_CANCEL_TRIES,
+          f'{res.code} {res.outcome} {r.shows[-1]!r}')
+    before = r.calls[:r.calls.index('emergency_stop')]
+    check(f'Stop after {call_}: the emergency stop goes out after the first unconfirmed try',
+          before[before.index(call_):].count('stop_motion') == 1, str(before[-3:]))
+    r, res = stop_in_action(call_, (False,) * (core.ACTION_CANCEL_TRIES - 1))
+    check(f'Stop after {call_}, goal ended at the last try: "Stopped", and that the stop is on',
+          res.code == core.EXIT_STOPPED and r.shows[-1] == core.display_text('Stopped\nEStop is on'),
+          f'{res.code} {r.shows[-1]!r}')
+    r, res = stop_in_action(call_, ())
+    check(f'Stop after {call_}, goal ended at once: "Stopped", no emergency stop',
+          res.code == core.EXIT_STOPPED and r.shows[-1] == 'Stopped' and 'emergency_stop' not in r.calls
+          and core.STOPPING_TEXT in r.shows, f'{res.code} {r.calls[-4:]}')
+
+
+def dock_never_answers(ended):
+    r = FakeRobot(presses=GOOD_PRESSES)
+    r.dock_ok = False                     # the sensor never says docked
+    r.dock_done = lambda: None
+    r.stop_motion = lambda: ended
+    return r, run(r)
+
+
+r, res = dock_never_answers(False)
+check('a dock goal that cannot be ended: no drive for a second docking attempt, NOT STOPPED',
+      res.outcome == 'not_stopped' and r.calls.count('dock_start') == 1 and r.calls.count('go_through') == 2,
+      f'{res.outcome} docks {r.calls.count("dock_start")} legs {r.calls.count("go_through")}')
+r = FakeRobot(presses=GOOD_PRESSES)
+r.dock_done = lambda: setattr(r, '_docked', True)   # the sensor says docked, the action never answers
+r.stop_motion = lambda: False
+res = run(r)
+check('on the dock with an unanswered dock goal: a normal delivery, no emergency stop',
+      res.code == 0 and 'emergency_stop' not in r.calls, f'{res.code} {res.reason}')
 
 for what_, kw in (('Stop', {'stop_presses': [(45.0, 1.0)]}),
                   ('an alarm', {'safety_fn': lambda r: 'BUMP' if r.t - r.start > 45 else None}),

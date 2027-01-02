@@ -564,6 +564,8 @@ The program cancels the Nav2 goal, stops the base, and shows `Stopped`. Afterwar
 
 Press B to clear the emergency stop only when the screen showed `Stopped` or the navigation stack has been stopped.
 
+**A dock or undock that does not stop (added 2027-01-02, tested offline only, NOT VERIFIED on the real robot).** Docking and undocking are actions of the base, not of Nav2. On Stop or an alarm the program cancels them, shows `Stopping`, sets the emergency stop if the goal has not ended after 3 s, and waits up to about 15 s. If the goal is still not confirmed ended, the screen shows `NOT STOPPED`. `stop_stack.sh` does not end such a goal: keep the emergency stop on, and clear it only after the robot has been lifted off the floor or carried to a clear place with a person holding it.
+
 **The emergency stop ends the trip (added 2026-12-31, tested offline only, NOT VERIFIED on the real robot).** The mission now reads `/wheel_status`. Wheels disabled during a trip count as a stop request: the goal is cancelled, the screen shows `Stopped`, exit 130, and the trip never resumes by itself. Wait for `Stopped` before clearing the emergency stop, then use `Back to the lab`. On the dock before the undock, only a change from enabled to disabled counts. Without `/wheel_status` the trip runs as before, and only the other ways of stopping work. *(2027-01-02: a stop that is already on when a trip starts on the dock now refuses the trip: `Cannot start` / `EStop is on`, exit 2, before any goal is sent. Choose `EStop Release` or press B, then start again.)*
 
 **5. After the run, stop the stack (on the robot):**

@@ -212,6 +212,9 @@ class RosRobot(core.Robot):
         self.nav_rejected = self.goal_unanswered = False
         self.NavigateThroughPoses, self.CancelGoal = NavigateThroughPoses, CancelGoal
         self.cancel_all_client = node.create_client(CancelGoal, 'navigate_through_poses/_action/cancel_goal')
+        # for a dock / undock goal the base has not answered when the mission must stop
+        self.undock_cancel_client = node.create_client(CancelGoal, 'undock/_action/cancel_goal')
+        self.dock_cancel_client = node.create_client(CancelGoal, 'dock/_action/cancel_goal')
         self.goal_poses = []   # core.Pose list of the goal sent last
         self.EStop = EStop
         self.estop_client = node.create_client(EStop, 'e_stop')   # only for a goal that cannot be cancelled
@@ -633,11 +636,14 @@ class RosRobot(core.Robot):
         return self.dock_run.poll()
 
     def stop_motion(self):
-        for run in (self.undock_run, self.dock_run):
-            if run is not None:
-                run.cancel()
+        """False when a dock or undock goal is not confirmed ended."""
+        ended = True
+        for run, name in ((self.undock_run, 'undock_cancel_client'), (self.dock_run, 'dock_cancel_client')):
+            if run is not None and not run.cancel(
+                    lambda n=name: getattr(self, n).call_async(self.CancelGoal.Request())):   # zero = every goal
+                ended = False
         if self.vel_pub is None:
-            return
+            return ended
         end = time.monotonic() + STOP_BURST
         while time.monotonic() < end:
             msg = self.TwistStamped()
@@ -647,6 +653,7 @@ class RosRobot(core.Robot):
             msg.twist.angular.z = 0.0
             self.vel_pub.publish(msg)
             time.sleep(1.0 / STOP_RATE)
+        return ended
 
     def close(self):
         self.node.destroy_node()
@@ -660,6 +667,7 @@ class _ActionRun:
     def __init__(self, robot, client, goal):
         self.robot = robot
         self.handle = self.result_future = self.send_future = None
+        self.cancel_tried = False
         self.failed = not client.wait_for_server(timeout_sec=SERVER_WAIT)
         if not self.failed:
             self.send_future = client.send_goal_async(goal)
@@ -680,16 +688,34 @@ class _ActionRun:
         res = self.result_future.result()
         return res is not None and res.status == self.robot.GoalStatus.STATUS_SUCCEEDED
 
-    def cancel(self):
-        if not self.failed and self.result_future is None:
-            # Stop pressed before the base took the goal: wait for that, or the dock / undock runs on by itself
-            end = time.monotonic() + core.CANCEL_WAIT
-            while not self.send_future.done() and time.monotonic() < end:
-                self.robot.rclpy.spin_once(self.robot.node, timeout_sec=0.1)
-            if self.send_future.done():
-                self.poll()
-        if self.handle is not None and self.result_future is not None and not self.result_future.done():
-            self.handle.cancel_goal_async()
+    def cancel(self, cancel_all):
+        """Cancel the goal and wait up to CANCEL_WAIT for it to end. cancel_all() asks the server to cancel every goal
+        and gives the future of its answer. True once the goal has ended (or there is none), False if not known."""
+        if self.failed:
+            return True
+        end = time.monotonic() + core.CANCEL_WAIT
+        if self.result_future is None:
+            # Stop pressed before the base took the goal: ask for every goal at once, and wait for either answer
+            if not self.send_future.done():
+                f = cancel_all()
+
+                def canceling():
+                    res = f.result() if f.done() else None
+                    # 1 = refused. An empty list may only mean that the goal has not arrived yet.
+                    return res is not None and res.return_code != 1 and bool(res.goals_canceling)
+                self.robot._wait(lambda: self.send_future.done() or canceling(), end)
+                if not self.send_future.done():
+                    return canceling()
+            self.poll()
+            if self.failed:   # the base rejected the goal
+                return True
+        if self.result_future.done():
+            return True
+        if self.cancel_tried:
+            cancel_all()   # a later try: every goal as well as this one
+        self.cancel_tried = True
+        self.handle.cancel_goal_async()
+        return self.robot._wait(self.result_future.done, end)
 
 
 # ---------------------------------------------------------------- main

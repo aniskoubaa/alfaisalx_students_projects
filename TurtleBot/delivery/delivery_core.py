@@ -48,6 +48,7 @@ RETRY_PAUSE = 2.0            # s, stand still before the second try of a leg
 CANCEL_WAIT = 3.0            # s, wait for a cancelled navigation goal to report back
 CANCEL_TRIES = 2              # cancel requests before a goal counts as not cancelled (see _halt for the emergency stop)
 STOPPING_TEXT = 'Stopping'
+ACTION_CANCEL_TRIES = 5       # x CANCEL_WAIT = 15 s for a cancelled dock / undock goal to end (base stalls, TB-25)
 NOT_STOPPED_TEXT = 'NOT STOPPED\npress B'
 NOT_STOPPED_ESTOP_TEXT = 'NOT STOPPED\nEStop is on\ndo not press B\nget help'
 NOT_STOPPED_UNKNOWN_TEXT = 'NOT STOPPED\ndo not press B\nlift the robot'
@@ -573,7 +574,8 @@ class Robot(abc.ABC):
 
     @abc.abstractmethod
     def stop_motion(self):
-        """Cancel any dock/undock goal and send zero velocity for a while. Safe to call at any time, repeatedly."""
+        """Cancel any dock/undock goal and send zero velocity for a while. False if such a goal is not confirmed
+        ended (it may still run, or start). Safe to call at any time, repeatedly."""
 
 
 # ---------------------------------------------------------------- mission
@@ -679,6 +681,7 @@ class DeliveryMission:
         self.logger = logger          # optional callable(time, event, detail), called for every event
         self.events = []
         self._nav_active = False
+        self._action_active = False   # a dock or undock goal was sent and is not known to have ended
         self._unstopped = None      # screen text once a navigation goal could not be confirmed cancelled
         self._estop_line = ''       # added under "Stopped" / "NEED HELP" once the mission has set the emergency stop
         self._wheels_seen_on = self._left_dock = False
@@ -794,12 +797,14 @@ class DeliveryMission:
         if self.robot.wheels_enabled() is False:   # off since before the trip: the base might run the goal on release
             raise _Refuse('EStop is on')
         self._emit('undock_start')
+        self._action_active = True   # before the call, as for navigation
         self.robot.undock_start()
         end = self.robot.now() + UNDOCK_TIMEOUT
         while True:
             self._tick(False)
             done = self.robot.undock_done()
             if done is not None:
+                self._action_active = False
                 break
             if self.robot.now() > end:
                 raise _Alarm('Undock timeout')
@@ -984,17 +989,22 @@ class DeliveryMission:
     def _dock_once(self):
         self._stand_clear(battery_check=False)
         self._emit('dock_start')
+        self._action_active = True
         self.robot.dock_start()
         end = self.robot.now() + DOCK_TIMEOUT
         while True:
             self._tick(False, battery_check=False)   # low battery must not stop the last step: the dock charges it
-            if self.robot.dock_done() is not None or self.robot.now() > end:
+            if self.robot.dock_done() is not None:
+                self._action_active = False
+                break
+            if self.robot.now() > end:
                 break
             self.robot.sleep(POLL)
         # The dock sensor decides, not the action: a result can be lost or say "aborted" with the robot on the dock,
         # and the retry would then drive it off again.
         if not self._wait_docked(True, DOCK_VERIFY, moving=False, battery_check=False):
             raise _DockFailed('Dock failed')
+        self._action_active = False   # on the dock: an unanswered dock goal has nothing left to do
         self._emit('docked')
 
     def _dock(self):
@@ -1013,7 +1023,8 @@ class DeliveryMission:
             raise failure
         self.retries += 1
         self._emit('dock_retry', 'dock failed, driving closer to the dock and docking once more')
-        self.robot.stop_motion()
+        if not self._end_action(estop_first=False):   # never drive while the old dock goal may still run
+            raise failure
         self._chime('attention')
         self._show(f'Docking again\n{STOP_HINT}')
         self._leg('dock_retry', [dock_retry_pose(self.route.inbound[-1], self.route.dock_pose)])
@@ -1103,10 +1114,27 @@ class DeliveryMission:
         return EXIT_NO_FOOD, 'returned', 'back to the lab trip'
 
     def _stop_motion(self):
+        """False when a dock or undock goal is not confirmed ended."""
         try:
-            self.robot.stop_motion()
+            return self.robot.stop_motion() is not False
         except Exception as e:   # noqa: BLE001
             self._emit('error', f'stop_motion: {e}')
+            return False
+
+    def _end_action(self, estop_first):
+        """Stop the base and the dock or undock goal, ACTION_CANCEL_TRIES times at most. True once that goal has ended.
+        estop_first: the trip is over, so the emergency stop goes out after the first unconfirmed try; the base can be
+        slow to end a goal, so the wait goes on after it."""
+        for attempt in range(1, ACTION_CANCEL_TRIES + 1):
+            if self._stop_motion():
+                self._action_active = False
+                return True
+            self._emit('error', f'dock / undock: not confirmed ended (try {attempt})')
+            if attempt == 1 and estop_first:
+                self._emergency_stop()
+                if not self._unstopped:
+                    self._safe_show(STOPPING_TEXT)
+        return False
 
     def _cancel_goal(self, after_first=None):
         """Cancel navigation, CANCEL_TRIES times at most. True once the robot confirms that the goal ended.
@@ -1136,8 +1164,9 @@ class DeliveryMission:
         return on
 
     def _halt(self, ending=True):
-        """Cancel navigation and stop the base. Each step is tried even if the one before raised. A goal that cannot be
-        confirmed cancelled gets the base's emergency stop, because Nav2 may go on sending speeds. ending=True (the trip
+        """Cancel navigation, dock and undock and stop the base. Each step is tried even if the one before raised. A
+        goal that cannot be confirmed ended gets the base's emergency stop: Nav2 may go on sending speeds, and the base
+        may still take a dock or undock goal later. ending=True (the trip
         is over anyway): the screen says so at once, and the emergency stop comes after the first unconfirmed try.
         ending=False (the leg may go on): it comes after the last try, so that one slow answer does not end the trip."""
         if self._nav_active:
@@ -1154,19 +1183,28 @@ class DeliveryMission:
             if ending:
                 stopping()
             if not self._cancel_goal(estop_now if ending else None):
-                on = True if True in early else self._emergency_stop()
-                self._emit('not_stopped', 'emergency stop is on' if on is True else 'emergency stop not confirmed')
-                # "press B" toggles the emergency stop: ask for it only while the wheels are seen enabled
-                if on is True:
-                    self._unstopped = NOT_STOPPED_ESTOP_TEXT
-                elif self._unstopped != NOT_STOPPED_ESTOP_TEXT:
-                    self._unstopped = NOT_STOPPED_TEXT if on is False else NOT_STOPPED_UNKNOWN_TEXT
-                try:                       # warn at once: nothing below may delay the screen or the sound
-                    self.robot.chime('alarm')
-                except Exception:   # noqa: BLE001
-                    pass
-                self._safe_show(self._unstopped)
+                self._not_stopped(True if True in early else self._emergency_stop())
+        if self._action_active:
+            if not self._unstopped:
+                self._safe_show(STOPPING_TEXT)
+            if not self._end_action(estop_first=True):
+                self._action_active = False   # given up: the warning stays, the wait is not repeated
+                self._not_stopped(self._emergency_stop())
         self._stop_motion()
+
+    def _not_stopped(self, on):
+        """A goal is not confirmed ended. on: what _emergency_stop() said."""
+        self._emit('not_stopped', 'emergency stop is on' if on is True else 'emergency stop not confirmed')
+        # "press B" toggles the emergency stop: ask for it only while the wheels are seen enabled
+        if on is True:
+            self._unstopped = NOT_STOPPED_ESTOP_TEXT
+        elif self._unstopped != NOT_STOPPED_ESTOP_TEXT:
+            self._unstopped = NOT_STOPPED_TEXT if on is False else NOT_STOPPED_UNKNOWN_TEXT
+        try:                       # warn at once: nothing below may delay the screen or the sound
+            self.robot.chime('alarm')
+        except Exception:   # noqa: BLE001
+            pass
+        self._safe_show(self._unstopped)
 
     def _battery_or_none(self):
         try:

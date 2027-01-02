@@ -58,6 +58,8 @@ Rows 1, 4 and 5 leave the robot away from the dock, and the menu then offers `Ba
 
 After 6: check that the robot really is standing still before touching anything, then carry it to the dock.
 
+In 1 and 4 (added 2027-01-02): `Stopping` for a moment is normal. `Stopped` / `EStop is on`, or `NOT STOPPED`, means the base needed more than 3 s to end the cancelled undock or dock: keep the log, and choose `EStop Release` only with the robot standing still. Also try 1 once while the screen still shows `stand clear` turning into the undock: the robot must not undock later on its own.
+
 ## Stop that cannot be confirmed (added 2026-12-31)
 
 Tested offline only. Needs the robot, lifted or on blocks, and one person at the controller.
