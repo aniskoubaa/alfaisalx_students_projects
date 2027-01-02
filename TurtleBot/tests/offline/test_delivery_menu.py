@@ -1534,6 +1534,17 @@ for why_, run_ in (('a slow pgrep', no_pgrep), ('a failed pgrep', pgrep_failed))
     check(f'{why_}: the navigation stack is not taken as gone', ros.stack_gone() is False)
 dmenu.subprocess.run = lambda *a, **k: dmenu.subprocess.CompletedProcess(a, 1, '', '')
 check('pgrep finds nothing: the navigation stack is gone', ros.stack_gone() is True)
+
+
+def only_container(args, **kw):
+    found = args[-1] == dmenu.pgrep_regex('delivery_container')
+    out = '812 component_container_isolated --ros-args -r __node:=delivery_container\n' if found else ''
+    return dmenu.subprocess.CompletedProcess(args, 0 if found else 1, out, '')
+
+
+dmenu.subprocess.run = only_container
+check('the launch file is dead but its container still runs: the navigation stack is not gone',
+      ros.stack_gone() is False)
 dmenu.subprocess.run = real_run_
 
 # this base answers success=False even when the stop works: the reply only says that the base answered
