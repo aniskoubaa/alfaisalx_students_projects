@@ -156,10 +156,11 @@ def evaluate(runs, stage_name, max_duration=None):
 
 # ---------------------------------------------------------------- measured battery use
 def battery_per_100m(runs, length_m):
-    """Charge used per 100 m (a fraction of the battery) for each run that drove the whole route: delivered or no_food,
-    both battery readings, and a charge that went down. The reading at the end is taken after docking."""
+    """Charge used per 100 m (a fraction of the battery) for each run that drove the whole route (delivered,
+    not_collected or no_food), with both battery readings and a charge that went down. The end reading is taken after
+    docking."""
     return [(r.battery_start - r.battery_end) / length_m * 100.0 for r in runs
-            if r.outcome in ('delivered', 'no_food') and r.battery_start is not None and r.battery_end is not None
+            if r.outcome in ('delivered', 'not_collected', 'no_food') and None not in (r.battery_start, r.battery_end)
             and r.battery_start > r.battery_end]
 
 

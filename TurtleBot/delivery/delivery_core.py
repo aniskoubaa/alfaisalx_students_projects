@@ -1104,7 +1104,11 @@ class DeliveryMission:
             self._show('Thank you!\nDocked')
         else:
             self._show('No food delivered')
-        return (EXIT_DELIVERED, 'delivered', '') if food else (EXIT_NO_FOOD, 'no_food', 'pickup timeout')
+        if not food:
+            return EXIT_NO_FOOD, 'no_food', 'pickup timeout'
+        if not got:   # the exit code stays 0 (the trip itself went well), but nobody has the food
+            return EXIT_DELIVERED, 'not_collected', 'hand-off timeout'
+        return EXIT_DELIVERED, 'delivered', ''
 
     def _wait_position(self):
         """Home trip: AMCL must have published a position. Returns (x, y), or refuses after HOME_POSITION_WAIT s."""
@@ -1147,6 +1151,8 @@ class DeliveryMission:
             self._show('Back at the lab')
             return EXIT_NO_FOOD, 'returned', 'back to the lab trip'
         self._show('Thank you!\nDocked' if got else HANDOFF_TEXT)
+        if not got:
+            return EXIT_DELIVERED, 'returned_not_collected', 'back to the lab trip, hand-off timeout'
         return EXIT_DELIVERED, 'returned_delivered', 'back to the lab trip'
 
     def _stop_motion(self):

@@ -81,7 +81,7 @@ python TurtleBot/delivery/tools/campus_gate.py usage ROUTE_FOLDER mission.log
 python TurtleBot/delivery/tools/route_check.py ROUTE_FOLDER --battery-per-100m FIGURE
 ```
 
-`usage` takes the runs that drove the whole route (delivered or no food), with both battery readings, and prints the median and the highest charge used per 100 m, as a fraction. `route_check.py` then reports an error when a trip starting at `min_battery_start` would end below the alarm level 0.15, and a warning when it would end below 0.20. The end reading is taken after docking, and readings on a route shorter than 20 m are too coarse to use.
+`usage` takes the runs that drove the whole route (delivered, not collected or no food), with both battery readings, and prints the median and the highest charge used per 100 m, as a fraction. `route_check.py` then reports an error when a trip starting at `min_battery_start` would end below the alarm level 0.15, and a warning when it would end below 0.20. The end reading is taken after docking, and readings on a route shorter than 20 m are too coarse to use.
 
 ## 5. Failure handling
 

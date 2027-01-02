@@ -225,7 +225,7 @@ SCENARIOS = [
     S('no_food', 'Nobody places food before the pickup timeout: the robot drives home empty',
       lambda r, leg: {'food': False}, core.EXIT_NO_FOOD, 'no_food', events=('no_food', 'docked'), absent=('alarm',)),
     S('handoff_timeout', 'Food placed, nobody presses "received": the robot docks anyway',
-      lambda r, leg: {'received': False}, core.EXIT_DELIVERED, 'delivered', events=('handoff_timeout', 'docked')),
+      lambda r, leg: {'received': False}, core.EXIT_DELIVERED, 'not_collected', events=('handoff_timeout', 'docked')),
     S('low_battery_start', 'Battery below min_battery_start: the mission refuses to start',
       lambda r, leg: {'battery': r.settings.min_battery_start - 0.05}, core.EXIT_REFUSED, 'refused', 'battery',
       absent=('undock_start', 'leg_start')),

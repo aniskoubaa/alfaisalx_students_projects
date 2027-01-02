@@ -1503,6 +1503,13 @@ for what_, kw in (('Stop', {'stop_presses': [(45.0, 1.0)]}), ('a stale sensor', 
     between = r.calls[first + 1:r.calls.index('cancel_nav', first + 1)]
     check(f'{what_}: zero speed is sent between the two cancel tries', 'stop_motion' in between, str(between))
 
+# ---------------------------------------------------------------- nobody took the food is not "delivered"
+r = FakeRobot(presses=[(1, 3.0, 0.5, 3)])
+res = run(r)
+check('hand-off timeout: exit 0 as before, but the outcome is not_collected',
+      res.code == core.EXIT_DELIVERED and res.outcome == 'not_collected' and 'hand-off timeout' in res.reason
+      and 'outcome=not_collected' in core.format_summary(res), f'{res.code} {res.outcome} {res.reason}')
+
 # ---------------------------------------------------------------- food on board survives a stopped trip
 r = FakeRobot(presses=GOOD_PRESSES, stop_fn=lambda r: 'x' if r.nav_count == 2 else None)
 res = run(r)
@@ -1523,7 +1530,7 @@ check('"Back to the lab" with food on board: the normal hand-off, then docked',
       and r.food_marker is False, f'{res.code} {res.outcome} {r.shows[-1]!r}')
 r, res = home_run(True)
 check('...nobody takes it: docked anyway, the food message stays and it is still remembered',
-      r.shows[-1] == core.display_text(core.HANDOFF_TEXT) and r.food_marker is True and 'handoff_timeout' in str(res.events),
+      res.outcome == 'returned_not_collected' and r.shows[-1] == core.display_text(core.HANDOFF_TEXT) and r.food_marker is True and 'handoff_timeout' in str(res.events),
       f'{res.code} {r.shows[-1]!r}')
 r, res = home_run(False)
 check('"Back to the lab" without food: no prompt, as before',

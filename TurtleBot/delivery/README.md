@@ -538,7 +538,7 @@ More stopping rules (added 2026-12-25, tested offline only, **NOT VERIFIED on th
 
 | Code | Meaning |
 |---|---|
-| 0 | Delivered (also when the student did not press "received" and the robot docked anyway) |
+| 0 | Delivered (also when the student did not press "received" and the robot docked anyway). *2027-01-02:* the summary line then says `outcome=not_collected`, not `delivered`; do not count it as a delivery |
 | 2 | Refused, or setup failed; nothing moved |
 | 3 | Alarm, the robot needs help (display shows `NEED HELP`) |
 | 4 | Returned without food (nobody pressed "food placed") |
