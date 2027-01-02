@@ -118,6 +118,7 @@ Tested offline only. Robot on its dock.
 | # | Do this | Expected | OK? |
 |---|---|---|---|
 | S | Press button 1 twice quickly on `Go to food court`, then press 2 | the question `Go to food court?` stays after the double press; nothing starts; 2 goes back to the menu | |
+| S2 | On `Go to food court`, tap button 1 about twice a second for 5 s (added 2027-01-02) | the question stays; nothing starts | |
 | T | Select `Go to food court`, then touch nothing for 20 s, then press button 1 once | the menu is back after about 15 s; the press only asks the question again | |
 
 ## A second mission is refused (added 2026-12-31)

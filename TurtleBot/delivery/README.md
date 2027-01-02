@@ -589,7 +589,7 @@ It sends SIGINT to Nav2, then the filters, then localization and SLAM, waits up 
 | 3 | Up |
 | 4 | Down |
 
-The menu ignores a second press within 0.2 s (debounce), so a bouncing button cannot answer `1 = Yes` by itself. Since 2026-12-31 it also takes no `1 = Yes` in the first 1.5 s of a question, so a double press does not start a trip or power the robot off: read the question, then press. A question with no answer for 15 s goes back to the menu, so one press later cannot start anything.
+The menu ignores a second press within 0.2 s (debounce), so a bouncing button cannot answer `1 = Yes` by itself. Since 2026-12-31 it also takes no `1 = Yes` in the first 1.5 s of a question, so a double press does not start a trip or power the robot off: read the question, then press. *(2027-01-02: an ignored press starts the 1.5 s again, so steady tapping never gets through; wait, then press once.)* A question with no answer for 15 s goes back to the menu, so one press later cannot start anything.
 
 **If the menu cannot check for a running mission** (the process list takes more than 5 s on a loaded Pi, since 2026-12-31), it takes a delivery as still running and asks again: it starts no trip, dock or undock, and it does not cancel a goal or stop the navigation stack.
 

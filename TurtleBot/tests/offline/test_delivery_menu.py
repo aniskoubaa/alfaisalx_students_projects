@@ -872,6 +872,9 @@ io, menu = make()
 for _ in range(3):
     tap(io, menu, 1, hold=0.2, after=0.2, read=False)
 check('double press: the question stays, nothing starts', menu.state == 'confirm' and not io.calls, str(io.calls))
+for _ in range(8):
+    tap(io, menu, 1, hold=0.2, after=0.2, read=False)
+check('steady impatient pressing never starts a trip', menu.state == 'confirm' and not io.calls, str(io.calls))
 tap(io, menu, 2, read=False)
 check('double press: 2 = No is taken at once', menu.state == 'menu' and not io.calls, menu.state)
 tap(io, menu, 1)
