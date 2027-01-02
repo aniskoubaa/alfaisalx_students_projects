@@ -52,6 +52,10 @@ class FakeIO(mc.MenuIO):
         self.action_after = 4.0
         self.action_started_at = None
         self.action_ok = True
+        self.action_cancelled_at = None
+        self.cancel_takes = 0.5                        # s until a cancelled action goal has ended (None = never)
+        self.swept = 0                                 # cancel_actions calls; True is answered from sweep_ready on
+        self.sweep_ready = 0.0
         self.estop_ok = self.power_ok = True
         self.estop_answer = True                       # the base's answer to e_stop: True, False, None (none)
         self.wheels_follow = True                      # /wheel_status follows an accepted e_stop
@@ -141,17 +145,25 @@ class FakeIO(mc.MenuIO):
         self.calls.append(('start_action', kind))
         if not self.action_ok:
             return False
-        self.action_started_at = self.t
+        self.action_started_at, self.action_cancelled_at = self.t, None
         return True
 
     def action_poll(self):
+        if self.action_cancelled_at is not None:
+            return False if self.cancel_takes is not None and self.t - self.action_cancelled_at >= self.cancel_takes \
+                else None
         if self.action_started_at is None or self.action_result is None:
             return None
         return self.action_result if self.t - self.action_started_at >= self.action_after else None
 
     def action_cancel(self):
         self.calls.append(('action_cancel',))
-        self.action_started_at = None
+        if self.action_cancelled_at is None:
+            self.action_cancelled_at = self.t
+
+    def cancel_actions(self):
+        self.swept += 1
+        return self.t >= self.sweep_ready
 
     def call_estop(self, on):
         self.calls.append(('estop', on))
@@ -715,8 +727,15 @@ run(io, menu, 1.0)
 tap(io, menu, 3)
 tap(io, menu, 4)
 check('Dock running: 3 and 4 do nothing', menu.state == 'action')
+io.cancel_takes = 4.0
 tap(io, menu, 2)
-check('Dock running: 2 cancels the goal', io.called('action_cancel') and last(io) == 'Cancelled', str(io.calls))
+check('Dock running: 2 cancels the goal, "Cancelling" while it has not ended',
+      io.called('action_cancel') and last(io) == 'Cancelling\nplease wait' and menu.state == 'cancelling', last(io))
+tap(io, menu, 1)
+tap(io, menu, 3)
+check('...no button starts anything meanwhile', menu.state == 'cancelling' and len(io.called('start_action')) == 1)
+run(io, menu, 3.0)
+check('..."Cancelled" once the goal has ended', last(io) == 'Cancelled', last(io))
 run(io, menu, 10.0)
 check('...the late result of the cancelled goal is not shown', menu.state == 'menu')
 io, menu = at_entry(1, docked=False)
@@ -725,6 +744,75 @@ tap(io, menu, 1)
 run(io, menu, mc.ACTION_TIMEOUT['dock'] + 2)
 check('Dock that never finishes: cancelled after its timeout, "Dock failed"', io.called('action_cancel')
       and last(io) == 'Dock failed', last(io))
+io, menu = at_entry(1, docked=False)
+io.action_result, io.cancel_takes = None, None   # the base never ends the goal
+tap(io, menu, 1)
+tap(io, menu, 2)
+run(io, menu, mc.ACTION_CANCEL_WAIT - 2.0)
+check('a cancel the base does not answer: still "Cancelling" for ACTION_CANCEL_WAIT', menu.state == 'cancelling')
+run(io, menu, 3.0)
+check('...then "Not confirmed", the cancel is sent once more, and the menu is usable again',
+      last(io) == 'Not confirmed\ncheck the robot' and len(io.called('action_cancel')) == 2, last(io))
+run(io, menu, 20.0)
+check('...it comes back to the menu', menu.state == 'menu')
+for takes_, most_ in ((1.0, 2.0), (None, mc.EXIT_CANCEL_WAIT + 0.5)):
+    io, menu = at_entry(1, docked=False)
+    io.action_result, io.cancel_takes = None, takes_
+    tap(io, menu, 1)
+    start_ = io.t
+    menu.shutdown()
+    check(f'the program ends during a Dock: cancels and waits for its end, {most_} s at most ({takes_})',
+          io.called('action_cancel') and (takes_ or mc.EXIT_CANCEL_WAIT) - 0.2 <= io.t - start_ <= most_,
+          f'{io.t - start_:.1f}')
+io, menu = at_entry(0)
+start_ = io.t
+menu.shutdown()
+check('the program ends with no action running: nothing is cancelled', not io.called('action_cancel')
+      and io.t == start_)
+io = FakeIO()
+io.sweep_ready = io.t + 3.0
+menu = mc.Menu(io, ROUTE_DIR, OUT_DIR)
+menu.start()
+run(io, menu, 10.0)
+n_ = io.swept
+run(io, menu, 5.0)
+check('at the start the base actions are cancelled, asked again until the servers are there, then no more',
+      n_ > 1 and io.swept == n_, f'{n_} {io.swept}')
+io = FakeIO()
+io.sweep_ready = io.t + 1e9
+menu = mc.Menu(io, ROUTE_DIR, OUT_DIR)
+menu.start()
+run(io, menu, mc.ACTION_SWEEP_S + 1.0)
+n_ = io.swept
+run(io, menu, 5.0)
+check('...given up after ACTION_SWEEP_S', n_ > 1 and io.swept == n_, f'{n_} {io.swept}')
+for what_, kw_ in (('a mission runs', {'mission': True}),):
+    io = FakeIO(**kw_)
+    menu = mc.Menu(io, ROUTE_DIR, OUT_DIR)
+    menu.start()
+    run(io, menu, 5.0)
+    check(f'{what_} at the start: its dock and undock goals are not cancelled', io.swept == 0, str(io.swept))
+io, menu = at_entry(1, docked=False)
+io.sweep_ready = io.t + 1e9
+menu.sweep_until = io.t + mc.ACTION_SWEEP_S
+tap(io, menu, 1)
+n_ = io.swept
+run(io, menu, 2.0)
+check('a goal the menu starts is never cancelled by the start-up sweep', menu.sweep_until is None and io.swept == n_)
+
+ros = object.__new__(dmenu.RosMenuIO)
+asked_, ready_ = [], {'dock': True, 'undock': False, 'wall_follow': True}
+ros.dry_run, ros.CancelGoal = False, type('C', (), {'Request': staticmethod(lambda: 'every goal')})
+ros.action_cancel_clients = {
+    n: type('Cl', (), {'service_is_ready': lambda s, n=n: ready_[n],
+                       'call_async': lambda s, q, n=n: asked_.append((n, q))})() for n in ready_}
+ros.uncancelled = set(ready_)
+check('RosMenuIO.cancel_actions: every goal of each ready server, and not done while one is not there',
+      ros.cancel_actions() is False and asked_ == [('dock', 'every goal'), ('wall_follow', 'every goal')], str(asked_))
+ready_['undock'] = True
+check('...the missing one later, the others not again', ros.cancel_actions() is True
+      and asked_[2:] == [('undock', 'every goal')], str(asked_))
+
 io, menu = at_entry(1, docked=False)
 io.action_result = None
 tap(io, menu, 1)

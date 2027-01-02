@@ -77,6 +77,11 @@ ARMED_MARK = '[stop_button] armed'   # the mission's log line: from here on it h
 STACK_START_TIMEOUT = 150.0  # s, start_stack.sh must be done within this time
 ACTION_TIMEOUT = {'dock': 120.0, 'undock': 60.0, 'wall_left': 20.0, 'wall_right': 20.0}   # s, then cancel
 WALL_FOLLOW_SECONDS = 10     # s, max_runtime of the wall follow goal (same as the stock menu)
+ACTION_CANCEL_WAIT = 15.0    # s, for a cancelled dock / undock / wall follow goal to end (base stalls, TB-25)
+ACTION_SWEEP_S = 30.0        # s after the start in which goals left on the base's actions are still cancelled
+EXIT_CANCEL_WAIT = 5.0       # s, the program ending waits this long for its own cancelled goal
+CANCELLING_ACTION_LINES = ['Cancelling', 'please wait']
+UNCONFIRMED_LINES = ['Not confirmed', 'check the robot']
 NO_CODE = -1                 # exit code of a mission whose exit status is unknown (it was started by an earlier menu)
 ROUTE_FILE = 'route.yaml'
 DEFAULT_ROUTE_DIR = '~/robot_code/routes/current'   # env DELIVERY_ROUTE_DIR replaces it
@@ -103,7 +108,7 @@ MISSION_STOPPING_LINES = ['Stopping', 'please wait']
 RESULT_TEXT = {EXIT_DELIVERED: ['Delivery done'], EXIT_NO_FOOD: ['Back at the lab'], EXIT_ALARM: ['NEED HELP'],
                EXIT_STOPPED: ['Stopped'], NO_CODE: ['Trip ended']}
 DIED_LINES = ['NEED HELP', 'Trip broke off']   # the trip program ended without saying how (killed, crashed)
-PUBLISHING = ('menu', 'confirm', 'note', 'help', 'action', 'starting', 'loading', 'custom', 'estop',
+PUBLISHING = ('menu', 'confirm', 'note', 'help', 'action', 'cancelling', 'starting', 'loading', 'custom', 'estop',
               'result')   # this program draws
 
 
@@ -206,6 +211,10 @@ class MenuIO(abc.ABC):
 
     def nav_cancel_done(self):
         """The answer to the last nav_cancel: True accepted, False refused, None no answer (yet)."""
+        return True
+
+    def cancel_actions(self):
+        """Cancel every dock, undock and wall follow goal on the base. True once all three were asked."""
         return True
 
     @abc.abstractmethod
@@ -379,6 +388,8 @@ class Menu:
         self.result_lines = []
         self.redraw_until = 0.0
         self.cancel_at = None        # time of the last unconfirmed nav_cancel, None = nothing to confirm
+        self.cancel_text = ''        # what to show once the cancelled action has ended
+        self.sweep_until = None      # until then cancel_actions() is still to be sent
 
     # ---- helpers
     def _log(self, text):
@@ -411,6 +422,8 @@ class Menu:
         if state != self.state:
             self._log(f'state {self.state} -> {state}')
         self.state = state
+        if state in ('action', 'starting', 'loading', 'mission', 'custom'):
+            self.sweep_until = None   # from here on a goal may be wanted: never cancel it from the start-up sweep
         if state == 'confirm':
             self.confirm_at = self.io.now()
         if state not in PUBLISHING:
@@ -498,6 +511,8 @@ class Menu:
             return ['EStop' if self.estop_on else 'EStop release', 'please wait']
         if self.state == 'action':
             return ACTION_TEXT[self.action][0] + ['2 = Cancel']
+        if self.state == 'cancelling':
+            return CANCELLING_ACTION_LINES
         if self.state == 'starting':
             return STARTING_LINES
         if self.state == 'loading':
@@ -523,6 +538,7 @@ class Menu:
             self._goto('custom')
         else:
             self._goto('menu')
+            self.sweep_until = self.io.now() + ACTION_SWEEP_S   # a goal left by a menu that was killed
             if self.io.docked() is not True:   # no trip runs: a goal left on Nav2 has nobody watching it
                 self._cancel_navigation()
 
@@ -591,8 +607,10 @@ class Menu:
         elif state == 'action':
             if number == 2:
                 self._log(f'cancel {self.action}')
+                self._cancel_action('Cancelled')
+        elif state == 'cancelling':
+            if number == 2:
                 self.io.action_cancel()
-                self._note(['Cancelled'])
         elif state == 'starting':
             if number == 2:
                 self._cancel_start()
@@ -830,6 +848,21 @@ class Menu:
         self.action_deadline = io.now() + ACTION_TIMEOUT[kind]
         self._goto('action')
 
+    def _cancel_action(self, done_text):
+        """Cancel the running action and say "Cancelling" until its goal has ended."""
+        self.io.action_cancel()
+        self.cancel_text, self.action_deadline = done_text, self.io.now() + ACTION_CANCEL_WAIT
+        self._goto('cancelling')
+
+    def shutdown(self):
+        """The program ends: a dock, undock or wall follow it started is cancelled and waited for, a few seconds."""
+        if self.state not in ('action', 'cancelling'):
+            return
+        self.io.action_cancel()
+        end = self.io.now() + EXIT_CANCEL_WAIT
+        while self.io.action_poll() is None and self.io.now() < end:
+            self.io.sleep(POLL)
+
     def _estop(self, on):
         sent = self.io.call_estop(on)
         self._log(f'estop {"on" if on else "off"} requested, sent: {sent}')
@@ -862,17 +895,27 @@ class Menu:
             self.elsewhere = True
             self._goto('mission')
             return
+        if self.sweep_until is not None and (io.cancel_actions() or now >= self.sweep_until):
+            self.sweep_until = None
         if self.state == 'estop':
             self._poll_estop(now)
         elif self.state == 'action':
             result = io.action_poll()
             if result is None and (now > self.action_deadline or io.stop_file_exists()):
                 self._log(f'cancel {self.action}: ' + ('STOP file' if io.stop_file_exists() else 'timeout'))
-                io.action_cancel()
-                self._note([ACTION_TEXT[self.action][2]])
+                self._cancel_action(ACTION_TEXT[self.action][2])
             elif result is not None:
                 self._log(f'{self.action} finished, success: {result}')
                 self._note([ACTION_TEXT[self.action][1] if result else ACTION_TEXT[self.action][2]])
+        elif self.state == 'cancelling':
+            result = io.action_poll()
+            if result is not None:
+                self._log(f'{self.action} ended after the cancel, success: {result}')
+                self._note([ACTION_TEXT[self.action][1] if result else self.cancel_text])
+            elif now >= self.action_deadline:
+                self._log(f'{self.action}: the cancel is not confirmed after {ACTION_CANCEL_WAIT:.0f} s')
+                io.action_cancel()
+                self._note(UNCONFIRMED_LINES, REFUSED_S)
         elif self.state == 'starting':
             code = io.stack_poll()
             if code is None:

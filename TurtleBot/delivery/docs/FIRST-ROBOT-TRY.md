@@ -152,6 +152,16 @@ Tested offline only. Robot on blocks or with clear floor, one person at the cont
 | Z2 | Select `EStop Release`, answer `1 = Yes` | `Release EStop?` first, then `EStop off`; the wheels are enabled and the robot stays still | |
 | Z3 | After Z1, note how long `EStop ON` takes | under 3 s. A `not confirmed` with the wheels really stopped means the wait is too short: keep the log | |
 
+## Cancel of Dock, Undock and Wall Follow from the menu (added 2027-01-02)
+
+Tested offline only. One person at the controller; clear floor.
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| Z4 | Choose `Wall Follow Left`, press 2 after 2 s | `Cancelling` at most briefly, then `Cancelled`; the robot stops. `Not confirmed` means the base does not report the end in time: keep `menu.log` | |
+| Z5 | Choose `Dock` in front of the dock, press 2 while it moves | the same; the robot does not go on docking | |
+| Z6 | Choose `Wall Follow Left`, then `systemctl --user restart delivery-menu` while it moves | the robot stops within a few seconds | |
+
 ## Afterwards
 
 - Copy `~/robot_code/logs/delivery/menu.log` and the trip's `menu_*.out` for every line that failed, even if the robot looked right.

@@ -336,6 +336,9 @@ class RosMenuIO(mc.MenuIO):
         self.CancelGoal = CancelGoal
         self.nav_cancel_client = node.create_client(CancelGoal, 'navigate_through_poses/_action/cancel_goal')
         self.nav_cancel_future = None
+        self.action_cancel_clients = {name: node.create_client(CancelGoal, f'{name}/_action/cancel_goal')
+                                      for name in ('dock', 'undock', 'wall_follow')}
+        self.uncancelled = set(self.action_cancel_clients)
         self.estop_client = node.create_client(EStop, 'e_stop')
         self.estop_future = None
         self.power_client = node.create_client(RobotPower, 'robot_power')
@@ -507,6 +510,16 @@ class RosMenuIO(mc.MenuIO):
         res = f.result()
         return res is not None and res.return_code != 1   # 1 = a goal refused to be cancelled
 
+    def cancel_actions(self):
+        if self.dry_run:
+            self.log('DRY RUN would cancel every dock, undock and wall follow goal')
+            return True
+        for name in sorted(self.uncancelled):
+            if self.action_cancel_clients[name].service_is_ready():
+                self.action_cancel_clients[name].call_async(self.CancelGoal.Request())   # zero = every goal
+                self.uncancelled.discard(name)
+        return not self.uncancelled
+
     # ---- menu file and own programs
     def path_stamp(self, path):
         try:
@@ -641,8 +654,7 @@ def main(argv=None):
         io.log(f'leaving on {stop_signal}; a running mission and the navigation stack are left alone')
     finally:
         try:
-            if menu.state == 'action':
-                io.action_cancel()   # the goal this program started; the base stops by itself
+            menu.shutdown()   # the goal this program started: cancel and wait for its end
         finally:
             io.close()
     return 0
