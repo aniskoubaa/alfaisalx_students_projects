@@ -52,7 +52,7 @@ Rows 1, 4 and 5 leave the robot away from the dock, and the menu then offers `Ba
 | 5 | `touch ~/STOP` from a second login while it drives, then `rm ~/STOP` | stop | `Stopped` | |
 | 6 | `pkill -KILL -f '[d]elivery_mission.py'` while it drives (the program dies without cleaning up) | stop within a few seconds | `NEED HELP` / `Trip broke off` | |
 | 7 | Block the path with a box for 15 seconds, then remove it | hold, then drive on | `Please step aside`, then the trip text | |
-| 8 | Run the mission by hand over ssh ([README, "Supervised runs"](../README.md#9-phase-2-supervised-runs)), without `nohup`, then close the terminal while it drives | stop | `Stopped`, then `Trip ended` once the menu takes the screen back; no menu list over the trip while it drives | |
+| 8 | Run the mission by hand over ssh ([README, "Supervised runs"](../README.md#9-phase-2-supervised-runs)), without `nohup`, then close the terminal while it drives | stop | `Stopped`, then `Trip ended` (since 2027-01-02: `Stopped` stays) once the menu takes the screen back; no menu list over the trip while it drives | |
 | 9 | Only if the menu file has an own program that moves: start it, press button 2 | stop, and nothing else starts afterwards | the program's name, `Stopped` | |
 | 10 | Same program running: `systemctl --user restart delivery-menu` | keep running | `Own program` / `Running`; button 2 still stops it | |
 
@@ -112,6 +112,14 @@ Tested offline only.
 |---|---|---|---|
 | Z7 | Press "food placed" at the food court, press button 2 on the way back, then `Back to the lab` and press button 1 at the lab | `Your food is here` and a sound before docking; `Thank you!` / `Docked` | |
 | Z8 | After that, `Back to the lab` on a later stopped trip that had no food | no food prompt | |
+
+## A trip the menu did not start (added 2027-01-02)
+
+Tested offline only.
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| Z9 | Run a trip by hand over ssh with the menu running; press button 2 on the way back with "food placed" | after the end the menu shows `Stopped`, not `Trip ended` | |
 
 ## Warning before every start (added 2026-12-31)
 

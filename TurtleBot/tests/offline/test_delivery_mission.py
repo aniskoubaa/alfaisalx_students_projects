@@ -5,6 +5,7 @@ Usage (from the repo root or from this folder): python test_delivery_mission.py
 import contextlib
 import copy
 import io
+import json
 import os
 import random
 import re
@@ -1567,14 +1568,16 @@ class FakeFcntl:
 
 
 def main_output(argv, lock):
-    real = dm.fcntl, dm.LOCK_FILE
-    dm.fcntl, dm.LOCK_FILE = lock, os.path.join(tempfile.mkdtemp(prefix='tb4_lock_'), 'mission.lock')
+    real = dm.fcntl, dm.LOCK_FILE, dm.STATE_FILE
+    folder = tempfile.mkdtemp(prefix='tb4_lock_')
+    dm.fcntl, dm.LOCK_FILE, dm.STATE_FILE = lock, os.path.join(folder, 'mission.lock'), os.path.join(folder, 'state')
     out = io.StringIO()
     try:
         with contextlib.redirect_stdout(out):
             code = dm.main(argv)
     finally:
-        dm.fcntl, dm.LOCK_FILE = real
+        main_output.state = (open(dm.STATE_FILE, encoding='utf-8').read() if os.path.exists(dm.STATE_FILE) else None)
+        dm.fcntl, dm.LOCK_FILE, dm.STATE_FILE = real
     return code, out.getvalue()
 
 
@@ -1596,6 +1599,42 @@ finally:
 check('the lock stays held while the mission runs', seen_ == [False] and lock_.files[0].closed, str(seen_))
 code_, out_ = main_output(NO_ROUTE + ['--dry-run'], FakeFcntl(held=True))
 check('a dry run is not held off by the lock', 'another delivery' not in out_, out_)
+
+# ---------------------------------------------------------------- what the mission writes for the menu
+def a_run(code, shows=(), boom=False, argv=NO_ROUTE):
+    def run_mission(args):
+        robot = object.__new__(dm.RosRobot)
+        robot.dry_run, robot.String = False, lambda: types.SimpleNamespace(data='')
+        robot.display_pub = types.SimpleNamespace(publish=lambda m: None)
+        written.append(open(dm.STATE_FILE, encoding='utf-8').read())
+        for text in shows:
+            robot.show(text)
+        if boom:
+            raise RuntimeError('boom')
+        return code
+    written = []
+    real_run, dm.run_mission = dm.run_mission, run_mission
+    try:
+        main_output(argv, FakeFcntl(held=False))
+    except RuntimeError:
+        pass
+    finally:
+        dm.run_mission = real_run
+    return written, None if main_output.state is None else json.loads(main_output.state)
+
+
+written_, state_ = a_run(3, ['Going to food court', 'NEED HELP\nBUMP'])
+check('the state file: reset at the start, then the last screen and the exit code',
+      json.loads(written_[0]) == {'code': None, 'text': None} and state_ == {'code': 3, 'text': 'NEED HELP\nBUMP'},
+      f'{written_} {state_}')
+_, state_ = a_run(0, ['2 = Stop'], boom=True)
+check('a mission that ends with an exception leaves no exit code', state_ == {'code': None, 'text': '2 = Stop'},
+      str(state_))
+main_output(NO_ROUTE, FakeFcntl(held=True))
+check('a refused second mission does not touch the state file', main_output.state is None)
+main_output(NO_ROUTE + ['--dry-run'], FakeFcntl(held=False))
+check('a dry run writes no state file', main_output.state is None)
+
 if dm.fcntl is not None:   # the real lock (Linux)
     real_file_, dm.LOCK_FILE = dm.LOCK_FILE, os.path.join(tempfile.mkdtemp(prefix='tb4_lock_'), 'mission.lock')
     try:

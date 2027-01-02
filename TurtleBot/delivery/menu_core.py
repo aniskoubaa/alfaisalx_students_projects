@@ -106,7 +106,7 @@ STARTING_LINES = ['Starting', 'about 1 minute', '2 = Cancel']
 MISSION_STARTING_LINES = ['Starting', 'please wait', '2 = Stop']   # same text the mission shows first
 MISSION_STOPPING_LINES = ['Stopping', 'please wait']
 RESULT_TEXT = {EXIT_DELIVERED: ['Delivery done'], EXIT_NO_FOOD: ['Back at the lab'], EXIT_ALARM: ['NEED HELP'],
-               EXIT_STOPPED: ['Stopped'], NO_CODE: ['Trip ended']}
+               EXIT_STOPPED: ['Stopped'], EXIT_REFUSED: ['Cannot start'], NO_CODE: ['Trip ended']}
 DIED_LINES = ['NEED HELP', 'Trip broke off']   # the trip program ended without saying how (killed, crashed)
 PUBLISHING = ('menu', 'confirm', 'note', 'help', 'action', 'cancelling', 'starting', 'loading', 'custom', 'estop',
               'result')   # this program draws
@@ -212,6 +212,11 @@ class MenuIO(abc.ABC):
     def nav_cancel_done(self):
         """The answer to the last nav_cancel: True accepted, False refused, None no answer (yet)."""
         return True
+
+    def mission_state(self):
+        """What the last mission wrote about itself: {'code': exit code or None, 'text': its last screen or None}.
+        None if there is nothing to read."""
+        return None
 
     def cancel_actions(self):
         """Cancel every dock, undock and wall follow goal on the base. True once all three were asked."""
@@ -976,6 +981,11 @@ class Menu:
 
     def _mission_ended(self, code, now):
         io = self.io
+        # NO_CODE: a mission this menu did not start, so how it ended is in what the mission wrote itself
+        state = io.mission_state() if code == NO_CODE else None
+        broke_off = state is not None and state['code'] is None
+        if state is not None and not broke_off:
+            code = state['code']
         self._log(f'mission ended, exit code {code}')
         self.result_code, self.result_at, self.result_custom = code, now, False
         elsewhere, self.elsewhere = self.elsewhere, False
@@ -989,11 +999,13 @@ class Menu:
             self._note(refusal_lines(reason), REFUSED_S)
         else:
             shown = last_shown(io.read_text(self.out_path)) if self.out_path else None
+            if state is not None and state['text']:
+                shown = state['text'].split('\n')
             self.result_lines = shown or RESULT_TEXT.get(code, RESULT_TEXT[NO_CODE])
             ended_itself = code in (EXIT_DELIVERED, EXIT_NO_FOOD, EXIT_ALARM, EXIT_STOPPED)
             if io.docked() is not True:   # also after Stop or an alarm: the trip's own cancel may have been lost
                 self._cancel_navigation()
-            if not ended_itself and io.docked() is not True:
-                if code != NO_CODE:   # NO_CODE: an earlier menu started it, how it ended is not known
+            if broke_off or (not ended_itself and io.docked() is not True):
+                if broke_off or code != NO_CODE:   # NO_CODE without a state: how it ended is not known
                     self.result_lines = DIED_LINES   # not the dead program's last text, which still says "2 = Stop"
             self._goto('result')

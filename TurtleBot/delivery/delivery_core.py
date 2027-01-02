@@ -75,6 +75,8 @@ STOP_BUTTON_REASON = 'button 2'     # what Robot.stop_requested() returns after 
 HOME_POSITION_WAIT = 10.0    # s, home trip: AMCL must have published a position within this time
 EXIT_DELIVERED, EXIT_REFUSED, EXIT_ALARM, EXIT_NO_FOOD, EXIT_STOPPED = 0, 2, 3, 4, 130
 
+# what the running mission last showed and how it ended, for the front-panel menu (a trip it did not start itself)
+MISSION_STATE_FILE = '~/.delivery_mission.state'
 TRIPS = ('full', 'home')     # full = food court and back; home = "Back to the lab" from where the robot stands
 STOP_HINT = '2 = Stop'       # last display line while the robot works; button 2 stops it
 PICKUP_TEXT = 'Food placed?\n>Back to the lab\nPress button 1'   # same look as the front-panel menu program

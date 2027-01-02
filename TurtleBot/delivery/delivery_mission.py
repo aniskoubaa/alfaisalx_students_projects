@@ -121,6 +121,7 @@ SERVICE_WAIT = 3.0            # s, wait for a costmap-clearing call
 DEFAULT_LOG_DIR = '~/robot_code/logs'
 LOCK_FILE = os.path.expanduser('~/.delivery_mission.lock')   # held by the one mission that may drive
 FOOD_FILE = os.path.expanduser('~/.delivery_food_on_board')   # exists while an order is on the robot
+STATE_FILE = os.path.expanduser(core.MISSION_STATE_FILE)
 STOP_FILE = os.path.expanduser('~/STOP')   # replaced by motion_shapes.STOP_FILE when that can be imported
 
 # chimes: (frequency Hz, length s); kept short, the Create 3 plays them in order
@@ -140,6 +141,21 @@ RUN_ID = None   # set in main(); every console and log line carries it
 
 def log(text):
     print(f'{time.strftime("%H:%M:%S")} ' + (f'run={RUN_ID} ' if RUN_ID else '') + text, flush=True)
+
+
+last_screen = None   # the text write_state() got last
+
+
+def write_state(code, text=None):
+    """STATE_FILE: {"code": exit code or null while running, "text": the last screen}. Never raises."""
+    global last_screen
+    last_screen = text if text is not None else last_screen
+    try:
+        with open(STATE_FILE + '.tmp', 'w', encoding='utf-8') as f:
+            json.dump({'code': code, 'text': last_screen}, f)
+        os.replace(STATE_FILE + '.tmp', STATE_FILE)   # the menu never reads half a file
+    except OSError as e:
+        log(f'warning: cannot write {STATE_FILE}: {e}')
 
 
 def on_signal(signum, frame):
@@ -402,6 +418,8 @@ class RosRobot(core.Robot):
         msg = self.String()
         msg.data = core.display_wire(text)
         self.display_pub.publish(msg)
+        if not self.dry_run:
+            write_state(None, text)
 
     def chime(self, kind):
         msg = self.AudioNoteVector()
@@ -777,7 +795,7 @@ def take_mission_lock():
 
 
 def main(argv=None):
-    global RUN_ID
+    global RUN_ID, last_screen
     args = parse_args(argv)
     RUN_ID = core.new_run_id()
     lock = None
@@ -791,7 +809,15 @@ def main(argv=None):
             log(f'REFUSING: cannot lock {LOCK_FILE}: {e}')
             return core.EXIT_REFUSED
     try:
-        return run_mission(args)
+        if args.dry_run:
+            return run_mission(args)
+        last_screen, code = None, None
+        write_state(None)   # from here on the file speaks of this run
+        try:
+            code = run_mission(args)
+            return code
+        finally:
+            write_state(code)   # still null after an exception: it ended without saying how
     finally:
         if lock:
             lock.close()

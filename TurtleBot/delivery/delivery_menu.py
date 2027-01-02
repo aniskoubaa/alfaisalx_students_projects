@@ -37,6 +37,7 @@ Route folder: env DELIVERY_ROUTE_DIR, default ~/robot_code/routes/current
 Tested on the real robot since 2026-11-06; delivery/README.md section 9 lists what was and was not tested.
 """
 import argparse
+import json
 import os
 import signal
 import subprocess
@@ -509,6 +510,19 @@ class RosMenuIO(mc.MenuIO):
             return None
         res = f.result()
         return res is not None and res.return_code != 1   # 1 = a goal refused to be cancelled
+
+    def mission_state(self):
+        if self.dry_run:
+            return None
+        try:
+            with open(os.path.expanduser(core.MISSION_STATE_FILE), encoding='utf-8') as f:
+                state = json.load(f)
+        except (OSError, ValueError):
+            return None
+        if not isinstance(state, dict):
+            return None
+        code, text = state.get('code'), state.get('text')
+        return {'code': code if isinstance(code, int) else None, 'text': text if isinstance(text, str) else None}
 
     def cancel_actions(self):
         if self.dry_run:

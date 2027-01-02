@@ -4,6 +4,7 @@ Usage (from the repo root or from this folder): python test_delivery_menu.py
 """
 import os
 import sys
+import tempfile
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -52,6 +53,7 @@ class FakeIO(mc.MenuIO):
         self.action_after = 4.0
         self.action_started_at = None
         self.action_ok = True
+        self.state_file = None                         # what mission_state() reads
         self.action_cancelled_at = None
         self.cancel_takes = 0.5                        # s until a cancelled action goal has ended (None = never)
         self.swept = 0                                 # cancel_actions calls; True is answered from sweep_ready on
@@ -135,6 +137,9 @@ class FakeIO(mc.MenuIO):
 
     def mission_poll(self):
         return None if self.mission_code is None else (mc.NO_CODE if self.mission_code == -2 else self.mission_code)
+
+    def mission_state(self):
+        return self.state_file
 
     def mission_interrupt(self):
         self.calls.append(('mission_interrupt',))
@@ -1485,6 +1490,41 @@ io.mission_code = -2                        # the hand-started mission ends on t
 run(io, menu, 1.0)
 check('a mission started elsewhere that ends on the dock: its navigation stack is left running',
       menu.state == 'result' and not io.called('stop_stack'), f'{menu.state} {io.calls[-4:]}')
+
+for what_, state_, docked_, want_ in (
+        ('an alarm', {'code': 3, 'text': 'NEED HELP\nBUMP'}, False, ['NEED HELP', 'BUMP']),
+        ('food waiting', {'code': 0, 'text': 'Your food is here\n>Done, thank you\nPress button 1'}, True,
+         ['Your food is here', '>Done, thank you', 'Press button 1']),
+        ('a refusal', {'code': 2, 'text': None}, True, ['Cannot start']),
+        ('no end written, on the dock', {'code': None, 'text': '2 = Stop'}, True, mc.DIED_LINES),
+        ('no end written, away from it', {'code': None, 'text': '2 = Stop'}, False, mc.DIED_LINES),
+        ('no state file, away from the dock', None, False, ['Trip ended'])):
+    io, menu = make(stack=True)
+    run(io, menu, 1.0)
+    io.mission_code, io.state_file = None, state_
+    run(io, menu, 1.0)
+    io.docked_v, io.mission_code = docked_, -2
+    run(io, menu, 1.0)
+    check(f'a hand-started trip ends with {what_}: the screen shows it', menu.state == 'result'
+          and lines(last(io)) == want_, f'{menu.state} {last(io)!r}')
+    if what_ == 'food waiting':
+        run(io, menu, mc.RESULT_RETURN_S + 5.0)
+        check('...and the food message stays on the screen', menu.state == 'result', menu.state)
+
+ros = object.__new__(dmenu.RosMenuIO)
+ros.dry_run = False
+real_state_, dmenu.core.MISSION_STATE_FILE = dmenu.core.MISSION_STATE_FILE, os.path.join(tempfile.mkdtemp(), 'state')
+try:
+    check('RosMenuIO.mission_state: no file', ros.mission_state() is None)
+    for text_, want_ in (('{"code": 3, "text": "NEED HELP"}', {'code': 3, 'text': 'NEED HELP'}),
+                         ('{"code": null, "text": null}', {'code': None, 'text': None}),
+                         ('{"code": 3, "te', None), ('[1]', None),
+                         ('{"code": "x", "text": 5}', {'code': None, 'text': None})):
+        with open(dmenu.core.MISSION_STATE_FILE, 'w', encoding='utf-8') as f:
+            f.write(text_)
+        check(f'RosMenuIO.mission_state: {text_!r}', ros.mission_state() == want_, str(ros.mission_state()))
+finally:
+    dmenu.core.MISSION_STATE_FILE = real_state_
 
 io, menu = make(stack=True)
 io.mission_elsewhere = lambda: False        # a dry run or an editor matches the process search, nothing drives
